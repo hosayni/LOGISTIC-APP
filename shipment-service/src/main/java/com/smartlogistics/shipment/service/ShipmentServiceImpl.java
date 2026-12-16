@@ -103,7 +103,7 @@ public class ShipmentServiceImpl implements ShipmentService {
             String trackingCode,
             Pageable pageable
     ) {
-        String normalizedCode = (trackingCode != null && !trackingCode.isBlank()) ? trackingCode.trim() : null;
+        String normalizedCode = (trackingCode != null && !trackingCode.isBlank()) ? trackingCode.trim() : "";
         return shipmentRepository.findByFilters(status, clientId, normalizedCode, pageable)
                 .map(shipmentMapper::toResponse);
     }
