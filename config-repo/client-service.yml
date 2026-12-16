@@ -1,0 +1,26 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: client-service
+  datasource:
+    url: ${CLIENT_DB_URL:jdbc:postgresql://localhost:5432/client_db}
+    username: ${CLIENT_DB_USER:smartlogistics}
+    password: ${CLIENT_DB_PASSWORD:smartlogistics_pass}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html

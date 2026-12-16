@@ -1,0 +1,97 @@
+<div class="max-w-2xl mx-auto space-y-6">
+  <div class="flex items-center justify-between">
+    <div>
+      <h2 class="text-2xl font-bold text-slate-900">
+        {{ isEditMode() ? 'Modifier le client' : 'Nouveau client' }}
+      </h2>
+      <p class="text-sm text-slate-600">Renseignez les coordonnées et préférences du client</p>
+    </div>
+    <a
+      routerLink="/clients"
+      class="px-3.5 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
+    >
+      Retour
+    </a>
+  </div>
+
+  <form
+    [formGroup]="clientForm"
+    (ngSubmit)="onSubmit()"
+    class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4"
+  >
+    @if (errorMessage()) {
+      <div class="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
+        {{ errorMessage() }}
+      </div>
+    }
+
+    <div>
+      <label class="block text-sm font-medium text-slate-700 mb-1">Nom complet</label>
+      <input
+        type="text"
+        formControlName="fullName"
+        placeholder="Karim El Fassi"
+        class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emsi focus:border-emsi"
+      />
+      @if (clientForm.controls.fullName.touched && clientForm.controls.fullName.invalid) {
+        <p class="text-xs text-red-600 mt-1">Le nom complet est requis (min. 2 caractères).</p>
+      }
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-slate-700 mb-1">Email</label>
+      <input
+        type="email"
+        formControlName="email"
+        placeholder="karim@atlas-log.ma"
+        class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emsi focus:border-emsi"
+      />
+      @if (clientForm.controls.email.touched && clientForm.controls.email.invalid) {
+        <p class="text-xs text-red-600 mt-1">Veuillez saisir un email valide.</p>
+      }
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1">Téléphone</label>
+        <input
+          type="text"
+          formControlName="phone"
+          placeholder="+212 6 12 34 56 78"
+          class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emsi focus:border-emsi"
+        />
+        @if (clientForm.controls.phone.touched && clientForm.controls.phone.invalid) {
+          <p class="text-xs text-red-600 mt-1">Numéro de téléphone requis (min. 6 caractères).</p>
+        }
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1">Préférence de notification</label>
+        <select
+          formControlName="notificationPreference"
+          class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emsi focus:border-emsi"
+        >
+          @for (pref of preferences; track pref) {
+            <option [value]="pref">{{ pref }}</option>
+          }
+        </select>
+      </div>
+    </div>
+
+    <div class="pt-3 flex items-center justify-end gap-3 border-t border-slate-100">
+      <a
+        routerLink="/clients"
+        class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
+      >
+        Annuler
+      </a>
+      <button
+        type="submit"
+        [disabled]="loading()"
+        class="px-5 py-2 rounded-lg bg-emsi text-white text-sm font-semibold hover:bg-emsi-dark disabled:opacity-60 transition-colors cursor-pointer"
+      >
+        {{ loading() ? 'Enregistrement...' : isEditMode() ? 'Mettre à jour' : 'Créer le client' }}
+      </button>
+    </div>
+  </form>
+</div>

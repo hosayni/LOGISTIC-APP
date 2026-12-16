@@ -1,0 +1,32 @@
+# Maven / Java
+**/target/
+*.jar
+*.war
+*.ear
+*.class
+*.log
+hs_err_pid*
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+.factorypath
+
+# OS / Env
+.DS_Store
+Thumbs.db
+.env
+.env.*
+
+# Angular / Node
+frontend-angular/node_modules/
+frontend-angular/dist/
+frontend-angular/.angular/
+frontend-angular/tmp/
+npm-debug.log*

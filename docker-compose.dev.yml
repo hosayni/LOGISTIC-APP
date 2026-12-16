@@ -1,0 +1,51 @@
+services:
+  postgres-client:
+    image: postgres:16-alpine
+    container_name: smartlogistics-postgres-client
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: client_db
+      POSTGRES_USER: ${POSTGRES_USER:-smartlogistics}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
+    volumes:
+      - client_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-smartlogistics} -d client_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartlogistics-net
+
+  # ============================================================================
+  # Modèles pour les Membres 2 à 6 (à décommenter / ajouter dans vos branches)
+  # Veillez à utiliser un port hôte distinct (5433..5437) pour éviter tout conflit.
+  # ============================================================================
+  # postgres-shipment: # Membre 2 (port hôte 5433, DB: shipment_db)
+  #   image: postgres:16-alpine
+  #   container_name: smartlogistics-postgres-shipment
+  #   ports:
+  #     - "5433:5432"
+  #   environment:
+  #     POSTGRES_DB: shipment_db
+  #     POSTGRES_USER: ${POSTGRES_USER:-smartlogistics}
+  #     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
+  #   volumes:
+  #     - shipment_db_data:/var/lib/postgresql/data
+  #   networks:
+  #     - smartlogistics-net
+  #
+  # postgres-vehicle:  # Membre 3 (port hôte 5434, DB: vehicle_db)
+  # postgres-driver:   # Membre 4 (port hôte 5435, DB: driver_db)
+  # postgres-tracking: # Membre 5 (port hôte 5436, DB: tracking_db)
+  # postgres-billing:  # Membre 6 (port hôte 5437, DB: billing_db)
+
+volumes:
+  client_db_data:
+
+networks:
+  smartlogistics-net:
+    name: smartlogistics-net
+    driver: bridge

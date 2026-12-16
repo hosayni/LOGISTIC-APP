@@ -1,0 +1,76 @@
+package com.smartlogistics.client.mapper;
+
+import com.smartlogistics.client.dto.AddressRequest;
+import com.smartlogistics.client.dto.AddressResponse;
+import com.smartlogistics.client.dto.ClientRequest;
+import com.smartlogistics.client.dto.ClientResponse;
+import com.smartlogistics.client.entity.Address;
+import com.smartlogistics.client.entity.Client;
+import org.springframework.stereotype.Component;
+
+import java.util.Collections;
+import java.util.List;
+
+@Component
+public class ClientMapper {
+
+    public Client toEntity(ClientRequest request) {
+        return Client.builder()
+                .fullName(request.fullName().trim())
+                .email(request.email().trim().toLowerCase())
+                .phone(request.phone().trim())
+                .notificationPreference(request.notificationPreference())
+                .active(true)
+                .build();
+    }
+
+    public void updateEntity(Client client, ClientRequest request) {
+        client.setFullName(request.fullName().trim());
+        client.setEmail(request.email().trim().toLowerCase());
+        client.setPhone(request.phone().trim());
+        client.setNotificationPreference(request.notificationPreference());
+    }
+
+    public ClientResponse toResponse(Client client) {
+        List<AddressResponse> addressResponses = client.getAddresses() == null
+                ? Collections.emptyList()
+                : client.getAddresses().stream()
+                        .map(this::toAddressResponse)
+                        .toList();
+
+        return new ClientResponse(
+                client.getId(),
+                client.getFullName(),
+                client.getEmail(),
+                client.getPhone(),
+                client.getNotificationPreference(),
+                client.isActive(),
+                client.getCreatedAt(),
+                addressResponses
+        );
+    }
+
+    public Address toAddressEntity(AddressRequest request, Client client) {
+        return Address.builder()
+                .street(request.street().trim())
+                .city(request.city().trim())
+                .postalCode(request.postalCode().trim())
+                .country(request.country().trim())
+                .type(request.type())
+                .client(client)
+                .build();
+    }
+
+    public AddressResponse toAddressResponse(Address address) {
+        Long clientId = address.getClient() != null ? address.getClient().getId() : null;
+        return new AddressResponse(
+                address.getId(),
+                address.getStreet(),
+                address.getCity(),
+                address.getPostalCode(),
+                address.getCountry(),
+                address.getType(),
+                clientId
+        );
+    }
+}

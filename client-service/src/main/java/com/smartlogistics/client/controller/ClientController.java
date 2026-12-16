@@ -1,0 +1,87 @@
+package com.smartlogistics.client.controller;
+
+import com.smartlogistics.client.dto.AddressRequest;
+import com.smartlogistics.client.dto.AddressResponse;
+import com.smartlogistics.client.dto.ClientRequest;
+import com.smartlogistics.client.dto.ClientResponse;
+import com.smartlogistics.client.service.ClientService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@Slf4j
+@RestController
+@RequestMapping("/api/clients")
+@RequiredArgsConstructor
+@Tag(name = "Clients", description = "Endpoints de gestion des clients et de leurs adresses")
+public class ClientController {
+
+    private final ClientService clientService;
+
+    @PostMapping
+    @Operation(summary = "Créer un client")
+    public ResponseEntity<ClientResponse> create(
+            @Valid @RequestBody ClientRequest body,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole
+    ) {
+        log.info("Création client demandée par {} [{}]", userEmail, userRole);
+        return ResponseEntity.status(HttpStatus.CREATED).body(clientService.createClient(body));
+    }
+
+    @GetMapping
+    @Operation(summary = "Lister les clients actifs")
+    public ResponseEntity<List<ClientResponse>> listActive() {
+        return ResponseEntity.ok(clientService.getAllActiveClients());
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Consulter un client par identifiant")
+    public ResponseEntity<ClientResponse> fetchById(@PathVariable Long id) {
+        return ResponseEntity.ok(clientService.getClientById(id));
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "Mettre à jour un client")
+    public ResponseEntity<ClientResponse> update(
+            @PathVariable Long id,
+            @Valid @RequestBody ClientRequest body,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail
+    ) {
+        log.info("Mise à jour client #{} par {}", id, userEmail);
+        return ResponseEntity.ok(clientService.updateClient(id, body));
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Désactiver un client (suppression logique)")
+    public ResponseEntity<Void> softDelete(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail
+    ) {
+        log.info("Suppression logique client #{} par {}", id, userEmail);
+        clientService.softDeleteClient(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/addresses")
+    @Operation(summary = "Ajouter une adresse au carnet d'un client")
+    public ResponseEntity<AddressResponse> addAddress(
+            @PathVariable Long id,
+            @Valid @RequestBody AddressRequest body
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(clientService.addAddress(id, body));
+    }
+
+    @GetMapping("/{id}/addresses")
+    @Operation(summary = "Lister les adresses d'un client")
+    public ResponseEntity<List<AddressResponse>> getAddresses(@PathVariable Long id) {
+        return ResponseEntity.ok(clientService.getClientAddresses(id));
+    }
+}

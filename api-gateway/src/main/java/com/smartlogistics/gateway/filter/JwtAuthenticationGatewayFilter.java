@@ -1,0 +1,138 @@
+package com.smartlogistics.gateway.filter;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smartlogistics.gateway.dto.GatewayErrorResponse;
+import com.smartlogistics.gateway.security.JwtService;
+import com.smartlogistics.gateway.security.Role;
+import lombok.RequiredArgsConstructor;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
+
+@Component
+@RequiredArgsConstructor
+public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
+
+    public static final String HEADER_USER_EMAIL = "X-User-Email";
+    public static final String HEADER_USER_ROLE = "X-User-Role";
+
+    private final JwtService jwtService;
+    private final ObjectMapper objectMapper;
+
+    @Override
+    public int getOrder() {
+        return Ordered.HIGHEST_PRECEDENCE + 10;
+    }
+
+    @Override
+    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        ServerHttpRequest request = exchange.getRequest();
+        String path = request.getURI().getPath();
+        HttpMethod method = request.getMethod();
+
+        if (method == HttpMethod.OPTIONS || isPublicPath(path)) {
+            return chain.filter(exchange);
+        }
+
+        String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Token JWT manquant ou invalide");
+        }
+
+        String token = authHeader.substring(7);
+        if (!jwtService.isTokenValid(token)) {
+            return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Token JWT invalide ou expiré");
+        }
+
+        String email = jwtService.extractEmail(token);
+        String roleName = jwtService.extractRole(token);
+
+        Role role;
+        try {
+            role = Role.valueOf(roleName);
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Rôle JWT invalide");
+        }
+
+        if (!isAuthorized(path, method, role)) {
+            return writeErrorResponse(
+                    exchange,
+                    HttpStatus.FORBIDDEN,
+                    "Accès refusé pour le rôle " + role.name() + " sur " + path
+            );
+        }
+
+        ServerHttpRequest mutatedRequest = request.mutate()
+                .headers(headers -> {
+                    headers.remove(HEADER_USER_EMAIL);
+                    headers.remove(HEADER_USER_ROLE);
+                    headers.set(HEADER_USER_EMAIL, email);
+                    headers.set(HEADER_USER_ROLE, role.name());
+                })
+                .build();
+
+        return chain.filter(exchange.mutate().request(mutatedRequest).build());
+    }
+
+    private boolean isPublicPath(String path) {
+        return path.startsWith("/api/auth/") || path.startsWith("/actuator/");
+    }
+
+    private boolean isAuthorized(String path, HttpMethod method, Role role) {
+        if (role == Role.ADMIN) {
+            return true;
+        }
+        if (path.startsWith("/api/clients")) {
+            if (method == HttpMethod.DELETE) {
+                return false;
+            }
+            return role == Role.CLIENT;
+        }
+        if (path.startsWith("/api/shipments") || path.startsWith("/api/tracking")) {
+            return Set.of(Role.CLIENT, Role.DRIVER).contains(role);
+        }
+        if (path.startsWith("/api/vehicles")
+                || path.startsWith("/api/drivers")
+                || path.startsWith("/api/assignments")) {
+            return role == Role.DRIVER;
+        }
+        if (path.startsWith("/api/billing")
+                || path.startsWith("/api/invoices")
+                || path.startsWith("/api/reports")) {
+            return role == Role.CLIENT;
+        }
+        return false;
+    }
+
+    private Mono<Void> writeErrorResponse(ServerWebExchange exchange, HttpStatus status, String message) {
+        ServerHttpResponse response = exchange.getResponse();
+        response.setStatusCode(status);
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+
+        GatewayErrorResponse errorBody = GatewayErrorResponse.of(status.value(), status.getReasonPhrase(), message);
+        byte[] bytes;
+        try {
+            bytes = objectMapper.writeValueAsBytes(errorBody);
+        } catch (JsonProcessingException ex) {
+            bytes = ("{\"status\":" + status.value() + ",\"message\":\"" + message + "\"}")
+                    .getBytes(StandardCharsets.UTF_8);
+        }
+
+        DataBuffer buffer = response.bufferFactory().wrap(bytes);
+        return response.writeWith(Mono.just(buffer));
+    }
+}
