@@ -1,0 +1,36 @@
+:host {
+  display: block;
+}
+
+.timeline {
+  padding-left: 12px;
+}
+
+.timeline-item {
+  position: relative;
+  padding-left: 28px;
+  padding-bottom: 24px;
+  border-left: 2px solid #cbd5e1;
+}
+
+.timeline-last {
+  border-left-color: transparent;
+  padding-bottom: 0;
+}
+
+.timeline-dot {
+  position: absolute;
+  top: 18px;
+  left: -8px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #94a3b8;
+  border: 3px solid white;
+  box-shadow: 0 0 0 2px #cbd5e1;
+}
+
+.timeline-dot.current {
+  background: #385623;
+  box-shadow: 0 0 0 3px #eef4ea;
+}

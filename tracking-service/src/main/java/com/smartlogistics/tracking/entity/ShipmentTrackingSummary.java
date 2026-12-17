@@ -1,0 +1,30 @@
+package com.smartlogistics.tracking.entity;
+
+import jakarta.persistence.*;
+import lombok.*;
+import java.time.Instant;
+
+@Entity
+@Table(name = "shipment_tracking_summaries")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class ShipmentTrackingSummary {
+
+    @Id
+    private Long shipmentId;
+
+    @Column(nullable = false, unique = true)
+    private String trackingCode;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private TrackingStatus currentStatus;
+
+    private String lastLocation;
+    private Instant lastUpdate;
+    private Instant estimatedDelivery;
+    private boolean delayed;
+}

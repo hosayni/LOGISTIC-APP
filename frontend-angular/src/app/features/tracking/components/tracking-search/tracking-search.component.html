@@ -1,0 +1,219 @@
+<div class="space-y-6">
+
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <p class="text-xs font-semibold uppercase tracking-widest text-emsi">
+        SmartLogistics
+      </p>
+      <h1 class="text-2xl font-bold text-slate-900">
+        Suivi des exp&eacute;ditions
+      </h1>
+      <p class="mt-1 text-sm text-slate-500">
+        Consultez la position et l'historique de vos colis.
+      </p>
+    </div>
+
+    @if (authService.hasRole(['ADMIN'])) {
+      <a routerLink="/tracking/delays"
+       class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-700">
+      Alertes de retard
+    </a>
+    }
+  </div>
+
+  <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+
+    <h2 class="mb-4 text-lg font-semibold text-slate-900">
+      Rechercher un colis
+    </h2>
+
+    <form (ngSubmit)="search()" class="flex flex-wrap gap-3">
+
+      <input
+        type="text"
+        name="trackingCode"
+        [(ngModel)]="trackingCode"
+        [disabled]="loading()"
+        placeholder="Ex : SL-2026-004"
+        aria-label="Code de suivi"
+        class="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-emsi focus:ring-2 focus:ring-emsi-soft"
+      />
+
+      <button
+        type="submit"
+        [disabled]="loading()"
+        class="rounded-xl bg-emsi px-6 py-3 text-sm font-semibold text-white hover:bg-emsi-dark disabled:opacity-50 cursor-pointer">
+        {{ loading() ? 'Recherche...' : 'Rechercher' }}
+      </button>
+
+      <button
+        type="button"
+        (click)="reset()"
+        [disabled]="loading()"
+        class="rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-600 cursor-pointer">
+        Effacer
+      </button>
+
+    </form>
+
+    @if (error()) {
+      <div role="alert"
+           class="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        {{ error() }}
+      </div>
+    }
+
+  </div>
+
+  @if (loading()) {
+    <div class="rounded-2xl bg-white p-10 text-center text-slate-500">
+      Chargement des informations...
+    </div>
+  }
+
+  @if (summary(); as item) {
+
+    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+
+      <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+
+        <div>
+          <p class="text-xs uppercase tracking-wider text-slate-500">
+            Code de suivi
+          </p>
+          <h2 class="text-xl font-bold text-slate-900">
+            {{ item.trackingCode }}
+          </h2>
+        </div>
+
+        @if (item.delayed) {
+          <span class="rounded-full bg-red-100 px-4 py-2 text-xs font-bold text-red-700">
+            EN RETARD
+          </span>
+        } @else {
+          <span class="rounded-full bg-emerald-100 px-4 py-2 text-xs font-bold text-emerald-700">
+            AUCUN RETARD SIGNALE
+          </span>
+        }
+
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+        <div class="rounded-xl bg-emsi-soft p-4">
+          <p class="text-xs text-emsi">Statut actuel</p>
+          <p class="mt-2 font-bold text-emsi-dark">
+            {{ statusLabels[item.currentStatus] }}
+          </p>
+        </div>
+
+        <div class="rounded-xl bg-slate-50 p-4">
+          <p class="text-xs text-slate-500">Localisation</p>
+          <p class="mt-2 font-bold text-slate-900">
+            {{ item.lastLocation }}
+          </p>
+        </div>
+
+        <div class="rounded-xl bg-slate-50 p-4">
+          <p class="text-xs text-slate-500">
+            Derni&egrave;re mise &agrave; jour
+          </p>
+          <p class="mt-2 text-sm font-semibold text-slate-900">
+            {{ item.lastUpdate | date:'dd/MM/yyyy HH:mm' }}
+          </p>
+        </div>
+
+        <div class="rounded-xl bg-slate-50 p-4">
+          <p class="text-xs text-slate-500">
+            Livraison estim&eacute;e
+          </p>
+          <p class="mt-2 text-sm font-semibold text-slate-900">
+            {{ item.estimatedDelivery
+              ? (item.estimatedDelivery | date:'dd/MM/yyyy HH:mm')
+              : 'Non disponible' }}
+          </p>
+        </div>
+
+      </div>
+
+      @if (item.delayed) {
+        <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <p class="font-semibold text-amber-800">
+            Alerte de retard
+          </p>
+          <p class="mt-1 text-sm text-amber-700">
+            Un retard a &eacute;t&eacute; signal&eacute; pour cette exp&eacute;dition.
+          </p>
+        </div>
+      }
+
+    </div>
+
+    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+
+      <div class="mb-6 flex items-center justify-between">
+        <h2 class="text-lg font-bold text-slate-900">
+          Historique du colis
+        </h2>
+        <span class="text-xs text-slate-500">
+          {{ events().length }} &eacute;v&eacute;nement(s)
+        </span>
+      </div>
+
+      <div class="timeline">
+
+        @for (event of events(); track event.id; let last = $last) {
+
+          <div class="timeline-item" [class.timeline-last]="last">
+
+            <div class="timeline-dot" [class.current]="last"></div>
+
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-semibold text-slate-900">
+                  {{ statusLabels[event.status] }}
+                </h3>
+                <span class="text-xs text-slate-500">
+                  {{ event.timestamp | date:'dd/MM/yyyy HH:mm' }}
+                </span>
+              </div>
+
+              <p class="mt-2 text-sm font-medium text-emsi">
+                {{ event.location }}
+              </p>
+
+              @if (event.comment) {
+                <p class="mt-1 text-sm text-slate-600">
+                  {{ event.comment }}
+                </p>
+              }
+
+            </div>
+
+          </div>
+
+        } @empty {
+          <p class="text-sm text-slate-500">
+            Aucun &eacute;v&eacute;nement disponible.
+          </p>
+        }
+
+      </div>
+
+    </div>
+
+  } @else if (!searched() && !loading()) {
+
+    <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+      <h3 class="font-semibold text-slate-700">
+        Suivez votre exp&eacute;dition
+      </h3>
+      <p class="mt-2 text-sm text-slate-500">
+        Saisissez un code de suivi pour afficher son historique.
+      </p>
+    </div>
+
+  }
+
+</div>

@@ -60,7 +60,7 @@ export class DashboardComponent {
       description: 'Géolocalisation et événements de parcours en direct.',
       route: '/tracking',
       owner: 'Membre 5 • port 8085',
-      status: 'Placeholder',
+      status: 'Actif',
       roles: ['ADMIN', 'CLIENT', 'DRIVER']
     },
     {
