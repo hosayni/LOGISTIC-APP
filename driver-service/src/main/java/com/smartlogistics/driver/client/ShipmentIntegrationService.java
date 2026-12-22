@@ -1,0 +1,66 @@
+package com.smartlogistics.driver.client;
+
+import com.smartlogistics.driver.dto.ShipmentDto;
+import com.smartlogistics.driver.dto.ShipmentStatusUpdateRequest;
+import com.smartlogistics.driver.exception.RemoteServiceUnavailableException;
+import com.smartlogistics.driver.exception.ResourceNotFoundException;
+import feign.FeignException;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ShipmentIntegrationService {
+
+    private final ShipmentFeignClient shipmentFeignClient;
+
+    @CircuitBreaker(name = "shipmentService", fallbackMethod = "getShipmentByIdFallback")
+    @Retry(name = "shipmentService")
+    public ShipmentDto getShipmentById(Long shipmentId) {
+        try {
+            return shipmentFeignClient.getShipmentById(shipmentId);
+        } catch (FeignException.NotFound ex) {
+            throw new ResourceNotFoundException("Expédition introuvable avec l'id : " + shipmentId);
+        }
+    }
+
+    @CircuitBreaker(name = "shipmentService", fallbackMethod = "assignShipmentFallback")
+    @Retry(name = "shipmentService")
+    public ShipmentDto assignShipment(Long shipmentId) {
+        try {
+            return shipmentFeignClient.updateShipmentStatus(shipmentId, new ShipmentStatusUpdateRequest("ASSIGNED"));
+        } catch (FeignException.NotFound ex) {
+            throw new ResourceNotFoundException("Expédition introuvable avec l'id : " + shipmentId);
+        }
+    }
+
+    public ShipmentDto getShipmentByIdFallback(Long shipmentId, Throwable cause) {
+        if (cause instanceof ResourceNotFoundException notFound) {
+            throw notFound;
+        }
+        log.error("Fallback Resilience4j [shipmentService#getShipmentById] pour shipmentId={} : {}",
+                shipmentId, cause.getMessage());
+        throw new RemoteServiceUnavailableException(
+                "Le service expéditions (shipment-service) est temporairement indisponible. Impossible de consulter l'expédition #"
+                        + shipmentId + ".",
+                cause
+        );
+    }
+
+    public ShipmentDto assignShipmentFallback(Long shipmentId, Throwable cause) {
+        if (cause instanceof ResourceNotFoundException notFound) {
+            throw notFound;
+        }
+        log.error("Fallback Resilience4j [shipmentService#assignShipment] pour shipmentId={} : {}",
+                shipmentId, cause.getMessage());
+        throw new RemoteServiceUnavailableException(
+                "Le service expéditions (shipment-service) est temporairement indisponible. Impossible de passer l'expédition #"
+                        + shipmentId + " au statut ASSIGNED.",
+                cause
+        );
+    }
+}

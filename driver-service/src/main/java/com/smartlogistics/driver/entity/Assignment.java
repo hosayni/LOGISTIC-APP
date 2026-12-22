@@ -1,0 +1,53 @@
+package com.smartlogistics.driver.entity;
+
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.time.Instant;
+
+@Entity
+@Table(name = "assignments")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class Assignment {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "driver_id", nullable = false)
+    private Long driverId;
+
+    @Column(name = "vehicle_id", nullable = false)
+    private Long vehicleId;
+
+    @Column(name = "shipment_id", nullable = false)
+    private Long shipmentId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    @Builder.Default
+    private AssignmentStatus status = AssignmentStatus.ACTIVE;
+
+    @Column(length = 500)
+    private String notes;
+
+    @Column(name = "assigned_at", nullable = false, updatable = false)
+    private Instant assignedAt;
+
+    @Column(name = "completed_at")
+    private Instant completedAt;
+
+    @PrePersist
+    void onCreate() {
+        if (this.assignedAt == null) {
+            this.assignedAt = Instant.now();
+        }
+        if (this.status == null) {
+            this.status = AssignmentStatus.ACTIVE;
+        }
+    }
+}

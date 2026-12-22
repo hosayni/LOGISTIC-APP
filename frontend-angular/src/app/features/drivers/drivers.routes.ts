@@ -4,6 +4,6 @@ export const DRIVERS_ROUTES: Routes = [
   {
     path: '',
     loadComponent: () =>
-      import('./drivers-placeholder.component').then((m) => m.DriversPlaceholderComponent)
+      import('./components/drivers-page/drivers-page.component').then((m) => m.DriversPageComponent)
   }
 ];
