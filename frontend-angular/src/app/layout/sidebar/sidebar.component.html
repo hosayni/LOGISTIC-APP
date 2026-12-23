@@ -13,7 +13,7 @@
     @for (item of visibleItems(); track item.route) {
       <a
         [routerLink]="item.route"
-        routerLinkActive="bg-white text-emsi font-semibold shadow-sm"
+        routerLinkActive="bg-white text-emsi! font-semibold shadow-sm"
         class="flex items-center justify-between px-4 py-2.5 rounded-lg text-sm text-white/90 hover:bg-emsi-light transition-colors"
       >
         <span>{{ item.label }}</span>
