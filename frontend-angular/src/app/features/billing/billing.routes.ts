@@ -1,9 +1,3 @@
 import { Routes } from '@angular/router';
-
-export const BILLING_ROUTES: Routes = [
-  {
-    path: '',
-    loadComponent: () =>
-      import('./billing-placeholder.component').then((m) => m.BillingPlaceholderComponent)
-  }
-];
+import { BillingPageComponent } from './billing-page.component';
+export const BILLING_ROUTES: Routes = [{ path: '', component: BillingPageComponent }];

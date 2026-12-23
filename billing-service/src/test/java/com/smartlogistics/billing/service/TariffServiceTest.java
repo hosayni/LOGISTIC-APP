@@ -1,0 +1,3 @@
+package com.smartlogistics.billing.service;
+import com.smartlogistics.billing.dto.CalculateRequest;import com.smartlogistics.billing.entity.TariffRule;import java.math.BigDecimal;import org.junit.jupiter.api.Test;import static org.junit.jupiter.api.Assertions.*;
+class TariffServiceTest{@Test void calculatesExpressTariff(){TariffRule t=new TariffRule();t.baseFee=BigDecimal.TEN;t.pricePerKg=BigDecimal.valueOf(2);t.pricePerM3=BigDecimal.valueOf(3);t.pricePerKm=BigDecimal.ONE;t.expressMultiplier=BigDecimal.valueOf(1.5);assertEquals(new BigDecimal("24.00"),new TariffService().calculate(new CalculateRequest(BigDecimal.ONE,BigDecimal.ONE,BigDecimal.ONE,"EXPRESS"),t));}}

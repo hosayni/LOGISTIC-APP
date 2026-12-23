@@ -1,0 +1,3 @@
+package com.smartlogistics.billing.entity;
+import jakarta.persistence.*; import java.math.BigDecimal; import java.time.LocalDateTime;
+@Entity @Table(uniqueConstraints=@UniqueConstraint(columnNames="invoiceNumber")) public class Invoice { public enum Status{PENDING,PAID,OVERDUE} @Id @GeneratedValue(strategy=GenerationType.IDENTITY) public Long id; @Column(nullable=false,unique=true) public String invoiceNumber; public Long shipmentId,clientId; @Column(nullable=false,precision=12,scale=2) public BigDecimal amount; public String currency="MAD"; @Enumerated(EnumType.STRING) public Status status=Status.PENDING; public LocalDateTime issuedAt=LocalDateTime.now(),paidAt; public Invoice(){} }
