@@ -1,0 +1,492 @@
+<div class="space-y-6">
+  <!-- En-tête -->
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emsi-soft text-emsi">
+        Membre 4 &bull; driver-service (port 8084) &bull; OpenFeign + Resilience4j
+      </span>
+      <h1 class="text-2xl font-bold text-slate-900 mt-2">
+        {{ isDriver() ? 'Mes Missions' : 'Chauffeurs & Affectations' }}
+      </h1>
+      <p class="text-sm text-slate-500 mt-1">
+        {{ isDriver()
+          ? 'Consultez vos livraisons actives et clôturez vos missions pour libérer automatiquement le véhicule.'
+          : 'Gestion des profils chauffeurs, de leur disponibilité et des affectations résilientes véhicule / expédition.' }}
+      </p>
+    </div>
+
+    @if (isAdmin()) {
+      <button
+        type="button"
+        (click)="openCreateDriver()"
+        class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emsi text-white text-sm font-semibold shadow-sm hover:opacity-95 transition"
+      >
+        <span>+ Nouveau chauffeur</span>
+      </button>
+    }
+  </div>
+
+  <!-- Cartes KPI -->
+  @if (isAdmin()) {
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <p class="text-xs font-medium text-slate-500">Total chauffeurs</p>
+        <p class="text-2xl font-bold text-slate-900 mt-1">{{ stats().total }}</p>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <p class="text-xs font-medium text-emerald-600">Disponibles (AVAILABLE)</p>
+        <p class="text-2xl font-bold text-emerald-700 mt-1">{{ stats().available }}</p>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <p class="text-xs font-medium text-amber-600">En livraison (ON_DELIVERY)</p>
+        <p class="text-2xl font-bold text-amber-700 mt-1">{{ stats().onDelivery }}</p>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <p class="text-xs font-medium text-sky-600">Affectations actives</p>
+        <p class="text-2xl font-bold text-sky-700 mt-1">{{ stats().activeAssignments }}</p>
+      </div>
+    </div>
+  }
+
+  <!-- Alertes -->
+  @if (successMessage()) {
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 flex items-center justify-between gap-4">
+      <span>{{ successMessage() }}</span>
+      <button type="button" (click)="successMessage.set(null)" class="text-emerald-700 font-semibold text-xs hover:underline">
+        Fermer
+      </button>
+    </div>
+  }
+
+  @if (errorMessage()) {
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 flex items-center justify-between gap-4">
+      <span>{{ errorMessage() }}</span>
+      <button type="button" (click)="errorMessage.set(null)" class="text-rose-700 font-semibold text-xs hover:underline">
+        Fermer
+      </button>
+    </div>
+  }
+
+  <!-- Onglets -->
+  <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+    @if (isAdmin()) {
+      <button
+        type="button"
+        (click)="switchTab('drivers')"
+        [class]="activeTab() === 'drivers'
+          ? 'px-4 py-2 rounded-xl text-sm font-semibold bg-emsi text-white shadow-sm'
+          : 'px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100'"
+      >
+        Chauffeurs ({{ drivers().length }})
+      </button>
+      <button
+        type="button"
+        (click)="switchTab('assignments')"
+        [class]="activeTab() === 'assignments'
+          ? 'px-4 py-2 rounded-xl text-sm font-semibold bg-emsi text-white shadow-sm'
+          : 'px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100'"
+      >
+        Affectations Dynamiques ({{ assignments().length }})
+      </button>
+    }
+    <button
+      type="button"
+      (click)="switchTab('missions')"
+      [class]="activeTab() === 'missions'
+        ? 'px-4 py-2 rounded-xl text-sm font-semibold bg-emsi text-white shadow-sm'
+        : 'px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100'"
+    >
+      Mes Missions ({{ activeMissions().length }} active(s))
+    </button>
+  </div>
+
+  <!-- Formulaire Création / Édition Chauffeur -->
+  @if (showDriverForm() && isAdmin()) {
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-slate-900">
+          {{ editingDriverId() ? 'Modifier le chauffeur' : 'Ajouter un nouveau chauffeur' }}
+        </h2>
+        <button type="button" (click)="closeDriverForm()" class="text-sm text-slate-500 hover:text-slate-800">
+          Annuler
+        </button>
+      </div>
+
+      <form [formGroup]="driverForm" (ngSubmit)="submitDriver()" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Nom complet *</label>
+          <input formControlName="fullName" type="text" placeholder="Ex: Karim Bennani"
+                 class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Email *</label>
+          <input formControlName="email" type="email" placeholder="chauffeur@smartlogistics.com"
+                 class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Téléphone *</label>
+          <input formControlName="phone" type="text" placeholder="+212 6 00 00 00 00"
+                 class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">N° de permis (unique) *</label>
+          <input formControlName="licenseNumber" type="text" placeholder="MA-2026-001"
+                 class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Catégorie permis *</label>
+          <select formControlName="licenseCategory"
+                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi">
+            <option value="B">B — Utilitaire léger</option>
+            <option value="C">C — Poids lourd</option>
+            <option value="EC">EC — Super poids lourd</option>
+            <option value="D">D — Transport</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Statut *</label>
+          <select formControlName="status"
+                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi">
+            @for (st of driverStatuses; track st) {
+              <option [value]="st">{{ st }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="md:col-span-2 lg:col-span-3 flex justify-end gap-3 pt-2">
+          <button type="button" (click)="closeDriverForm()"
+                  class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Annuler
+          </button>
+          <button type="submit" [disabled]="submitting() || driverForm.invalid"
+                  class="px-5 py-2 rounded-xl bg-emsi text-white text-sm font-semibold shadow-sm hover:opacity-95 disabled:opacity-50">
+            {{ submitting() ? 'Enregistrement...' : (editingDriverId() ? 'Mettre à jour' : 'Créer le chauffeur') }}
+          </button>
+        </div>
+      </form>
+    </div>
+  }
+
+  <!-- TAB 1: Chauffeurs -->
+  @if (activeTab() === 'drivers' && isAdmin()) {
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+        <input
+          type="text"
+          [value]="searchTerm()"
+          (input)="onSearch($event)"
+          placeholder="Rechercher par nom, email ou numéro de permis..."
+          class="w-full sm:max-w-sm rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi"
+        />
+        <select
+          [value]="statusFilter()"
+          (change)="onStatusFilter($event)"
+          class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi"
+        >
+          <option value="ALL">Tous les statuts</option>
+          @for (st of driverStatuses; track st) {
+            <option [value]="st">{{ st }}</option>
+          }
+        </select>
+      </div>
+
+      @if (loading()) {
+        <div class="p-10 text-center text-sm text-slate-500">Chargement des chauffeurs...</div>
+      } @else if (filteredDrivers().length === 0) {
+        <div class="p-10 text-center text-sm text-slate-500">Aucun chauffeur trouvé.</div>
+      } @else {
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
+              <tr>
+                <th class="px-4 py-3 text-left font-semibold">Chauffeur</th>
+                <th class="px-4 py-3 text-left font-semibold">Contact</th>
+                <th class="px-4 py-3 text-left font-semibold">Permis</th>
+                <th class="px-4 py-3 text-left font-semibold">Statut</th>
+                <th class="px-4 py-3 text-right font-semibold">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              @for (driver of filteredDrivers(); track driver.id) {
+                <tr class="hover:bg-slate-50/60 transition">
+                  <td class="px-4 py-3 font-medium text-slate-900">
+                    {{ driver.fullName }}
+                    <span class="block text-xs text-slate-400">ID #{{ driver.id }}</span>
+                  </td>
+                  <td class="px-4 py-3 text-slate-600">
+                    <div>{{ driver.email }}</div>
+                    <div class="text-xs text-slate-400">{{ driver.phone }}</div>
+                  </td>
+                  <td class="px-4 py-3 text-slate-700">
+                    <span class="font-mono text-xs bg-slate-100 px-2 py-0.5 rounded">{{ driver.licenseNumber }}</span>
+                    <span class="ml-1.5 text-xs font-semibold text-slate-500">Cat. {{ driver.licenseCategory }}</span>
+                  </td>
+                  <td class="px-4 py-3">
+                    <select
+                      [value]="driver.status"
+                      (change)="changeDriverStatus(driver, $event)"
+                      class="rounded-full border px-2.5 py-1 text-xs font-semibold cursor-pointer focus:outline-none"
+                      [class]="driverStatusBadgeClass(driver.status)"
+                    >
+                      @for (st of driverStatuses; track st) {
+                        <option [value]="st">{{ st }}</option>
+                      }
+                    </select>
+                  </td>
+                  <td class="px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      (click)="openEditDriver(driver)"
+                      class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      Modifier
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  }
+
+  <!-- TAB 2: Affectations Dynamiques (ADMIN) -->
+  @if (activeTab() === 'assignments' && isAdmin()) {
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Formulaire d'affectation -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h2 class="text-lg font-bold text-slate-900">Nouvelle affectation</h2>
+        <p class="text-xs text-slate-500 mt-1">
+          Vérifie chauffeur <span class="font-semibold">AVAILABLE</span> et véhicule <span class="font-semibold">AVAILABLE</span> via OpenFeign + Resilience4j.
+        </p>
+
+        <form [formGroup]="assignmentForm" (ngSubmit)="submitAssignment()" class="space-y-4 mt-5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Chauffeur disponible *</label>
+            <select formControlName="driverId"
+                    class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi">
+              <option value="">-- Sélectionner un chauffeur --</option>
+              @for (driver of availableDrivers(); track driver.id) {
+                <option [value]="driver.id">{{ driver.fullName }} (Cat. {{ driver.licenseCategory }})</option>
+              }
+            </select>
+            @if (availableDrivers().length === 0) {
+              <p class="text-xs text-amber-600 mt-1">Aucun chauffeur disponible actuellement.</p>
+            }
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Véhicule disponible *</label>
+            @if (availableVehicles().length > 0) {
+              <select formControlName="vehicleId"
+                      class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi">
+                <option value="">-- Sélectionner un véhicule --</option>
+                @for (v of availableVehicles(); track v.id) {
+                  <option [value]="v.id">{{ vehicleLabel(v) }}</option>
+                }
+              </select>
+            } @else {
+              <input formControlName="vehicleId" type="number" min="1" placeholder="ID véhicule (ex: 1)"
+                     class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi" />
+              <p class="text-xs text-slate-400 mt-1">Saisie manuelle (liste vehicle-service vide ou indisponible).</p>
+            }
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Expédition *</label>
+            @if (shipments().length > 0) {
+              <select formControlName="shipmentId"
+                      class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi">
+                <option value="">-- Sélectionner une expédition --</option>
+                @for (s of shipments(); track s.id) {
+                  <option [value]="s.id">#{{ s.id }} {{ s.trackingCode ?? '' }} ({{ s.status ?? 'CREATED' }})</option>
+                }
+              </select>
+            } @else {
+              <input formControlName="shipmentId" type="number" min="1" placeholder="ID expédition (ex: 1)"
+                     class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi" />
+              <p class="text-xs text-slate-400 mt-1">Saisie manuelle (liste shipment-service vide ou indisponible).</p>
+            }
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Notes (optionnel)</label>
+            <textarea formControlName="notes" rows="2" placeholder="Consignes de livraison..."
+                      class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emsi/30 focus:border-emsi"></textarea>
+          </div>
+
+          <button type="submit" [disabled]="submitting() || assignmentForm.invalid"
+                  class="w-full px-4 py-2.5 rounded-xl bg-emsi text-white text-sm font-semibold shadow-sm hover:opacity-95 disabled:opacity-50">
+            {{ submitting() ? 'Affectation en cours...' : 'Affecter le binôme' }}
+          </button>
+        </form>
+      </div>
+
+      <!-- Liste des affectations -->
+      <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+          <h3 class="font-bold text-slate-900">Historique des affectations</h3>
+          <button type="button" (click)="loadAdminData()" class="text-xs font-semibold text-emsi hover:underline">
+            Actualiser
+          </button>
+        </div>
+
+        @if (assignments().length === 0) {
+          <div class="p-10 text-center text-sm text-slate-500">Aucune affectation enregistrée pour le moment.</div>
+        } @else {
+          <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+              <thead class="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th class="px-4 py-3 text-left font-semibold">Mission</th>
+                  <th class="px-4 py-3 text-left font-semibold">Chauffeur</th>
+                  <th class="px-4 py-3 text-left font-semibold">Véhicule / Colis</th>
+                  <th class="px-4 py-3 text-left font-semibold">Statut</th>
+                  <th class="px-4 py-3 text-right font-semibold">Action</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                @for (item of assignments(); track item.id) {
+                  <tr class="hover:bg-slate-50/60">
+                    <td class="px-4 py-3">
+                      <span class="font-semibold text-slate-900">#{{ item.id }}</span>
+                      <span class="block text-xs text-slate-400">{{ item.assignedAt | date:'short' }}</span>
+                    </td>
+                    <td class="px-4 py-3 text-slate-700">{{ driverLabel(item.driverId) }}</td>
+                    <td class="px-4 py-3 text-xs text-slate-600">
+                      <div>Véhicule #{{ item.vehicleId }}</div>
+                      <div>Expédition #{{ item.shipmentId }}</div>
+                    </td>
+                    <td class="px-4 py-3">
+                      <span class="inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold"
+                            [class]="assignmentStatusBadgeClass(item.status)">
+                        {{ item.status }}
+                      </span>
+                    </td>
+                    <td class="px-4 py-3 text-right">
+                      @if (item.status === 'ACTIVE') {
+                        <button type="button" (click)="completeAssignment(item)"
+                                class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">
+                          Clôturer
+                        </button>
+                      } @else {
+                        <span class="text-xs text-slate-400">Terminée</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- TAB 3: Mes Missions (DRIVER / Vue globale ADMIN) -->
+  @if (activeTab() === 'missions') {
+    <div class="space-y-6">
+      @if (myDriverProfile(); as profile) {
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <p class="text-xs font-medium text-slate-500">Mon profil chauffeur</p>
+            <h2 class="text-lg font-bold text-slate-900">{{ profile.fullName }}</h2>
+            <p class="text-xs text-slate-500">Permis {{ profile.licenseNumber }} (Cat. {{ profile.licenseCategory }}) &bull; {{ profile.email }}</p>
+          </div>
+          <span class="inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold"
+                [class]="driverStatusBadgeClass(profile.status)">
+            {{ profile.status }}
+          </span>
+        </div>
+      }
+
+      <div>
+        <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3">
+          Missions actives ({{ activeMissions().length }})
+        </h3>
+        @if (loading()) {
+          <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+            Chargement des missions...
+          </div>
+        } @else if (activeMissions().length === 0) {
+          <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+            Aucune mission active pour le moment.
+          </div>
+        } @else {
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            @for (mission of activeMissions(); track mission.id) {
+              <div class="bg-white rounded-2xl border border-sky-200 p-5 shadow-sm flex flex-col justify-between gap-4">
+                <div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-base font-bold text-slate-900">Mission #{{ mission.id }}</span>
+                    <span class="rounded-full border px-2.5 py-0.5 text-xs font-semibold"
+                          [class]="assignmentStatusBadgeClass(mission.status)">
+                      {{ mission.status }}
+                    </span>
+                  </div>
+                  <div class="mt-3 space-y-1 text-sm text-slate-600">
+                    <p><span class="font-medium text-slate-800">Chauffeur :</span> {{ driverLabel(mission.driverId) }}</p>
+                    <p><span class="font-medium text-slate-800">Véhicule :</span> #{{ mission.vehicleId }}</p>
+                    <p><span class="font-medium text-slate-800">Expédition :</span> #{{ mission.shipmentId }}</p>
+                    <p><span class="font-medium text-slate-800">Assignée le :</span> {{ mission.assignedAt | date:'medium' }}</p>
+                    @if (mission.notes) {
+                      <p class="text-xs italic text-slate-500 pt-1">"{{ mission.notes }}"</p>
+                    }
+                  </div>
+                </div>
+
+                <button type="button" (click)="completeAssignment(mission)"
+                        class="w-full px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition">
+                  Clôturer la livraison
+                </button>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      @if (completedMissions().length > 0) {
+        <div>
+          <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3">
+            Historique ({{ completedMissions().length }})
+          </h3>
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+              <thead class="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th class="px-4 py-3 text-left font-semibold">Mission</th>
+                  <th class="px-4 py-3 text-left font-semibold">Véhicule</th>
+                  <th class="px-4 py-3 text-left font-semibold">Expédition</th>
+                  <th class="px-4 py-3 text-left font-semibold">Clôturée le</th>
+                  <th class="px-4 py-3 text-left font-semibold">Statut</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                @for (m of completedMissions(); track m.id) {
+                  <tr>
+                    <td class="px-4 py-3 font-semibold text-slate-900">#{{ m.id }}</td>
+                    <td class="px-4 py-3 text-slate-600">#{{ m.vehicleId }}</td>
+                    <td class="px-4 py-3 text-slate-600">#{{ m.shipmentId }}</td>
+                    <td class="px-4 py-3 text-slate-500">{{ m.completedAt ? (m.completedAt | date:'short') : '—' }}</td>
+                    <td class="px-4 py-3">
+                      <span class="rounded-full border px-2.5 py-0.5 text-xs font-semibold"
+                            [class]="assignmentStatusBadgeClass(m.status)">
+                        {{ m.status }}
+                      </span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</div>

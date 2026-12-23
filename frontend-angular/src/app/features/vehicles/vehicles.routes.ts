@@ -4,6 +4,8 @@ export const VEHICLES_ROUTES: Routes = [
   {
     path: '',
     loadComponent: () =>
-      import('./vehicles-placeholder.component').then((m) => m.VehiclesPlaceholderComponent)
+      import('./components/vehicles-page/vehicles-page.component').then(
+        (m) => m.VehiclesPageComponent
+      )
   }
 ];
