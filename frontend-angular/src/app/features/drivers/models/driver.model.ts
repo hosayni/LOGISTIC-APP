@@ -1,13 +1,42 @@
 export type DriverStatus = 'AVAILABLE' | 'ON_DELIVERY' | 'OFF_DUTY';
-export type AssignmentStatus = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+export type AssignmentStatus = 'ACTIVE' | 'COMPLETED' | 'FAILED' | 'RETURN_TO_SENDER' | 'CANCELLED';
+export type FailureReason =
+  | 'CUSTOMER_ABSENT'
+  | 'REFUSED'
+  | 'INVALID_ADDRESS'
+  | 'COD_UNAVAILABLE'
+  | 'DAMAGED';
+export type NextAction = 'REATTEMPT_NEXT_DAY' | 'RETURN_TO_SENDER';
+export type ProofType = 'PHOTO' | 'SIGNATURE' | 'OTP_PIN' | 'BARCODE';
+
+export interface DeliveryProof {
+  id: number;
+  assignmentId: number;
+  shipmentId: number;
+  driverId: number;
+  proofType: ProofType;
+  recipientName?: string | null;
+  originalFilename: string;
+  contentType: string;
+  fileSizeBytes: number;
+  downloadUrl: string;
+  capturedAt: string;
+}
 
 export interface Driver {
   id: number;
+  userId?: number | null;
   fullName: string;
   email: string;
   phone: string;
   licenseNumber: string;
   licenseCategory: string;
+  licenseClasses?: string;
+  licenseExpiryDate?: string | null;
+  licenseExpired?: boolean;
+  maxDailyDrivingMinutes?: number;
+  usedDrivingMinutesToday?: number;
+  remainingDrivingMinutes?: number;
   status: DriverStatus;
   createdAt?: string;
   updatedAt?: string;
@@ -19,6 +48,10 @@ export interface DriverRequest {
   phone: string;
   licenseNumber: string;
   licenseCategory: string;
+  licenseClasses?: string;
+  licenseExpiryDate?: string | null;
+  maxDailyDrivingMinutes?: number;
+  usedDrivingMinutesToday?: number;
   status?: DriverStatus;
 }
 
@@ -27,8 +60,10 @@ export interface Assignment {
   driverId: number;
   vehicleId: number;
   shipmentId: number;
+  idempotencyKey?: string | null;
   status: AssignmentStatus;
   notes?: string | null;
+  attemptCount?: number;
   assignedAt: string;
   completedAt?: string | null;
 }
@@ -40,8 +75,35 @@ export interface AssignmentRequest {
   notes?: string;
 }
 
+export interface FailDeliveryRequest {
+  failureReason: FailureReason;
+  failureNotes?: string;
+  rescheduledDate?: string | null;
+}
+
+export interface DeliveryAttempt {
+  id: number;
+  assignmentId: number;
+  shipmentId: number;
+  attemptNumber: number;
+  maxAttempts: number;
+  outcome: string;
+  failureReason?: FailureReason;
+  failureNotes?: string;
+  nextAction?: NextAction;
+  rescheduledDate?: string | null;
+  occurredAt: string;
+}
+
+export interface ReassignRequest {
+  newDriverId: number;
+  newVehicleId: number;
+  reason?: string;
+}
+
 export interface AvailableVehicle {
   id: number;
+  licensePlate?: string;
   plateNumber?: string;
   registrationNumber?: string;
   brand?: string;

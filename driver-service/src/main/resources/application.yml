@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: driver-service
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   config:
     import: optional:configserver:${CONFIG_SERVER_URI:http://localhost:8888}
   datasource:

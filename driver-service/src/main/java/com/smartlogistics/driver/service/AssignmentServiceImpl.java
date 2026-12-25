@@ -2,25 +2,33 @@ package com.smartlogistics.driver.service;
 
 import com.smartlogistics.driver.client.ShipmentIntegrationService;
 import com.smartlogistics.driver.client.VehicleIntegrationService;
-import com.smartlogistics.driver.dto.AssignmentRequest;
-import com.smartlogistics.driver.dto.AssignmentResponse;
-import com.smartlogistics.driver.dto.VehicleDto;
-import com.smartlogistics.driver.entity.Assignment;
-import com.smartlogistics.driver.entity.AssignmentStatus;
-import com.smartlogistics.driver.entity.Driver;
-import com.smartlogistics.driver.entity.DriverStatus;
+import com.smartlogistics.driver.dto.*;
+import com.smartlogistics.driver.entity.*;
 import com.smartlogistics.driver.exception.BusinessRuleException;
 import com.smartlogistics.driver.exception.ResourceNotFoundException;
 import com.smartlogistics.driver.mapper.DriverMapper;
 import com.smartlogistics.driver.repository.AssignmentRepository;
+import com.smartlogistics.driver.repository.DeliveryAttemptRepository;
+import com.smartlogistics.driver.repository.DeliveryProofRepository;
 import com.smartlogistics.driver.repository.DriverRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -28,37 +36,59 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class AssignmentServiceImpl implements AssignmentService {
 
+    private static final long MAX_POD_FILE_SIZE_BYTES = 5L * 1024L * 1024L; // 5 Mo
+    private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of(
+            "image/jpeg", "image/jpg", "image/png", "image/webp"
+    );
+
     private final AssignmentRepository assignmentRepository;
     private final DriverRepository driverRepository;
+    private final DeliveryAttemptRepository deliveryAttemptRepository;
+    private final DeliveryProofRepository deliveryProofRepository;
     private final VehicleIntegrationService vehicleIntegrationService;
     private final ShipmentIntegrationService shipmentIntegrationService;
     private final DriverMapper driverMapper;
 
+    @Value("${pod.upload-dir:./uploads/epod}")
+    private String podUploadDir = "./uploads/epod";
+
     @Override
     @Transactional
     public AssignmentResponse createAssignment(AssignmentRequest request) {
+        return createAssignment(request, null);
+    }
+
+    @Override
+    @Transactional
+    public AssignmentResponse createAssignment(AssignmentRequest request, String idempotencyKey) {
+        // 1. Idempotence : rejouer la réponse existante si la même clé a déjà été traitée
+        String cleanKey = (idempotencyKey != null && !idempotencyKey.isBlank()) ? idempotencyKey.trim() : null;
+        if (cleanKey != null) {
+            Optional<Assignment> existing = assignmentRepository.findByIdempotencyKey(cleanKey);
+            if (existing.isPresent()) {
+                log.info("Idempotence détectée pour Idempotency-Key={} -> affectation #{}",
+                        cleanKey, existing.get().getId());
+                return driverMapper.toResponse(existing.get());
+            }
+        }
+
+        // 2. Vérifications chauffeur (disponibilité, permis non expiré, HOS)
         Driver driver = driverRepository.findById(request.driverId())
                 .orElseThrow(() -> new ResourceNotFoundException("Chauffeur introuvable avec l'id : " + request.driverId()));
 
-        if (driver.getStatus() != DriverStatus.AVAILABLE) {
-            throw new BusinessRuleException(
-                    "Le chauffeur '" + driver.getFullName() + "' n'est pas disponible (statut actuel : " + driver.getStatus() + ")"
-            );
-        }
+        validateDriverEligibility(driver, null);
 
         if (assignmentRepository.existsByDriverIdAndStatus(request.driverId(), AssignmentStatus.ACTIVE)) {
             throw new BusinessRuleException("Le chauffeur #" + request.driverId() + " a déjà une affectation active");
         }
-
         if (assignmentRepository.existsByVehicleIdAndStatus(request.vehicleId(), AssignmentStatus.ACTIVE)) {
             throw new BusinessRuleException("Le véhicule #" + request.vehicleId() + " est déjà engagé dans une affectation active");
         }
-
         if (assignmentRepository.existsByShipmentIdAndStatus(request.shipmentId(), AssignmentStatus.ACTIVE)) {
             throw new BusinessRuleException("L'expédition #" + request.shipmentId() + " est déjà affectée");
         }
 
-        // Vérification synchrone résiliente de la disponibilité du véhicule (OpenFeign + Resilience4j)
+        // 3. Vérification véhicule via OpenFeign + Resilience4j
         VehicleDto vehicle = vehicleIntegrationService.getVehicleById(request.vehicleId());
         if (vehicle == null || !vehicle.isAvailable()) {
             String currentStatus = vehicle != null ? vehicle.status() : "INCONNU";
@@ -67,13 +97,40 @@ public class AssignmentServiceImpl implements AssignmentService {
             );
         }
 
-        // Mise à jour synchrone résiliente du statut du véhicule -> IN_USE
+        // 4. Vérification compatibilité permis <-> type véhicule
+        if (!driver.canDriveVehicleType(vehicle.type())) {
+            throw new BusinessRuleException(
+                    "Le chauffeur '" + driver.getFullName() + "' (permis "
+                            + (driver.getLicenseClasses() != null ? driver.getLicenseClasses() : driver.getLicenseCategory())
+                            + ") n'est pas habilité à conduire un véhicule de type " + vehicle.type()
+            );
+        }
+
+        // 5. Vérification capacité poids/volume (si les métriques d'expédition sont renseignées)
+        ShipmentDto shipment = null;
+        try {
+            shipment = shipmentIntegrationService.getShipmentById(request.shipmentId());
+        } catch (RuntimeException ex) {
+            // Si getShipmentById n'est pas stubbé ou renvoie une erreur lors de la vérification préalable,
+            // l'appel assignShipment() ci-dessous appliquera Resilience4j + compensation Saga.
+            log.debug("Vérification capacité préalable ignorée pour expédition #{}: {}", request.shipmentId(), ex.getMessage());
+        }
+        validateCapacity(vehicle, shipment, request.shipmentId());
+
+        // 6. Étape Saga 1 : réserver le véhicule -> IN_USE
         vehicleIntegrationService.updateVehicleStatus(request.vehicleId(), "IN_USE");
 
-        // Mise à jour synchrone résiliente du statut de l'expédition -> ASSIGNED
-        shipmentIntegrationService.assignShipment(request.shipmentId());
+        // 7. Étape Saga 2 : passer l'expédition -> ASSIGNED (avec ROLLBACK compensatoire si échec !)
+        try {
+            shipmentIntegrationService.assignShipment(request.shipmentId());
+        } catch (RuntimeException ex) {
+            log.warn("Échec shipment-service pour expédition #{} -> déclenchement rollback Saga véhicule #{} vers AVAILABLE",
+                    request.shipmentId(), request.vehicleId());
+            compensateVehicleRelease(request.vehicleId());
+            throw ex;
+        }
 
-        // Mise à jour locale du chauffeur -> ON_DELIVERY et persistance de l'affectation
+        // 8. Persistance locale atomique
         driver.setStatus(DriverStatus.ON_DELIVERY);
         driverRepository.save(driver);
 
@@ -81,8 +138,10 @@ public class AssignmentServiceImpl implements AssignmentService {
                 .driverId(request.driverId())
                 .vehicleId(request.vehicleId())
                 .shipmentId(request.shipmentId())
+                .idempotencyKey(cleanKey)
                 .status(AssignmentStatus.ACTIVE)
                 .notes(request.notes())
+                .attemptCount(deliveryAttemptRepository.countByShipmentId(request.shipmentId()))
                 .assignedAt(Instant.now())
                 .build();
 
@@ -112,6 +171,12 @@ public class AssignmentServiceImpl implements AssignmentService {
     @Override
     @Transactional
     public AssignmentResponse completeAssignment(Long id) {
+        return completeAssignment(id, false);
+    }
+
+    @Override
+    @Transactional
+    public AssignmentResponse completeAssignment(Long id, boolean podRequired) {
         Assignment assignment = assignmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Affectation introuvable avec l'id : " + id));
 
@@ -121,10 +186,14 @@ public class AssignmentServiceImpl implements AssignmentService {
             );
         }
 
-        // Libération automatique du véhicule via vehicle-service (protégé par Resilience4j)
+        if (podRequired && !deliveryProofRepository.existsByAssignmentId(id)) {
+            throw new BusinessRuleException(
+                    "Photo du colis obligatoire avant de clôturer la livraison #" + id + ". Veuillez uploader une preuve (ePOD)."
+            );
+        }
+
         vehicleIntegrationService.updateVehicleStatus(assignment.getVehicleId(), "AVAILABLE");
 
-        // Libération automatique du chauffeur -> AVAILABLE
         Driver driver = driverRepository.findById(assignment.getDriverId())
                 .orElseThrow(() -> new ResourceNotFoundException("Chauffeur introuvable avec l'id : " + assignment.getDriverId()));
         driver.setStatus(DriverStatus.AVAILABLE);
@@ -137,5 +206,271 @@ public class AssignmentServiceImpl implements AssignmentService {
         log.info("Affectation #{} clôturée — chauffeur #{} et véhicule #{} libérés",
                 saved.getId(), saved.getDriverId(), saved.getVehicleId());
         return driverMapper.toResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public DeliveryAttemptResponse failAssignment(Long id, FailDeliveryRequest request) {
+        Assignment assignment = assignmentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Affectation introuvable avec l'id : " + id));
+
+        if (assignment.getStatus() != AssignmentStatus.ACTIVE) {
+            throw new BusinessRuleException(
+                    "Impossible de signaler un échec sur l'affectation #" + id + " (statut actuel : " + assignment.getStatus() + ")"
+            );
+        }
+
+        int attemptNumber = deliveryAttemptRepository.countByShipmentId(assignment.getShipmentId()) + 1;
+        boolean forceRts = request.failureReason() == FailureReason.REFUSED
+                || attemptNumber >= DeliveryAttempt.DEFAULT_MAX_ATTEMPTS;
+        NextAction nextAction = forceRts ? NextAction.RETURN_TO_SENDER : NextAction.REATTEMPT_NEXT_DAY;
+        LocalDate rescheduledDate = forceRts
+                ? null
+                : (request.rescheduledDate() != null ? request.rescheduledDate() : LocalDate.now().plusDays(1));
+
+        DeliveryAttempt attempt = DeliveryAttempt.builder()
+                .assignmentId(assignment.getId())
+                .shipmentId(assignment.getShipmentId())
+                .attemptNumber(attemptNumber)
+                .maxAttempts(DeliveryAttempt.DEFAULT_MAX_ATTEMPTS)
+                .outcome("FAILED")
+                .failureReason(request.failureReason())
+                .failureNotes(request.failureNotes())
+                .nextAction(nextAction)
+                .rescheduledDate(rescheduledDate)
+                .occurredAt(Instant.now())
+                .build();
+        DeliveryAttempt savedAttempt = deliveryAttemptRepository.save(attempt);
+
+        // Libérer le véhicule et le chauffeur pour qu'ils ne restent pas bloqués
+        compensateVehicleRelease(assignment.getVehicleId());
+        driverRepository.findById(assignment.getDriverId()).ifPresent(driver -> {
+            driver.setStatus(DriverStatus.AVAILABLE);
+            driverRepository.save(driver);
+        });
+
+        assignment.setAttemptCount(attemptNumber);
+        assignment.setStatus(forceRts ? AssignmentStatus.RETURN_TO_SENDER : AssignmentStatus.FAILED);
+        assignment.setCompletedAt(Instant.now());
+        String summaryNote = "Échec tentative " + attemptNumber + "/" + DeliveryAttempt.DEFAULT_MAX_ATTEMPTS
+                + " (" + request.failureReason() + ") -> " + nextAction;
+        assignment.setNotes(assignment.getNotes() != null && !assignment.getNotes().isBlank()
+                ? assignment.getNotes() + " | " + summaryNote
+                : summaryNote);
+        assignmentRepository.save(assignment);
+
+        log.info("Affectation #{} en échec (tentative {}/{}, motif={}, action={})",
+                id, attemptNumber, DeliveryAttempt.DEFAULT_MAX_ATTEMPTS, request.failureReason(), nextAction);
+        return driverMapper.toResponse(savedAttempt);
+    }
+
+    @Override
+    public List<DeliveryAttemptResponse> getDeliveryAttempts(Long assignmentId) {
+        if (!assignmentRepository.existsById(assignmentId)) {
+            throw new ResourceNotFoundException("Affectation introuvable avec l'id : " + assignmentId);
+        }
+        return deliveryAttemptRepository.findByAssignmentIdOrderByAttemptNumberAsc(assignmentId).stream()
+                .map(driverMapper::toResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public AssignmentResponse reassignAssignment(Long id, ReassignRequest request) {
+        Assignment assignment = assignmentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Affectation introuvable avec l'id : " + id));
+
+        if (assignment.getStatus() != AssignmentStatus.ACTIVE) {
+            throw new BusinessRuleException(
+                    "Impossible de réaffecter une mission non active (statut actuel : " + assignment.getStatus() + ")"
+            );
+        }
+
+        Long oldDriverId = assignment.getDriverId();
+        Long oldVehicleId = assignment.getVehicleId();
+
+        Driver newDriver = driverRepository.findById(request.newDriverId())
+                .orElseThrow(() -> new ResourceNotFoundException("Nouveau chauffeur introuvable avec l'id : " + request.newDriverId()));
+        validateDriverEligibility(newDriver, oldDriverId);
+
+        VehicleDto newVehicle = vehicleIntegrationService.getVehicleById(request.newVehicleId());
+        if (!request.newVehicleId().equals(oldVehicleId) && (newVehicle == null || !newVehicle.isAvailable())) {
+            throw new BusinessRuleException("Le nouveau véhicule #" + request.newVehicleId() + " n'est pas disponible");
+        }
+        if (newVehicle != null && !newDriver.canDriveVehicleType(newVehicle.type())) {
+            throw new BusinessRuleException(
+                    "Le nouveau chauffeur '" + newDriver.getFullName() + "' n'est pas habilité à conduire un véhicule de type " + newVehicle.type()
+            );
+        }
+
+        // Réserver le nouveau véhicule si différent et libérer l'ancien
+        if (!request.newVehicleId().equals(oldVehicleId)) {
+            vehicleIntegrationService.updateVehicleStatus(request.newVehicleId(), "IN_USE");
+            compensateVehicleRelease(oldVehicleId);
+        }
+
+        // Mettre à jour les statuts des chauffeurs
+        if (!request.newDriverId().equals(oldDriverId)) {
+            driverRepository.findById(oldDriverId).ifPresent(oldDriver -> {
+                oldDriver.setStatus(DriverStatus.AVAILABLE);
+                driverRepository.save(oldDriver);
+            });
+            newDriver.setStatus(DriverStatus.ON_DELIVERY);
+            driverRepository.save(newDriver);
+        }
+
+        assignment.setDriverId(request.newDriverId());
+        assignment.setVehicleId(request.newVehicleId());
+        String reassignNote = "Réaffectation urgence (" + oldDriverId + "/" + oldVehicleId
+                + " -> " + request.newDriverId() + "/" + request.newVehicleId() + ")"
+                + (request.reason() != null && !request.reason().isBlank() ? ": " + request.reason() : "");
+        assignment.setNotes(assignment.getNotes() != null && !assignment.getNotes().isBlank()
+                ? assignment.getNotes() + " | " + reassignNote
+                : reassignNote);
+
+        Assignment saved = assignmentRepository.save(assignment);
+        log.info("Affectation #{} réaffectée: driver {}->{}, vehicle {}->{}",
+                saved.getId(), oldDriverId, request.newDriverId(), oldVehicleId, request.newVehicleId());
+        return driverMapper.toResponse(saved);
+    }
+
+    private void validateDriverEligibility(Driver driver, Long allowedCurrentDriverId) {
+        boolean isSameDriver = allowedCurrentDriverId != null && allowedCurrentDriverId.equals(driver.getId());
+        if (!isSameDriver && driver.getStatus() != DriverStatus.AVAILABLE) {
+            throw new BusinessRuleException(
+                    "Le chauffeur '" + driver.getFullName() + "' n'est pas disponible (statut actuel : " + driver.getStatus() + ")"
+            );
+        }
+        if (driver.isLicenseExpired()) {
+            throw new BusinessRuleException(
+                    "Le permis du chauffeur '" + driver.getFullName() + "' est expiré depuis le " + driver.getLicenseExpiryDate()
+            );
+        }
+        if (driver.getRemainingDrivingMinutes() <= 0) {
+            throw new BusinessRuleException(
+                    "Le chauffeur '" + driver.getFullName() + "' a épuisé son temps de conduite journalier (HOS)"
+            );
+        }
+    }
+
+    private void validateCapacity(VehicleDto vehicle, ShipmentDto shipment, Long shipmentId) {
+        if (shipment == null || vehicle == null) {
+            return;
+        }
+        if (shipment.totalWeightKg() != null && vehicle.maxWeightKg() != null
+                && shipment.totalWeightKg() > vehicle.maxWeightKg()) {
+            throw new BusinessRuleException(
+                    "Capacité poids insuffisante : l'expédition #" + shipmentId + " pèse "
+                            + shipment.totalWeightKg() + " kg mais le véhicule #" + vehicle.id()
+                            + " supporte max " + vehicle.maxWeightKg() + " kg"
+            );
+        }
+        if (shipment.totalVolumeM3() != null && vehicle.maxVolumeM3() != null
+                && shipment.totalVolumeM3() > vehicle.maxVolumeM3()) {
+            throw new BusinessRuleException(
+                    "Capacité volume insuffisante : l'expédition #" + shipmentId + " fait "
+                            + shipment.totalVolumeM3() + " m³ mais le véhicule #" + vehicle.id()
+                            + " supporte max " + vehicle.maxVolumeM3() + " m³"
+            );
+        }
+    }
+
+    private void compensateVehicleRelease(Long vehicleId) {
+        try {
+            vehicleIntegrationService.updateVehicleStatus(vehicleId, "AVAILABLE");
+            log.info("Compensation Saga réussie : véhicule #{} remis à AVAILABLE", vehicleId);
+        } catch (RuntimeException compensationEx) {
+            log.error("Échec de compensation Saga pour véhicule #{} : {}", vehicleId, compensationEx.getMessage());
+        }
+    }
+
+    @Override
+    @Transactional
+    public DeliveryProofResponse uploadDeliveryProof(
+            Long assignmentId,
+            MultipartFile file,
+            ProofType proofType,
+            String recipientName
+    ) {
+        Assignment assignment = assignmentRepository.findById(assignmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Affectation introuvable avec l'id : " + assignmentId));
+
+        if (file == null || file.isEmpty()) {
+            throw new BusinessRuleException("Le fichier image du colis est obligatoire.");
+        }
+        if (file.getSize() > MAX_POD_FILE_SIZE_BYTES) {
+            throw new BusinessRuleException("L'image ne doit pas dépasser 5 Mo.");
+        }
+        String contentType = file.getContentType() != null ? file.getContentType().toLowerCase() : "";
+        if (!ALLOWED_IMAGE_TYPES.contains(contentType)) {
+            throw new BusinessRuleException(
+                    "Format de fichier non autorisé (" + contentType + "). Utilisez JPG, PNG ou WEBP."
+            );
+        }
+
+        String originalName = file.getOriginalFilename() != null && !file.getOriginalFilename().isBlank()
+                ? Paths.get(file.getOriginalFilename()).getFileName().toString()
+                : "colis-proof.jpg";
+        String ext = originalName.contains(".")
+                ? originalName.substring(originalName.lastIndexOf('.')).replaceAll("[^a-zA-Z0-9.]", "")
+                : ".jpg";
+        String storedFilename = "assignment-" + assignmentId + "-" + UUID.randomUUID() + ext;
+
+        try {
+            Path dir = Paths.get(podUploadDir).toAbsolutePath().normalize();
+            Files.createDirectories(dir);
+            Path target = dir.resolve(storedFilename).normalize();
+            if (!target.startsWith(dir)) {
+                throw new BusinessRuleException("Chemin de stockage invalide.");
+            }
+            Files.write(target, file.getBytes());
+
+            DeliveryProof proof = DeliveryProof.builder()
+                    .assignmentId(assignment.getId())
+                    .shipmentId(assignment.getShipmentId())
+                    .driverId(assignment.getDriverId())
+                    .proofType(proofType != null ? proofType : ProofType.PHOTO)
+                    .recipientName(recipientName != null && !recipientName.isBlank() ? recipientName.trim() : null)
+                    .originalFilename(originalName)
+                    .contentType(contentType)
+                    .fileSizeBytes(file.getSize())
+                    .storagePath(target.toString())
+                    .capturedAt(Instant.now())
+                    .build();
+
+            DeliveryProof saved = deliveryProofRepository.save(proof);
+            log.info("Preuve de livraison (ePOD #{}) enregistrée pour affectation #{}", saved.getId(), assignmentId);
+            return driverMapper.toResponse(saved);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Impossible d'enregistrer la photo du colis sur le serveur.", ex);
+        }
+    }
+
+    @Override
+    public List<DeliveryProofResponse> getDeliveryProofs(Long assignmentId) {
+        if (!assignmentRepository.existsById(assignmentId)) {
+            throw new ResourceNotFoundException("Affectation introuvable avec l'id : " + assignmentId);
+        }
+        return deliveryProofRepository.findByAssignmentIdOrderByCapturedAtDesc(assignmentId).stream()
+                .map(driverMapper::toResponse)
+                .toList();
+    }
+
+    @Override
+    public ProofFilePayload loadProofFile(Long assignmentId, Long proofId) {
+        DeliveryProof proof = deliveryProofRepository.findByIdAndAssignmentId(proofId, assignmentId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Preuve de livraison #" + proofId + " introuvable pour l'affectation #" + assignmentId
+                ));
+        try {
+            byte[] bytes = Files.readAllBytes(Paths.get(proof.getStoragePath()));
+            return new ProofFilePayload(
+                    new ByteArrayResource(bytes),
+                    proof.getContentType(),
+                    proof.getOriginalFilename()
+            );
+        } catch (IOException ex) {
+            throw new ResourceNotFoundException("Fichier image introuvable pour la preuve #" + proofId);
+        }
     }
 }

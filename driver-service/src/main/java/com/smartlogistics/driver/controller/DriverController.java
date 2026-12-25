@@ -3,6 +3,7 @@ package com.smartlogistics.driver.controller;
 import com.smartlogistics.driver.dto.DriverRequest;
 import com.smartlogistics.driver.dto.DriverResponse;
 import com.smartlogistics.driver.dto.DriverStatusUpdateRequest;
+import com.smartlogistics.driver.dto.HosRemainingResponse;
 import com.smartlogistics.driver.service.DriverService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,7 +18,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/drivers")
 @RequiredArgsConstructor
-@Tag(name = "Drivers", description = "Gestion CRUD des chauffeurs et de leur disponibilité")
+@Tag(name = "Drivers", description = "Gestion CRUD des chauffeurs, permis, HOS et disponibilité")
 public class DriverController {
 
     private final DriverService driverService;
@@ -50,6 +51,12 @@ public class DriverController {
     @Operation(summary = "Consulter un chauffeur par identifiant")
     public ResponseEntity<DriverResponse> findById(@PathVariable Long id) {
         return ResponseEntity.ok(driverService.getDriverById(id));
+    }
+
+    @GetMapping("/{id}/hos-remaining")
+    @Operation(summary = "Consulter le temps de conduite journalier restant (HOS)")
+    public ResponseEntity<HosRemainingResponse> getHosRemaining(@PathVariable Long id) {
+        return ResponseEntity.ok(driverService.getHosRemaining(id));
     }
 
     @PutMapping("/{id}")
