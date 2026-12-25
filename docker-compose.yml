@@ -89,6 +89,76 @@ services:
     networks:
       - smartlogistics-net
 
+  redis:
+    image: redis:7-alpine
+    container_name: smartlogistics-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartlogistics-net
+
+  minio:
+    image: minio/minio:latest
+    container_name: smartlogistics-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-smartlogistics}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-smartlogistics_pass}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartlogistics-net
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: smartlogistics-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-smartlogistics}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-smartlogistics_pass}
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 $${MINIO_ROOT_USER} $${MINIO_ROOT_PASSWORD} &&
+      mc mb --ignore-existing local/labels &&
+      mc mb --ignore-existing local/epod &&
+      mc mb --ignore-existing local/vehicle-docs &&
+      mc mb --ignore-existing local/invoices
+      "
+    networks:
+      - smartlogistics-net
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: smartlogistics-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8025/livez"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartlogistics-net
+
   # ==========================================================================
   # Infrastructure Spring Cloud
   # ==========================================================================
@@ -378,6 +448,7 @@ volumes:
   postgres_data:
   mongodb_data:
   rabbitmq_data:
+  minio_data:
 
 networks:
   smartlogistics-net:
