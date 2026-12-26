@@ -14,6 +14,8 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
 
     boolean existsByLicensePlateIgnoreCaseAndIdNot(String licensePlate, Long id);
 
+    List<Vehicle> findByStatus(VehicleStatus status);
+
     @Query("""
             SELECT v FROM Vehicle v
             WHERE v.status = :status

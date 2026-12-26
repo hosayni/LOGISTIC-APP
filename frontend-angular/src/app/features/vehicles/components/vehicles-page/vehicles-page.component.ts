@@ -3,12 +3,23 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../../core/services/auth.service';
 import {
+  ComplianceStatus,
+  DefectSeverity,
+  FuelLog,
+  InspectionReport,
+  InspectionType,
   MaintenanceLog,
+  SafetyStatus,
   Vehicle,
+  VehicleDocument,
+  VehicleDocumentType,
   VehicleStatus,
+  VehicleTco,
   VehicleType
 } from '../../models/vehicle.model';
 import { VehicleService } from '../../services/vehicle.service';
+
+export type VehicleDetailTab = 'maintenance' | 'documents' | 'dvir' | 'tco';
 
 @Component({
   selector: 'app-vehicles-page',
@@ -25,6 +36,9 @@ export class VehiclesPageComponent implements OnInit {
 
   readonly vehicleTypes: VehicleType[] = ['TRUCK', 'VAN', 'MOTORCYCLE'];
   readonly vehicleStatuses: VehicleStatus[] = ['AVAILABLE', 'IN_USE', 'MAINTENANCE'];
+  readonly documentTypes: VehicleDocumentType[] = ['INSURANCE', 'REGISTRATION', 'TECHNICAL_INSPECTION'];
+  readonly inspectionTypes: InspectionType[] = ['PRE_TRIP', 'POST_TRIP'];
+  readonly defectSeverities: DefectSeverity[] = ['MINOR', 'CRITICAL'];
 
   readonly vehicles = signal<Vehicle[]>([]);
   readonly loading = signal(false);
@@ -37,8 +51,26 @@ export class VehiclesPageComponent implements OnInit {
   readonly editingVehicleId = signal<number | null>(null);
 
   readonly selectedVehicle = signal<Vehicle | null>(null);
+  readonly activeTab = signal<VehicleDetailTab>('maintenance');
+
+  // Maintenance
   readonly maintenanceLogs = signal<MaintenanceLog[]>([]);
   readonly loadingMaintenance = signal(false);
+
+  // Documents & Compliance
+  readonly documents = signal<VehicleDocument[]>([]);
+  readonly complianceStatus = signal<ComplianceStatus | null>(null);
+  readonly loadingDocuments = signal(false);
+  readonly selectedDocumentFile = signal<File | null>(null);
+
+  // DVIR Inspections
+  readonly inspections = signal<InspectionReport[]>([]);
+  readonly loadingInspections = signal(false);
+
+  // Fuel & TCO
+  readonly fuelLogs = signal<FuelLog[]>([]);
+  readonly tco = signal<VehicleTco | null>(null);
+  readonly loadingTco = signal(false);
 
   readonly vehicleForm = this.fb.nonNullable.group({
     licensePlate: ['', [Validators.required, Validators.maxLength(40)]],
@@ -57,6 +89,31 @@ export class VehiclesPageComponent implements OnInit {
     date: [new Date().toISOString().slice(0, 10), Validators.required],
     description: ['', [Validators.required, Validators.maxLength(500)]],
     cost: [0, [Validators.required, Validators.min(0)]]
+  });
+
+  readonly documentForm = this.fb.nonNullable.group({
+    docType: ['INSURANCE' as VehicleDocumentType, Validators.required],
+    referenceNumber: ['', [Validators.required, Validators.maxLength(100)]],
+    issueDate: [new Date().toISOString().slice(0, 10), Validators.required],
+    expiryDate: [new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10), Validators.required]
+  });
+
+  readonly dvirForm = this.fb.nonNullable.group({
+    inspectionType: ['PRE_TRIP' as InspectionType, Validators.required],
+    driverId: [1, [Validators.required, Validators.min(1)]],
+    safetyStatus: ['SAFE' as SafetyStatus, Validators.required],
+    hasDefect: [false],
+    defectCategory: ['BRAKES'],
+    defectSeverity: ['MINOR' as DefectSeverity],
+    defectDescription: ['']
+  });
+
+  readonly fuelForm = this.fb.nonNullable.group({
+    filledAt: [new Date().toISOString().slice(0, 10), Validators.required],
+    odometerKm: [0, [Validators.required, Validators.min(0)]],
+    liters: [50, [Validators.required, Validators.min(0.01)]],
+    totalCost: [600, [Validators.required, Validators.min(0)]],
+    fullTankFlag: [true]
   });
 
   readonly stats = computed(() => {
@@ -204,7 +261,6 @@ export class VehiclesPageComponent implements OnInit {
         );
       },
       error: (err) => {
-        // Réinitialiser la sélection en cas de règle métier violée (ex: MAINTENANCE -> IN_USE)
         (event.target as HTMLSelectElement).value = vehicle.status;
         this.errorMessage.set(
           err?.error?.message ?? 'Transition de statut refusée.'
@@ -215,6 +271,42 @@ export class VehiclesPageComponent implements OnInit {
 
   openMaintenance(vehicle: Vehicle): void {
     this.selectedVehicle.set(vehicle);
+    this.selectTab('maintenance');
+  }
+
+  selectTab(tab: VehicleDetailTab): void {
+    this.activeTab.set(tab);
+    const vehicle = this.selectedVehicle();
+    if (!vehicle) {
+      return;
+    }
+    switch (tab) {
+      case 'maintenance':
+        this.loadMaintenanceLogs(vehicle.id);
+        break;
+      case 'documents':
+        this.loadDocumentsAndCompliance(vehicle.id);
+        break;
+      case 'dvir':
+        this.loadInspections(vehicle.id);
+        break;
+      case 'tco':
+        this.loadFuelAndTco(vehicle.id);
+        break;
+    }
+  }
+
+  closeMaintenance(): void {
+    this.selectedVehicle.set(null);
+    this.maintenanceLogs.set([]);
+    this.documents.set([]);
+    this.complianceStatus.set(null);
+    this.inspections.set([]);
+    this.fuelLogs.set([]);
+    this.tco.set(null);
+  }
+
+  private loadMaintenanceLogs(vehicleId: number): void {
     this.loadingMaintenance.set(true);
     this.maintenanceLogs.set([]);
     this.maintenanceForm.reset({
@@ -222,7 +314,7 @@ export class VehiclesPageComponent implements OnInit {
       description: '',
       cost: 0
     });
-    this.vehicleService.getMaintenanceLogs(vehicle.id).subscribe({
+    this.vehicleService.getMaintenanceLogs(vehicleId).subscribe({
       next: (logs) => {
         this.maintenanceLogs.set(logs);
         this.loadingMaintenance.set(false);
@@ -234,11 +326,6 @@ export class VehiclesPageComponent implements OnInit {
         );
       }
     });
-  }
-
-  closeMaintenance(): void {
-    this.selectedVehicle.set(null);
-    this.maintenanceLogs.set([]);
   }
 
   submitMaintenance(): void {
@@ -265,12 +352,7 @@ export class VehiclesPageComponent implements OnInit {
             description: '',
             cost: 0
           });
-          // Mettre à jour localement le statut en MAINTENANCE
-          const updatedVehicle: Vehicle = { ...vehicle, status: 'MAINTENANCE' };
-          this.selectedVehicle.set(updatedVehicle);
-          this.vehicles.update((list) =>
-            list.map((v) => (v.id === vehicle.id ? updatedVehicle : v))
-          );
+          this.markVehicleMaintenanceLocally(vehicle);
           this.successMessage.set(
             `Intervention enregistrée. ${vehicle.licensePlate} est passé en MAINTENANCE et ne peut plus être affecté.`
           );
@@ -282,6 +364,204 @@ export class VehiclesPageComponent implements OnInit {
           );
         }
       });
+  }
+
+  // --- Documents & Conformité ---
+  private loadDocumentsAndCompliance(vehicleId: number): void {
+    this.loadingDocuments.set(true);
+    this.vehicleService.getDocuments(vehicleId).subscribe({
+      next: (docs) => {
+        this.documents.set(docs);
+        this.loadingDocuments.set(false);
+      },
+      error: (err) => {
+        this.loadingDocuments.set(false);
+        this.errorMessage.set(err?.error?.message ?? 'Impossible de charger les documents.');
+      }
+    });
+    this.vehicleService.getComplianceStatus(vehicleId).subscribe({
+      next: (status) => this.complianceStatus.set(status),
+      error: () => this.complianceStatus.set(null)
+    });
+  }
+
+  onDocumentFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.selectedDocumentFile.set(input.files?.[0] ?? null);
+  }
+
+  submitDocument(): void {
+    const vehicle = this.selectedVehicle();
+    const file = this.selectedDocumentFile();
+    if (!vehicle || this.documentForm.invalid || !file) {
+      this.documentForm.markAllAsTouched();
+      if (!file) {
+        this.errorMessage.set('Veuillez sélectionner un fichier à téléverser.');
+      }
+      return;
+    }
+    this.submitting.set(true);
+    this.clearMessages();
+    const raw = this.documentForm.getRawValue();
+    this.vehicleService
+      .uploadDocument(vehicle.id, raw.docType, raw.referenceNumber, raw.issueDate, raw.expiryDate, file)
+      .subscribe({
+        next: (doc) => {
+          this.submitting.set(false);
+          this.selectedDocumentFile.set(null);
+          this.documentForm.patchValue({ referenceNumber: '' });
+          if (doc.expired) {
+            this.markVehicleMaintenanceLocally(vehicle);
+          }
+          this.successMessage.set(`Document ${doc.docType} enregistré dans MinIO.`);
+          this.loadDocumentsAndCompliance(vehicle.id);
+        },
+        error: (err) => {
+          this.submitting.set(false);
+          this.errorMessage.set(err?.error?.message ?? "Erreur lors de l'upload du document.");
+        }
+      });
+  }
+
+  documentBadgeClass(doc: VehicleDocument): string {
+    if (doc.expired) {
+      return 'bg-rose-50 text-rose-700 border-rose-200';
+    }
+    const daysLeft = Math.ceil((new Date(doc.expiryDate).getTime() - Date.now()) / 86400000);
+    if (daysLeft <= 30) {
+      return 'bg-amber-50 text-amber-800 border-amber-200';
+    }
+    return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  }
+
+  documentBadgeLabel(doc: VehicleDocument): string {
+    if (doc.expired) {
+      return 'Expiré';
+    }
+    const daysLeft = Math.ceil((new Date(doc.expiryDate).getTime() - Date.now()) / 86400000);
+    if (daysLeft <= 30) {
+      return `Expire dans ${daysLeft}j`;
+    }
+    return 'Conforme';
+  }
+
+  // --- Inspection DVIR ---
+  private loadInspections(vehicleId: number): void {
+    this.loadingInspections.set(true);
+    this.vehicleService.getInspections(vehicleId).subscribe({
+      next: (reports) => {
+        this.inspections.set(reports);
+        this.loadingInspections.set(false);
+      },
+      error: (err) => {
+        this.loadingInspections.set(false);
+        this.errorMessage.set(err?.error?.message ?? 'Impossible de charger les inspections DVIR.');
+      }
+    });
+  }
+
+  submitInspection(): void {
+    const vehicle = this.selectedVehicle();
+    if (!vehicle || this.dvirForm.invalid) {
+      this.dvirForm.markAllAsTouched();
+      return;
+    }
+    const raw = this.dvirForm.getRawValue();
+    const defects =
+      raw.hasDefect && raw.defectDescription.trim()
+        ? [
+            {
+              category: raw.defectCategory,
+              severity: raw.defectSeverity,
+              description: raw.defectDescription.trim(),
+              resolved: false
+            }
+          ]
+        : [];
+
+    this.submitting.set(true);
+    this.clearMessages();
+    this.vehicleService
+      .submitInspection(vehicle.id, {
+        inspectionType: raw.inspectionType,
+        driverId: Number(raw.driverId),
+        safetyStatus: raw.safetyStatus,
+        defects
+      })
+      .subscribe({
+        next: (created) => {
+          this.submitting.set(false);
+          this.inspections.update((list) => [created, ...list]);
+          this.dvirForm.patchValue({ hasDefect: false, defectDescription: '', safetyStatus: 'SAFE' });
+          if (created.safetyStatus === 'UNSAFE') {
+            this.markVehicleMaintenanceLocally(vehicle);
+            this.successMessage.set(
+              `Inspection DVIR enregistrée (UNSAFE). ${vehicle.licensePlate} basculé en MAINTENANCE.`
+            );
+          } else {
+            this.successMessage.set('Inspection DVIR enregistrée (SAFE).');
+          }
+        },
+        error: (err) => {
+          this.submitting.set(false);
+          this.errorMessage.set(err?.error?.message ?? "Erreur lors de l'enregistrement DVIR.");
+        }
+      });
+  }
+
+  // --- Carburant & TCO ---
+  private loadFuelAndTco(vehicleId: number): void {
+    this.loadingTco.set(true);
+    this.vehicleService.getFuelLogs(vehicleId).subscribe({
+      next: (logs) => {
+        this.fuelLogs.set(logs);
+        this.loadingTco.set(false);
+      },
+      error: (err) => {
+        this.loadingTco.set(false);
+        this.errorMessage.set(err?.error?.message ?? 'Impossible de charger les pleins de carburant.');
+      }
+    });
+    this.vehicleService.getTco(vehicleId).subscribe({
+      next: (data) => this.tco.set(data),
+      error: () => this.tco.set(null)
+    });
+  }
+
+  submitFuelLog(): void {
+    const vehicle = this.selectedVehicle();
+    if (!vehicle || this.fuelForm.invalid) {
+      this.fuelForm.markAllAsTouched();
+      return;
+    }
+    this.submitting.set(true);
+    this.clearMessages();
+    const raw = this.fuelForm.getRawValue();
+    this.vehicleService
+      .addFuelLog(vehicle.id, {
+        filledAt: raw.filledAt,
+        odometerKm: Number(raw.odometerKm),
+        liters: Number(raw.liters),
+        totalCost: Number(raw.totalCost),
+        fullTankFlag: raw.fullTankFlag
+      })
+      .subscribe({
+        next: () => {
+          this.submitting.set(false);
+          this.successMessage.set('Plein de carburant enregistré et TCO recalculé.');
+          this.loadFuelAndTco(vehicle.id);
+        },
+        error: (err) => {
+          this.submitting.set(false);
+          this.errorMessage.set(err?.error?.message ?? "Impossible d'enregistrer le plein.");
+        }
+      });
+  }
+
+  private markVehicleMaintenanceLocally(vehicle: Vehicle): void {
+    const updatedVehicle: Vehicle = { ...vehicle, status: 'MAINTENANCE' };
+    this.selectedVehicle.set(updatedVehicle);
+    this.vehicles.update((list) => list.map((v) => (v.id === vehicle.id ? updatedVehicle : v)));
   }
 
   statusBadgeClass(status: VehicleStatus): string {
