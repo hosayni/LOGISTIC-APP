@@ -1,59 +1,355 @@
 <div class="space-y-6">
-  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+  <!-- En-tête EMSI SaaS -->
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
-      <h2 class="text-2xl font-bold text-slate-900">Expéditions &amp; Colis</h2>
-      <p class="text-sm text-slate-600">
-        Gestion du cycle de vie des expéditions et centre de notifications RabbitMQ
+      <p class="text-xs font-bold uppercase tracking-wider text-emsi">Logistique &amp; Messagerie RabbitMQ</p>
+      <h2 class="mt-0.5 text-2xl font-bold text-slate-900">Expéditions &amp; Colis V2</h2>
+      <p class="text-sm text-slate-500">
+        Poids volumétrique, étiquettes PDF 4×6 + QR, COD, retours RMA et import CSV en masse
       </p>
     </div>
-    <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center gap-2.5">
       <button
         type="button"
-        (click)="showNotifications.set(!showNotifications())"
-        class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+        (click)="openBulkImportModal()"
+        class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
       >
-        <span>Notifications</span>
-        <span class="px-2 py-0.5 rounded-full text-xs bg-emsi-soft text-emsi">
-          {{ notifications().length }}
-        </span>
+        Import CSV
       </button>
       <a
         routerLink="/shipments/new"
-        class="inline-flex items-center justify-center px-4 py-2.5 rounded-lg bg-emsi text-white text-sm font-semibold hover:bg-emsi-dark transition-colors"
+        class="inline-flex items-center justify-center rounded-xl bg-emsi px-4 py-2.5 text-sm font-semibold text-white hover:bg-emsi-dark transition-colors"
       >
         + Nouvelle expédition
       </a>
     </div>
   </div>
 
-  @if (showNotifications()) {
-    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+  <!-- Cartes KPI -->
+  @if (loading()) {
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      @for (card of [1, 2, 3, 4]; track card) {
+        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm animate-pulse space-y-2">
+          <div class="h-3 w-24 rounded bg-slate-100"></div>
+          <div class="h-7 w-16 rounded bg-slate-100"></div>
+        </div>
+      }
+    </div>
+  } @else {
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total expéditions</p>
+        <p class="mt-2 text-2xl font-bold text-slate-900">{{ totalElements() }}</p>
+        <p class="mt-1 text-xs text-slate-400">Sur l'ensemble du filtre actif</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">En cours (page)</p>
+        <p class="mt-2 text-2xl font-bold text-emsi">{{ inProgressCount() }}</p>
+        <p class="mt-1 text-xs text-slate-400">Créées, assignées ou en transit</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Livrées (page)</p>
+        <p class="mt-2 text-2xl font-bold text-emerald-700">{{ deliveredCount() }}</p>
+        <p class="mt-1 text-xs text-slate-400">Éligibles au retour RMA</p>
+      </div>
+      <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">COD (page)</p>
+        <p class="mt-2 text-2xl font-bold text-amber-700">{{ codCount() }}</p>
+        <p class="mt-1 text-xs text-slate-500">{{ codTotalAmount() | number: '1.2-2' }} MAD à encaisser</p>
+      </div>
+    </div>
+  }
+
+  <!-- Onglets Expéditions / Notifications -->
+  <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+    <button
+      type="button"
+      (click)="switchTab('shipments')"
+      class="rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer"
+      [class]="activeTab() === 'shipments' ? 'bg-emsi text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
+    >
+      Expéditions ({{ totalElements() }})
+    </button>
+    <button
+      type="button"
+      (click)="switchTab('notifications')"
+      class="rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer"
+      [class]="activeTab() === 'notifications' ? 'bg-emsi text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
+    >
+      Notifications RabbitMQ ({{ notifications().length }})
+    </button>
+  </div>
+
+  @if (activeTab() === 'shipments') {
+    <!-- Barre de filtres rapides -->
+    <div class="flex flex-col items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row">
+      <div class="flex w-full flex-col gap-3 sm:flex-row lg:w-auto flex-1">
+        <input
+          type="text"
+          [ngModel]="trackingCodeFilter()"
+          (ngModelChange)="trackingCodeFilter.set($event)"
+          (keyup.enter)="applyFilters()"
+          placeholder="Rechercher par code de suivi (SL-...)..."
+          class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi sm:max-w-xs"
+        />
+        <select
+          [ngModel]="statusFilter()"
+          (ngModelChange)="statusFilter.set($event); applyFilters()"
+          class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+        >
+          <option value="">Tous les statuts</option>
+          @for (s of allStatuses; track s) {
+            <option [value]="s">{{ s }}</option>
+          }
+        </select>
+        <select
+          [ngModel]="paymentModeFilter()"
+          (ngModelChange)="paymentModeFilter.set($event)"
+          class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+        >
+          <option value="">Tous paiements</option>
+          <option value="COD">COD uniquement</option>
+          <option value="PREPAID">PREPAID uniquement</option>
+        </select>
+        <button
+          type="button"
+          (click)="applyFilters()"
+          class="rounded-lg bg-emsi px-4 py-2 text-sm font-semibold text-white hover:bg-emsi-dark transition-colors cursor-pointer"
+        >
+          Filtrer
+        </button>
+        <button
+          type="button"
+          (click)="resetFilters()"
+          class="rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+        >
+          Réinitialiser
+        </button>
+      </div>
+      <span class="whitespace-nowrap text-xs font-medium text-slate-500">
+        {{ filteredShipments().length }} affichée(s)
+      </span>
+    </div>
+
+    @if (errorMessage()) {
+      <div class="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+        <span>{{ errorMessage() }}</span>
+        <button type="button" (click)="loadShipments()" class="text-xs font-semibold underline cursor-pointer">
+          Réessayer
+        </button>
+      </div>
+    }
+
+    @if (loading()) {
+      <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm animate-pulse space-y-3">
+        @for (row of [1, 2, 3, 4, 5]; track row) {
+          <div class="h-12 w-full rounded-lg bg-slate-100"></div>
+        }
+      </div>
+    } @else if (filteredShipments().length === 0) {
+      <div class="rounded-xl border border-slate-200 bg-white p-12 text-center space-y-3">
+        <p class="text-base font-semibold text-slate-800">Aucune expédition trouvée</p>
+        <p class="text-xs text-slate-500">
+          Créez une nouvelle expédition, importez un fichier CSV ou réinitialisez les filtres actifs.
+        </p>
+        <div class="flex justify-center gap-3 pt-1">
+          <button
+            type="button"
+            (click)="resetFilters()"
+            class="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            Réinitialiser les filtres
+          </button>
+          <a
+            routerLink="/shipments/new"
+            class="rounded-lg bg-emsi px-3.5 py-2 text-xs font-semibold text-white hover:bg-emsi-dark"
+          >
+            + Nouvelle expédition
+          </a>
+        </div>
+      </div>
+    } @else {
+      <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+        <table class="w-full border-collapse text-left">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-600">
+              <th class="px-4 py-3.5">Code Suivi</th>
+              <th class="px-4 py-3.5">Client</th>
+              <th class="px-4 py-3.5">Trajet</th>
+              <th class="px-4 py-3.5">Paiement</th>
+              <th class="px-4 py-3.5">Poids fact.</th>
+              <th class="px-4 py-3.5">Statut</th>
+              <th class="px-4 py-3.5">Livraison est.</th>
+              <th class="px-4 py-3.5 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-sm">
+            @for (shipment of filteredShipments(); track shipment.id) {
+              <tr class="hover:bg-slate-50/70 transition-colors">
+                <td class="px-4 py-3.5">
+                  <div class="font-mono font-semibold text-emsi">{{ shipment.trackingCode }}</div>
+                  <span
+                    class="mt-0.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                    [ngClass]="
+                      shipment.priority === 'EXPRESS'
+                        ? 'bg-emsi-soft text-emsi'
+                        : 'bg-slate-100 text-slate-700'
+                    "
+                  >
+                    {{ shipment.priority }}
+                  </span>
+                </td>
+                <td class="px-4 py-3.5 text-slate-700">#{{ shipment.clientId }}</td>
+                <td class="max-w-xs px-4 py-3.5 text-slate-600">
+                  <div class="truncate font-medium text-slate-800">{{ shipment.originAddress }}</div>
+                  <div class="truncate text-xs text-slate-500">&rarr; {{ shipment.destinationAddress }}</div>
+                </td>
+                <td class="px-4 py-3.5 text-xs">
+                  @if (shipment.paymentMode === 'COD') {
+                    <span class="rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-800">
+                      COD {{ shipment.codAmount | number: '1.2-2' }} MAD
+                    </span>
+                  } @else {
+                    <span class="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-600">
+                      PREPAID
+                    </span>
+                  }
+                </td>
+                <td class="px-4 py-3.5 text-xs text-slate-600">
+                  {{ shipment.parcels.length }} colis ({{ totalWeight(shipment) | number: '1.1-2' }} kg)
+                </td>
+                <td class="px-4 py-3.5">
+                  <span
+                    class="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                    [ngClass]="statusBadgeClass(shipment.status)"
+                  >
+                    {{ shipment.status }}
+                  </span>
+                </td>
+                <td class="px-4 py-3.5 text-xs text-slate-600">
+                  {{ shipment.estimatedDelivery | date: 'dd/MM/yyyy' }}
+                </td>
+                <td class="px-4 py-3.5 text-right space-x-1.5 whitespace-nowrap">
+                  <button
+                    type="button"
+                    (click)="downloadLabel(shipment)"
+                    class="rounded-lg bg-emsi-soft px-2.5 py-1 text-xs font-semibold text-emsi hover:bg-emsi hover:text-white transition-colors cursor-pointer"
+                  >
+                    Étiquette PDF
+                  </button>
+                  <a
+                    [routerLink]="['/tracking']"
+                    [queryParams]="{ code: shipment.trackingCode }"
+                    class="inline-block rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                  >
+                    Suivre
+                  </a>
+                  <button
+                    type="button"
+                    (click)="openHistoryModal(shipment)"
+                    class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    Historique
+                  </button>
+                  @if (shipment.status === 'DELIVERED') {
+                    <button
+                      type="button"
+                      (click)="openRmaModal(shipment)"
+                      class="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-600 hover:text-white transition-colors cursor-pointer"
+                    >
+                      Retour RMA
+                    </button>
+                  }
+                  @if (getAllowedNextStatuses(shipment.status).length > 0) {
+                    <select
+                      [ngModel]="''"
+                      (ngModelChange)="onStatusChange(shipment, $event)"
+                      class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-emsi"
+                    >
+                      <option value="" disabled>Statut...</option>
+                      @for (next of getAllowedNextStatuses(shipment.status); track next) {
+                        <option [value]="next">{{ next }}</option>
+                      }
+                    </select>
+                  }
+                  @if (canCancel(shipment)) {
+                    <button
+                      type="button"
+                      (click)="cancelShipment(shipment)"
+                      class="rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-600 hover:text-white transition-colors cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (totalPages() > 1) {
+        <div class="flex items-center justify-between pt-2">
+          <button
+            type="button"
+            (click)="previousPage()"
+            [disabled]="page() === 0"
+            class="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
+          >
+            Précédent
+          </button>
+          <span class="text-xs text-slate-600">
+            Page {{ page() + 1 }} / {{ totalPages() }}
+          </span>
+          <button
+            type="button"
+            (click)="nextPage()"
+            [disabled]="page() + 1 >= totalPages()"
+            class="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
+          >
+            Suivant
+          </button>
+        </div>
+      }
+    }
+  } @else {
+    <!-- Panneau Centre de Notifications RabbitMQ -->
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-          <span class="w-2.5 h-2.5 rounded-full bg-emsi"></span>
-          Centre de Notifications (RabbitMQ)
+        <h3 class="flex items-center gap-2 text-sm font-bold text-slate-900">
+          <span class="h-2.5 w-2.5 rounded-full bg-emsi"></span>
+          Journal des Alertes &amp; Notifications RabbitMQ
         </h3>
         <button
           type="button"
           (click)="loadNotifications()"
-          class="text-xs font-semibold text-emsi hover:underline cursor-pointer"
+          class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
         >
           Actualiser
         </button>
       </div>
 
       @if (loadingNotifications()) {
-        <p class="text-xs text-slate-500">Chargement des alertes...</p>
+        <div class="animate-pulse grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          @for (item of [1, 2, 3]; track item) {
+            <div class="h-20 rounded-lg bg-slate-100"></div>
+          }
+        </div>
       } @else if (notifications().length === 0) {
-        <p class="text-xs text-slate-500">Aucune notification reçue pour le moment.</p>
+        <div class="rounded-lg border border-slate-200 bg-slate-50 p-8 text-center">
+          <p class="text-sm font-medium text-slate-700">Aucune notification reçue pour le moment</p>
+          <p class="mt-1 text-xs text-slate-500">
+            Les événements de création, changement de statut et retard publiés via Outbox / RabbitMQ apparaîtront ici.
+          </p>
+        </div>
       } @else {
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-56 overflow-y-auto pr-1">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
           @for (notif of notifications(); track notif.id) {
-            <div class="p-3 rounded-lg border border-slate-200 bg-slate-50/70 space-y-1">
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1.5">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-bold text-slate-900">{{ notif.trackingCode }}</span>
+                <span class="font-mono text-xs font-bold text-emsi">{{ notif.trackingCode }}</span>
                 <span
-                  class="px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                  class="rounded-full px-2 py-0.5 text-[11px] font-semibold"
                   [ngClass]="statusBadgeClass(notif.status)"
                 >
                   {{ notif.status }}
@@ -70,168 +366,204 @@
       }
     </div>
   }
+</div>
 
-  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between">
-    <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto flex-1">
-      <input
-        type="text"
-        [ngModel]="trackingCodeFilter()"
-        (ngModelChange)="trackingCodeFilter.set($event)"
-        (keyup.enter)="applyFilters()"
-        placeholder="Code de suivi (ex: SL-A1B2C3D4)..."
-        class="w-full sm:max-w-xs px-3.5 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emsi focus:border-emsi"
-      />
-      <select
-        [ngModel]="statusFilter()"
-        (ngModelChange)="statusFilter.set($event); applyFilters()"
-        class="px-3.5 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emsi"
-      >
-        <option value="">Tous les statuts</option>
-        @for (s of allStatuses; track s) {
-          <option [value]="s">{{ s }}</option>
-        }
-      </select>
-      <button
-        type="button"
-        (click)="applyFilters()"
-        class="px-4 py-2 rounded-lg bg-emsi text-white text-sm font-semibold hover:bg-emsi-dark transition-colors cursor-pointer"
-      >
-        Filtrer
-      </button>
-      <button
-        type="button"
-        (click)="resetFilters()"
-        class="px-3.5 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
-      >
-        Réinitialiser
-      </button>
-    </div>
-    <span class="text-xs font-medium text-slate-500 whitespace-nowrap">
-      {{ totalElements() }} expédition(s)
-    </span>
-  </div>
-
-  @if (errorMessage()) {
-    <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700 flex items-center justify-between">
-      <span>{{ errorMessage() }}</span>
-      <button (click)="loadShipments()" class="text-xs font-semibold underline cursor-pointer">
-        Réessayer
-      </button>
-    </div>
-  }
-
-  @if (loading()) {
-    <div class="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-      Chargement des expéditions...
-    </div>
-  } @else if (shipments().length === 0) {
-    <div class="bg-white rounded-xl border border-slate-200 p-10 text-center">
-      <p class="text-slate-700 font-medium">Aucune expédition trouvée</p>
-      <p class="text-xs text-slate-500 mt-1">Créez une nouvelle expédition ou ajustez vos filtres.</p>
-    </div>
-  } @else {
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
-      <table class="w-full text-left border-collapse">
-        <thead>
-          <tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
-            <th class="px-4 py-3.5">Code Suivi</th>
-            <th class="px-4 py-3.5">Client</th>
-            <th class="px-4 py-3.5">Trajet</th>
-            <th class="px-4 py-3.5">Priorité</th>
-            <th class="px-4 py-3.5">Colis</th>
-            <th class="px-4 py-3.5">Statut</th>
-            <th class="px-4 py-3.5">Livraison est.</th>
-            <th class="px-4 py-3.5 text-right">Actions</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100 text-sm">
-          @for (shipment of shipments(); track shipment.id) {
-            <tr class="hover:bg-slate-50/70 transition-colors">
-              <td class="px-4 py-3.5 font-mono font-semibold text-emsi">
-                {{ shipment.trackingCode }}
-              </td>
-              <td class="px-4 py-3.5 text-slate-700">#{{ shipment.clientId }}</td>
-              <td class="px-4 py-3.5 text-slate-600 max-w-xs">
-                <div class="truncate font-medium text-slate-800">{{ shipment.originAddress }}</div>
-                <div class="truncate text-xs text-slate-500">→ {{ shipment.destinationAddress }}</div>
-              </td>
-              <td class="px-4 py-3.5">
-                <span
-                  class="px-2 py-0.5 rounded-full text-xs font-semibold"
-                  [ngClass]="
-                    shipment.priority === 'EXPRESS'
-                      ? 'bg-purple-100 text-purple-800'
-                      : 'bg-slate-100 text-slate-700'
-                  "
-                >
-                  {{ shipment.priority }}
-                </span>
-              </td>
-              <td class="px-4 py-3.5 text-slate-600 text-xs">
-                {{ shipment.parcels.length }} colis ({{ totalWeight(shipment) | number: '1.1-2' }} kg)
-              </td>
-              <td class="px-4 py-3.5">
-                <span
-                  class="px-2.5 py-0.5 rounded-full text-xs font-semibold"
-                  [ngClass]="statusBadgeClass(shipment.status)"
-                >
-                  {{ shipment.status }}
-                </span>
-              </td>
-              <td class="px-4 py-3.5 text-slate-600 text-xs">
-                {{ shipment.estimatedDelivery | date: 'dd/MM/yyyy' }}
-              </td>
-              <td class="px-4 py-3.5 text-right space-x-2 whitespace-nowrap">
-                @if (getAllowedNextStatuses(shipment.status).length > 0) {
-                  <select
-                    [ngModel]="''"
-                    (ngModelChange)="onStatusChange(shipment, $event)"
-                    class="px-2 py-1 rounded border border-slate-300 text-xs bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-emsi"
-                  >
-                    <option value="" disabled>Changer statut...</option>
-                    @for (next of getAllowedNextStatuses(shipment.status); track next) {
-                      <option [value]="next">{{ next }}</option>
-                    }
-                  </select>
-                }
-                @if (canCancel(shipment)) {
-                  <button
-                    type="button"
-                    (click)="cancelShipment(shipment)"
-                    class="px-2.5 py-1 rounded text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-600 hover:text-white transition-colors cursor-pointer"
-                  >
-                    Annuler
-                  </button>
-                }
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-
-    @if (totalPages() > 1) {
-      <div class="flex items-center justify-between pt-2">
+<!-- Modale Historique Immuable -->
+@if (historyTarget(); as target) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-xl rounded-xl border border-slate-200 bg-white p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider text-emsi">Audit Trail Immuable</p>
+          <h3 class="text-lg font-bold text-slate-900">Historique — {{ target.trackingCode }}</h3>
+        </div>
         <button
           type="button"
-          (click)="previousPage()"
-          [disabled]="page() === 0"
-          class="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
+          (click)="historyTarget.set(null)"
+          class="text-sm font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
         >
-          Précédent
-        </button>
-        <span class="text-xs text-slate-600">
-          Page {{ page() + 1 }} / {{ totalPages() }}
-        </span>
-        <button
-          type="button"
-          (click)="nextPage()"
-          [disabled]="page() + 1 >= totalPages()"
-          class="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
-        >
-          Suivant
+          ✕
         </button>
       </div>
-    }
-  }
-</div>
+
+      @if (loadingHistory()) {
+        <div class="animate-pulse space-y-2.5">
+          @for (row of [1, 2, 3]; track row) {
+            <div class="h-12 rounded-lg bg-slate-100"></div>
+          }
+        </div>
+      } @else if (historyEntries().length === 0) {
+        <p class="rounded-lg bg-slate-50 p-4 text-center text-xs text-slate-500">
+          Aucun historique enregistré pour cette expédition.
+        </p>
+      } @else {
+        <div class="max-h-72 overflow-y-auto space-y-2.5 pr-1">
+          @for (entry of historyEntries(); track entry.id) {
+            <div class="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+              <div class="space-y-1">
+                <div class="flex items-center gap-2 font-semibold text-slate-900">
+                  @if (entry.previousStatus) {
+                    <span class="text-slate-500">{{ entry.previousStatus }}</span>
+                    <span>&rarr;</span>
+                  }
+                  <span class="rounded-full px-2 py-0.5 text-[11px]" [ngClass]="statusBadgeClass(entry.newStatus)">
+                    {{ entry.newStatus }}
+                  </span>
+                </div>
+                @if (entry.reasonCode || entry.actorId) {
+                  <p class="text-slate-500">
+                    @if (entry.reasonCode) { Motif : {{ entry.reasonCode }} }
+                    @if (entry.actorId) { · Acteur : {{ entry.actorId }} }
+                  </p>
+                }
+              </div>
+              <span class="whitespace-nowrap text-[11px] text-slate-400">
+                {{ entry.occurredAt | date: 'dd/MM/yyyy HH:mm' }}
+              </span>
+            </div>
+          }
+        </div>
+      }
+
+      <div class="flex justify-end pt-2">
+        <button
+          type="button"
+          (click)="historyTarget.set(null)"
+          class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+        >
+          Fermer
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Modale Demande Retour RMA -->
+@if (rmaTarget(); as target) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider text-emsi">Retour Marchandise (RMA)</p>
+          <h3 class="text-lg font-bold text-slate-900">Retour pour {{ target.trackingCode }}</h3>
+        </div>
+        <button
+          type="button"
+          (click)="rmaTarget.set(null)"
+          class="text-sm font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
+        >
+          ✕
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-600">
+        Une nouvelle expédition retour prépayée sera générée automatiquement en inversant l'origine et la destination.
+      </p>
+
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Motif du retour *</label>
+        <textarea
+          rows="3"
+          [ngModel]="rmaReason()"
+          (ngModelChange)="rmaReason.set($event)"
+          placeholder="Ex: Colis endommagé, erreur de référence..."
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+        ></textarea>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button
+          type="button"
+          (click)="rmaTarget.set(null)"
+          class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
+        >
+          Annuler
+        </button>
+        <button
+          type="button"
+          [disabled]="submittingRma()"
+          (click)="submitRma()"
+          class="rounded-lg bg-emsi px-4 py-2 text-xs font-semibold text-white hover:bg-emsi-dark disabled:opacity-50 cursor-pointer"
+        >
+          {{ submittingRma() ? 'Création...' : 'Créer le retour RMA' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Modale Import CSV -->
+@if (bulkImportOpen()) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Import CSV d'Expéditions</h3>
+        <button
+          type="button"
+          (click)="bulkImportOpen.set(false)"
+          class="text-sm font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="space-y-2 text-xs text-slate-600">
+        <p>
+          Colonnes attendues :
+          <code class="rounded bg-slate-100 px-1.5 py-0.5 text-slate-800">
+            clientId,originAddress,destinationAddress,priority,weightKg,lengthCm,widthCm,heightCm,fragile,paymentMode,codAmount
+          </code>
+        </p>
+        <button
+          type="button"
+          (click)="downloadSampleCsv()"
+          class="font-semibold text-emsi hover:underline cursor-pointer"
+        >
+          Télécharger un fichier modèle CSV
+        </button>
+      </div>
+
+      <input
+        type="file"
+        accept=".csv,text/csv"
+        (change)="onCsvSelected($event)"
+        class="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-emsi-soft file:px-3 file:py-2 file:text-xs file:font-semibold file:text-emsi hover:file:bg-emsi hover:file:text-white"
+      />
+
+      @if (importReport(); as report) {
+        <div class="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs">
+          <div class="flex justify-between font-semibold">
+            <span>Lignes traitées : {{ report.totalRows }}</span>
+            <span class="text-emerald-700">Créées : {{ report.createdCount }}</span>
+            <span class="text-rose-700">Erreurs : {{ report.errors.length }}</span>
+          </div>
+          @if (report.errors.length > 0) {
+            <ul class="max-h-28 overflow-y-auto space-y-1 text-rose-700">
+              @for (err of report.errors; track err.lineNumber) {
+                <li>Ligne {{ err.lineNumber }} : {{ err.message }}</li>
+              }
+            </ul>
+          }
+        </div>
+      }
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button
+          type="button"
+          (click)="bulkImportOpen.set(false)"
+          class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
+        >
+          Fermer
+        </button>
+        <button
+          type="button"
+          [disabled]="!selectedCsvFile() || importingCsv()"
+          (click)="submitBulkImport()"
+          class="rounded-lg bg-emsi px-4 py-2 text-xs font-semibold text-white hover:bg-emsi-dark disabled:opacity-50 cursor-pointer"
+        >
+          {{ importingCsv() ? 'Importation...' : "Lancer l'import" }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

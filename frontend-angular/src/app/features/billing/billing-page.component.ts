@@ -6,6 +6,7 @@ import { ReportsPanelComponent } from './components/reports-panel.component';
 import { TariffSimulatorComponent } from './components/tariff-simulator.component';
 import { BillingService } from './services/billing.service';
 import { Invoice } from './models/billing.model';
+import { ToastService } from '../../core/services/toast.service';
 
 type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
 
@@ -71,6 +72,7 @@ type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
 })
 export class BillingPageComponent implements OnInit {
   private readonly billing = inject(BillingService);
+  private readonly toast = inject(ToastService);
   readonly activeTab = signal<BillingTab>('tarif');
   readonly invoices = signal<Invoice[]>([]);
   readonly kpiLoading = signal(true);
@@ -100,7 +102,7 @@ export class BillingPageComponent implements OnInit {
     this.kpiLoading.set(true);
     this.billing.getInvoices().subscribe({
       next: (rows) => { this.invoices.set(rows); this.kpiLoading.set(false); },
-      error: () => { this.invoices.set([]); this.kpiLoading.set(false); }
+      error: () => { this.invoices.set([]); this.kpiLoading.set(false); this.toast.error('Service factures indisponible.'); }
     });
   }
 }

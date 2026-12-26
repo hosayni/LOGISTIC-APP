@@ -1,45 +1,104 @@
-import { driverSections } from '../drivers/driver-navigation';
-import { Component, computed, inject } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AuthService } from '../../core/services/auth.service';
+import { catchError, forkJoin, of } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { Role } from '../../core/models/auth.model';
+import { AuthService } from '../../core/services/auth.service';
+import { ToastService } from '../../core/services/toast.service';
+import { Client } from '../clients/models/client.model';
+import { driverSections } from '../drivers/driver-navigation';
+import { Driver } from '../drivers/models/driver.model';
+import { PageResponse, ShipmentResponse, ShipmentStatus } from '../shipments/models/shipment.model';
+import { DelayAlert } from '../tracking/models/tracking.model';
+import { Vehicle } from '../vehicles/models/vehicle.model';
+
+interface InvoiceSummary {
+  id: number;
+  amount: number;
+  status: string;
+}
+
+interface DailyReportSummary {
+  id: number;
+  reportDate: string;
+  totalRevenue: number;
+}
 
 interface QuickAction {
   title: string;
   subtitle: string;
   route: string;
   cta: string;
-  accent: string;
   iconBg: string;
   iconPath: string;
-  primary?: boolean;
   roles: Role[];
 }
+
+interface DonutSegment {
+  label: string;
+  count: number;
+  percent: number;
+  color: string;
+  dashArray: string;
+  dashOffset: number;
+}
+
+interface KpiCard {
+  label: string;
+  value: string;
+  subtext: string;
+  badgeClass: string;
+  iconPath: string;
+  route: string;
+  unavailable?: boolean;
+}
+
+const DONUT_RADIUS = 54;
+const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, DatePipe],
   templateUrl: './dashboard.component.html'
 })
-export class DashboardComponent {
+export class DashboardComponent implements OnInit {
   private readonly authService = inject(AuthService);
+  private readonly http = inject(HttpClient);
+  private readonly toast = inject(ToastService);
+  private readonly apiUrl = environment.apiUrl;
+
   readonly currentUser = this.authService.currentUser;
   readonly role = computed(() => this.authService.userRole());
-
   readonly driverSections = driverSections;
   readonly isDriver = computed(() => this.role() === 'DRIVER');
   readonly isAdmin = computed(() => this.role() === 'ADMIN');
   readonly isClient = computed(() => this.role() === 'CLIENT');
 
+  readonly loading = signal(false);
+  readonly lastUpdated = signal<Date | null>(null);
+
+  readonly clientsData = signal<Client[] | null>(null);
+  readonly shipmentsPage = signal<PageResponse<ShipmentResponse> | null>(null);
+  readonly vehiclesData = signal<Vehicle[] | null>(null);
+  readonly driversData = signal<Driver[] | null>(null);
+  readonly delaysData = signal<DelayAlert[] | null>(null);
+  readonly invoicesData = signal<InvoiceSummary[] | null>(null);
+  readonly reportsData = signal<DailyReportSummary[] | null>(null);
+
+  readonly donutCircumference = DONUT_CIRCUMFERENCE;
+  readonly skeletonIndices = [1, 2, 3, 4, 5, 6];
+
   readonly roleLabel = computed(() => {
     switch (this.role()) {
       case 'ADMIN':
-        return 'Espace Administrateur';
+        return 'Cockpit Administrateur';
       case 'DRIVER':
         return 'Espace Chauffeur';
       case 'CLIENT':
-        return 'Espace Client';
+        return 'Cockpit Client';
       default:
         return 'SmartLogistics';
     }
@@ -48,13 +107,181 @@ export class DashboardComponent {
   readonly subtitle = computed(() => {
     switch (this.role()) {
       case 'ADMIN':
-        return 'Pilotez vos clients, expéditions, flotte et affectations en un seul endroit.';
-
+        return 'Vue temps réel des clients, expéditions, flotte, chauffeurs, alertes et revenus.';
       case 'CLIENT':
-        return 'Suivez vos colis, gérez vos adresses et consultez vos factures facilement.';
+        return 'Suivez vos colis en direct, vos adresses et vos factures en un coup d’œil.';
       default:
         return 'Bienvenue sur votre espace logistique.';
     }
+  });
+
+  readonly recentShipments = computed<ShipmentResponse[]>(() => {
+    const content = this.shipmentsPage()?.content ?? [];
+    return [...content]
+      .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
+      .slice(0, 6);
+  });
+
+  readonly totalShipmentsCount = computed(() => {
+    const page = this.shipmentsPage();
+    if (!page) {
+      return 0;
+    }
+    return page.totalElements || page.content.length;
+  });
+
+  readonly statusSegments = computed<DonutSegment[]>(() => {
+    const shipments = this.shipmentsPage()?.content ?? [];
+    const total = shipments.length;
+
+    let created = 0;
+    let inProgress = 0;
+    let delivered = 0;
+    let issues = 0;
+
+    for (const s of shipments) {
+      if (s.status === 'CREATED' || s.status === 'ASSIGNED') {
+        created++;
+      } else if (
+        s.status === 'PICKED_UP' ||
+        s.status === 'IN_TRANSIT' ||
+        s.status === 'AT_HUB' ||
+        s.status === 'OUT_FOR_DELIVERY'
+      ) {
+        inProgress++;
+      } else if (s.status === 'DELIVERED') {
+        delivered++;
+      } else {
+        issues++;
+      }
+    }
+
+    const buckets = [
+      { label: 'En transit / Livraison', count: inProgress, color: '#385623' },
+      { label: 'Livrées', count: delivered, color: '#10b981' },
+      { label: 'Créées / Assignées', count: created, color: '#64748b' },
+      { label: 'Retards / Annulées', count: issues, color: '#e11d48' }
+    ];
+
+    let accumulatedOffset = 0;
+    return buckets.map((bucket) => {
+      const ratio = total > 0 ? bucket.count / total : 0;
+      const length = ratio * DONUT_CIRCUMFERENCE;
+      const segment: DonutSegment = {
+        label: bucket.label,
+        count: bucket.count,
+        percent: total > 0 ? Math.round(ratio * 100) : 0,
+        color: bucket.color,
+        dashArray: `${length.toFixed(2)} ${DONUT_CIRCUMFERENCE.toFixed(2)}`,
+        dashOffset: -accumulatedOffset
+      };
+      accumulatedOffset += length;
+      return segment;
+    });
+  });
+
+  readonly kpiCards = computed<KpiCard[]>(() => {
+    const clients = this.clientsData();
+    const shipments = this.shipmentsPage();
+    const vehicles = this.vehiclesData();
+    const drivers = this.driversData();
+    const delays = this.delaysData();
+    const invoices = this.invoicesData();
+    const reports = this.reportsData();
+
+    const inProgressCount = shipments
+      ? shipments.content.filter((s) =>
+          ['CREATED', 'ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'AT_HUB', 'OUT_FOR_DELIVERY'].includes(s.status)
+        ).length
+      : 0;
+
+    const unresolvedDelays = delays ? delays.filter((d) => !d.resolved).length : 0;
+
+    let revenueLabel = 'Indisponible';
+    let revenueSubtext = 'Service facturation hors ligne';
+    let revenueUnavailable = true;
+    if (invoices !== null) {
+      const total = invoices.reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0);
+      revenueLabel = `${total.toLocaleString('fr-MA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MAD`;
+      const paidCount = invoices.filter((i) => i.status === 'PAID').length;
+      revenueSubtext = `${paidCount}/${invoices.length} facture(s) payée(s)`;
+      revenueUnavailable = false;
+    } else if (reports !== null && reports.length > 0) {
+      const total = reports.reduce((sum, r) => sum + (Number(r.totalRevenue) || 0), 0);
+      revenueLabel = `${total.toLocaleString('fr-MA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MAD`;
+      revenueSubtext = `${reports.length} rapport(s) journalier(s)`;
+      revenueUnavailable = false;
+    }
+
+    const cards: KpiCard[] = [
+      {
+        label: 'Clients actifs',
+        value: clients !== null ? String(clients.length) : '—',
+        subtext: clients !== null ? 'Portefeuille synchronisé' : 'Service indisponible',
+        badgeClass: 'bg-emsi-soft text-emsi',
+        iconPath: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
+        route: '/clients',
+        unavailable: clients === null
+      },
+      {
+        label: 'Expéditions en cours',
+        value: shipments !== null ? String(inProgressCount) : '—',
+        subtext: shipments !== null ? `${this.totalShipmentsCount()} expédition(s) au total` : 'Service indisponible',
+        badgeClass: 'bg-emerald-50 text-emerald-700',
+        iconPath: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4',
+        route: '/shipments',
+        unavailable: shipments === null
+      }
+    ];
+
+    if (this.isAdmin()) {
+      const availableVehicles = vehicles ? vehicles.filter((v) => v.status === 'AVAILABLE').length : 0;
+      const activeDrivers = drivers ? drivers.filter((d) => d.status !== 'OFF_DUTY').length : 0;
+
+      cards.push(
+        {
+          label: 'Véhicules disponibles',
+          value: vehicles !== null ? String(availableVehicles) : '—',
+          subtext: vehicles !== null ? `Sur ${vehicles.length} véhicule(s) en flotte` : 'Service indisponible',
+          badgeClass: 'bg-amber-50 text-amber-800',
+          iconPath: 'M8 17a2 2 0 100 4 2 2 0 000-4zm10 0a2 2 0 100 4 2 2 0 000-4zM3 6h11v9H3V6zm11 3h4l3 3v3h-7V9z',
+          route: '/vehicles',
+          unavailable: vehicles === null
+        },
+        {
+          label: 'Chauffeurs actifs',
+          value: drivers !== null ? String(activeDrivers) : '—',
+          subtext: drivers !== null ? `Sur ${drivers.length} chauffeur(s)` : 'Service indisponible',
+          badgeClass: 'bg-slate-100 text-slate-700',
+          iconPath: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197',
+          route: '/drivers',
+          unavailable: drivers === null
+        }
+      );
+    }
+
+    cards.push(
+      {
+        label: 'Retards & Alertes',
+        value: delays !== null ? String(unresolvedDelays) : '—',
+        subtext: delays !== null ? `${delays.length} alerte(s) enregistrée(s)` : 'Service indisponible',
+        badgeClass: unresolvedDelays > 0 ? 'bg-rose-50 text-rose-700' : 'bg-emsi-soft text-emsi',
+        iconPath: 'M12 9v4m0 4h.01M10.29 3.86l-7.4 12.82A1 1 0 003.75 18h16.5a1 1 0 00.86-1.32l-7.4-12.82a1 1 0 00-1.72 0z',
+        route: '/tracking',
+        unavailable: delays === null
+      },
+      {
+        label: "Chiffre d'affaires",
+        value: revenueLabel,
+        subtext: revenueSubtext,
+        badgeClass: 'bg-emsi-soft text-emsi',
+        iconPath: 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z',
+        route: '/billing',
+        unavailable: revenueUnavailable
+      }
+    );
+
+    return cards;
   });
 
   private readonly allActions: QuickAction[] = [
@@ -63,18 +290,16 @@ export class DashboardComponent {
       subtitle: 'Création, édition, rôles (ADMIN/CLIENT/DRIVER) et activation des comptes.',
       route: '/users',
       cta: 'Gérer les utilisateurs',
-      accent: 'text-emerald-700',
-      iconBg: 'bg-emerald-100 text-emerald-700',
+      iconBg: 'bg-emsi-soft text-emsi',
       iconPath: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197',
       roles: ['ADMIN']
     },
     {
-      title: 'Clients',
-      subtitle: 'Consulter les comptes clients et leurs carnets d’adresses.',
+      title: 'Clients & B2B',
+      subtitle: 'Comptes clients, entreprises B2B (ICE, plafond crédit), adresses et RGPD.',
       route: '/clients',
       cta: 'Gérer les clients',
-      accent: 'text-emerald-700',
-      iconBg: 'bg-emerald-100 text-emerald-700',
+      iconBg: 'bg-emsi-soft text-emsi',
       iconPath: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
       roles: ['ADMIN']
     },
@@ -83,18 +308,16 @@ export class DashboardComponent {
       subtitle: 'Créer, rechercher et suivre l’état de chaque colis.',
       route: '/shipments',
       cta: 'Voir les expéditions',
-      accent: 'text-sky-700',
-      iconBg: 'bg-sky-100 text-sky-700',
+      iconBg: 'bg-emerald-50 text-emerald-700',
       iconPath: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4',
       roles: ['ADMIN', 'CLIENT']
     },
     {
       title: 'Flotte de Véhicules',
-      subtitle: 'Disponibilité, capacité de charge et carnet de maintenance.',
+      subtitle: 'Disponibilité, capacité de charge et conformité documentaire.',
       route: '/vehicles',
       cta: 'Gérer la flotte',
-      accent: 'text-amber-700',
-      iconBg: 'bg-amber-100 text-amber-700',
+      iconBg: 'bg-amber-50 text-amber-800',
       iconPath: 'M8 17a2 2 0 100 4 2 2 0 000-4zm10 0a2 2 0 100 4 2 2 0 000-4zM3 6h11v9H3V6zm11 3h4l3 3v3h-7V9z',
       roles: ['ADMIN']
     },
@@ -103,28 +326,25 @@ export class DashboardComponent {
       subtitle: 'Profils, permis, temps de conduite et affectation aux colis.',
       route: '/drivers',
       cta: 'Gérer les missions',
-      accent: 'text-indigo-700',
-      iconBg: 'bg-indigo-100 text-indigo-700',
-      iconPath: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197',
+      iconBg: 'bg-slate-100 text-slate-700',
+      iconPath: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z',
       roles: ['ADMIN']
     },
     {
-      title: 'Suivi des Colis',
-      subtitle: 'Timeline des étapes de livraison et alertes de retard.',
+      title: 'Suivi Temps Réel',
+      subtitle: 'Carte live, timeline des étapes et alertes de retard.',
       route: '/tracking',
       cta: 'Suivre un colis',
-      accent: 'text-teal-700',
-      iconBg: 'bg-teal-100 text-teal-700',
+      iconBg: 'bg-teal-50 text-teal-700',
       iconPath: 'M17.657 16.657L13.414 20.9a2 2 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z',
       roles: ['ADMIN', 'CLIENT']
     },
     {
       title: 'Facturation',
-      subtitle: 'Factures, paiements et rapports journaliers.',
+      subtitle: 'Simulateur de frais, factures et rapports journaliers.',
       route: '/billing',
       cta: 'Voir les factures',
-      accent: 'text-rose-700',
-      iconBg: 'bg-rose-100 text-rose-700',
+      iconBg: 'bg-rose-50 text-rose-700',
       iconPath: 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z',
       roles: ['ADMIN', 'CLIENT']
     }
@@ -137,4 +357,93 @@ export class DashboardComponent {
     }
     return this.allActions.filter((action) => action.roles.includes(role));
   });
+
+  ngOnInit(): void {
+    if (!this.isDriver()) {
+      this.loadCockpit();
+    }
+  }
+
+  loadCockpit(showToast = false): void {
+    this.loading.set(true);
+
+    const admin = this.isAdmin();
+
+    forkJoin({
+      clients: this.http.get<Client[]>(`${this.apiUrl}/clients`).pipe(catchError(() => of(null))),
+      shipments: this.http
+        .get<PageResponse<ShipmentResponse>>(`${this.apiUrl}/shipments?page=0&size=50`)
+        .pipe(catchError(() => of(null))),
+      vehicles: admin
+        ? this.http.get<Vehicle[]>(`${this.apiUrl}/vehicles`).pipe(catchError(() => of(null)))
+        : of(null),
+      drivers: admin
+        ? this.http.get<Driver[]>(`${this.apiUrl}/drivers`).pipe(catchError(() => of(null)))
+        : of(null),
+      delays: this.http
+        .get<DelayAlert[]>(`${this.apiUrl}/tracking/delays`)
+        .pipe(catchError(() => of(null))),
+      invoices: this.http
+        .get<InvoiceSummary[]>(`${this.apiUrl}/invoices`)
+        .pipe(catchError(() => of(null))),
+      reports: this.http
+        .get<DailyReportSummary[]>(`${this.apiUrl}/reports/daily`)
+        .pipe(catchError(() => of(null)))
+    }).subscribe((res) => {
+      this.clientsData.set(res.clients);
+      this.shipmentsPage.set(res.shipments);
+      this.vehiclesData.set(res.vehicles);
+      this.driversData.set(res.drivers);
+      this.delaysData.set(res.delays);
+      this.invoicesData.set(res.invoices);
+      this.reportsData.set(res.reports);
+      this.lastUpdated.set(new Date());
+      this.loading.set(false);
+      if (showToast) {
+        this.toast.info('Indicateurs du cockpit actualisés.', 'Cockpit Live');
+      }
+    });
+  }
+
+  statusLabel(status: ShipmentStatus): string {
+    switch (status) {
+      case 'CREATED':
+        return 'Créée';
+      case 'ASSIGNED':
+        return 'Assignée';
+      case 'PICKED_UP':
+        return 'Récupérée';
+      case 'IN_TRANSIT':
+        return 'En transit';
+      case 'AT_HUB':
+        return 'Au hub';
+      case 'OUT_FOR_DELIVERY':
+        return 'En livraison';
+      case 'DELIVERED':
+        return 'Livrée';
+      case 'DELAYED':
+        return 'En retard';
+      case 'CANCELLED':
+        return 'Annulée';
+      default:
+        return status;
+    }
+  }
+
+  statusBadgeClass(status: ShipmentStatus): string {
+    switch (status) {
+      case 'DELIVERED':
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      case 'DELAYED':
+      case 'CANCELLED':
+        return 'bg-rose-50 text-rose-700 border-rose-200';
+      case 'IN_TRANSIT':
+      case 'OUT_FOR_DELIVERY':
+      case 'PICKED_UP':
+      case 'AT_HUB':
+        return 'bg-emsi-soft text-emsi border-emsi/20';
+      default:
+        return 'bg-slate-100 text-slate-700 border-slate-200';
+    }
+  }
 }

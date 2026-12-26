@@ -3,6 +3,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { Role } from '../../../../core/models/auth.model';
 import { AuthService } from '../../../../core/services/auth.service';
+import { ConfirmDialogService } from '../../../../core/services/confirm-dialog.service';
+import { ToastService } from '../../../../core/services/toast.service';
 import { UserAccount, UserCreateRequest, UserUpdateRequest } from '../../models/user.model';
 import { UserService } from '../../services/user.service';
 
@@ -15,6 +17,8 @@ import { UserService } from '../../services/user.service';
 export class UserManagementComponent implements OnInit {
   private readonly userService = inject(UserService);
   private readonly authService = inject(AuthService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
+  private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
 
   readonly roles: Role[] = ['ADMIN', 'CLIENT', 'DRIVER'];
@@ -179,10 +183,16 @@ export class UserManagementComponent implements OnInit {
     });
   }
 
-  toggleStatus(user: UserAccount): void {
+  async toggleStatus(user: UserAccount): Promise<void> {
     const nextActive = !user.active;
     const actionLabel = nextActive ? 'activer' : 'désactiver';
-    if (!confirm(`Voulez-vous ${actionLabel} le compte "${user.email}" ?`)) {
+    const confirmed = await this.confirmDialog.confirm({
+      title: `${nextActive ? 'Activer' : 'Désactiver'} le compte`,
+      message: `Voulez-vous vraiment ${actionLabel} le compte "${user.email}" ?`,
+      confirmLabel: nextActive ? 'Activer' : 'Désactiver',
+      variant: nextActive ? 'primary' : 'danger'
+    });
+    if (!confirmed) {
       return;
     }
 
@@ -194,14 +204,14 @@ export class UserManagementComponent implements OnInit {
         this.users.update((list) =>
           list.map((item) => (item.id === updated.id ? updated : item))
         );
-        this.successMessage.set(
-          `Compte ${updated.email} ${updated.active ? 'activé' : 'désactivé'}.`
-        );
+        const msg = `Compte ${updated.email} ${updated.active ? 'activé' : 'désactivé'}.`;
+        this.successMessage.set(msg);
+        this.toast.success(msg);
       },
       error: (err) => {
-        this.errorMessage.set(
-          err?.error?.message ?? 'Impossible de modifier le statut du compte.'
-        );
+        const msg = err?.error?.message ?? 'Impossible de modifier le statut du compte.';
+        this.errorMessage.set(msg);
+        this.toast.error(msg);
       }
     });
   }

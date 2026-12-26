@@ -3,6 +3,7 @@ package com.smartlogistics.shipment.entity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -48,6 +49,20 @@ public class Shipment {
     @Column(nullable = false)
     private LocalDate estimatedDelivery;
 
+    @Column(precision = 10, scale = 2)
+    private BigDecimal totalBillableWeightKg;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private PaymentMode paymentMode = PaymentMode.PREPAID;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal codAmount;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal codFeeAmount;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -62,6 +77,9 @@ public class Shipment {
         }
         if (this.status == null) {
             this.status = ShipmentStatus.CREATED;
+        }
+        if (this.paymentMode == null) {
+            this.paymentMode = PaymentMode.PREPAID;
         }
     }
 
