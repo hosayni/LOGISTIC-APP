@@ -20,6 +20,7 @@ export class ShipmentFormComponent {
 
   readonly submitting = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly idempotencyKey = signal(this.generateIdempotencyKey());
 
   readonly form = this.fb.nonNullable.group({
     clientId: [1, [Validators.required, Validators.min(1)]],
@@ -38,6 +39,13 @@ export class ShipmentFormComponent {
 
   get isCod(): boolean {
     return this.form.controls.paymentMode.value === 'COD';
+  }
+
+  setPaymentMode(mode: PaymentMode): void {
+    this.form.controls.paymentMode.setValue(mode);
+    if (mode === 'PREPAID') {
+      this.form.controls.codAmount.setValue(0);
+    }
   }
 
   createParcelGroup() {
@@ -73,12 +81,39 @@ export class ShipmentFormComponent {
     return Math.max(actual, this.parcelVolumetricWeight(index));
   }
 
+  totalActualWeight(): number {
+    let sum = 0;
+    for (let i = 0; i < this.parcels.length; i++) {
+      sum += Number(this.parcels.at(i).get('weightKg')?.value ?? 0);
+    }
+    return Math.round(sum * 100) / 100;
+  }
+
+  totalVolumetricWeight(): number {
+    let sum = 0;
+    for (let i = 0; i < this.parcels.length; i++) {
+      sum += this.parcelVolumetricWeight(i);
+    }
+    return Math.round(sum * 100) / 100;
+  }
+
   totalBillableWeight(): number {
     let sum = 0;
     for (let i = 0; i < this.parcels.length; i++) {
       sum += this.parcelBillableWeight(i);
     }
     return Math.round(sum * 100) / 100;
+  }
+
+  estimatedCodFee(): number {
+    if (!this.isCod) {
+      return 0;
+    }
+    const amount = Number(this.form.controls.codAmount.value ?? 0);
+    if (amount <= 0) {
+      return 0;
+    }
+    return Math.max(10, Math.round(amount * 0.02 * 100) / 100);
   }
 
   onSubmit(): void {
@@ -89,17 +124,12 @@ export class ShipmentFormComponent {
 
     const raw = this.form.getRawValue();
     if (raw.paymentMode === 'COD' && (!raw.codAmount || raw.codAmount <= 0)) {
-      this.errorMessage.set('Veuillez saisir un montant COD strictement positif.');
+      this.errorMessage.set('Veuillez saisir un montant COD strictement positif (en MAD).');
       return;
     }
 
     this.submitting.set(true);
     this.errorMessage.set(null);
-
-    const idempotencyKey =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `ship-${Date.now()}`;
 
     this.shipmentService
       .createShipment(
@@ -116,12 +146,13 @@ export class ShipmentFormComponent {
             lengthCm: Number(p.lengthCm),
             widthCm: Number(p.widthCm),
             heightCm: Number(p.heightCm),
-            volumeM3: Math.round(((Number(p.lengthCm) * Number(p.widthCm) * Number(p.heightCm)) / 1_000_000) * 10000) / 10000,
+            volumeM3:
+              Math.round(((Number(p.lengthCm) * Number(p.widthCm) * Number(p.heightCm)) / 1_000_000) * 10000) / 10000,
             fragile: p.fragile,
             volumetricDivisor: 5000
           }))
         },
-        idempotencyKey
+        this.idempotencyKey()
       )
       .subscribe({
         next: (created) => {
@@ -136,5 +167,12 @@ export class ShipmentFormComponent {
           this.submitting.set(false);
         }
       });
+  }
+
+  private generateIdempotencyKey(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return `ship-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   }
 }

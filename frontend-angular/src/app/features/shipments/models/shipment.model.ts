@@ -63,6 +63,17 @@ export interface ShipmentResponse {
   parcels: ParcelResponse[];
 }
 
+export interface StatusHistoryResponse {
+  id: number;
+  shipmentId: number;
+  previousStatus: ShipmentStatus | null;
+  newStatus: ShipmentStatus;
+  reasonCode: string | null;
+  actorId: string | null;
+  occurredAt: string;
+  recordedAt: string;
+}
+
 export interface ReturnRequestResponse {
   id: number;
   originalShipmentId: number;

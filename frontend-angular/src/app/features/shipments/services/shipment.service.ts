@@ -9,7 +9,8 @@ import {
   ReturnRequestResponse,
   ShipmentRequest,
   ShipmentResponse,
-  ShipmentStatus
+  ShipmentStatus,
+  StatusHistoryResponse
 } from '../models/shipment.model';
 
 @Injectable({
@@ -51,6 +52,10 @@ export class ShipmentService {
     return this.http.get<ShipmentResponse>(`${this.apiUrl}/tracking/${encodeURIComponent(trackingCode)}`);
   }
 
+  getStatusHistory(id: number): Observable<StatusHistoryResponse[]> {
+    return this.http.get<StatusHistoryResponse[]>(`${this.apiUrl}/${id}/history`);
+  }
+
   createShipment(payload: ShipmentRequest, idempotencyKey?: string): Observable<ShipmentResponse> {
     const headers = idempotencyKey
       ? new HttpHeaders({ 'Idempotency-Key': idempotencyKey })
@@ -74,6 +79,10 @@ export class ShipmentService {
 
   createReturnRequest(id: number, reason: string): Observable<ReturnRequestResponse> {
     return this.http.post<ReturnRequestResponse>(`${this.apiUrl}/${id}/return`, { reason });
+  }
+
+  getReturnRequests(id: number): Observable<ReturnRequestResponse[]> {
+    return this.http.get<ReturnRequestResponse[]>(`${this.apiUrl}/${id}/returns`);
   }
 
   bulkImportCsv(file: File): Observable<BulkImportReport> {
