@@ -23,7 +23,7 @@ public class ShipmentMapper {
                 shipment.getStatus(),
                 shipment.getEstimatedDelivery(),
                 shipment.getTotalBillableWeightKg(),
-                shipment.getPaymentMode(),
+                shipment.getPaymentMode() != null ? shipment.getPaymentMode() : PaymentMode.PREPAID,
                 shipment.getCodAmount(),
                 shipment.getCodFeeAmount(),
                 shipment.getCreatedAt(),
@@ -40,7 +40,7 @@ public class ShipmentMapper {
                 parcel.getLengthCm(),
                 parcel.getWidthCm(),
                 parcel.getHeightCm(),
-                parcel.getVolumetricDivisor(),
+                parcel.getVolumetricDivisor() != null ? parcel.getVolumetricDivisor() : 5000,
                 parcel.getVolumetricWeightKg(),
                 parcel.getBillableWeightKg()
         );
