@@ -72,6 +72,18 @@
   }
 
   @if (summary(); as item) {
+    <div class="flex flex-wrap items-center gap-3">
+      <button type="button" (click)="refresh()" [disabled]="refreshing()" class="rounded-lg border px-4 py-2 disabled:opacity-50">Actualiser</button>
+      <span class="text-sm text-slate-500">Actualisation automatique toutes les 5 secondes</span>
+      @if (authService.hasRole(['ADMIN', 'DRIVER'])) {
+        <a routerLink="/shipments" class="text-sm font-semibold text-emsi">Gérer le statut de l'expédition</a>
+      }
+    </div>
+    <app-tracking-map [latitude]="item.currentStatus === 'DELIVERED' || item.currentStatus === 'CANCELLED' ? null : item.latitude"
+      [longitude]="item.currentStatus === 'DELIVERED' || item.currentStatus === 'CANCELLED' ? null : item.longitude" />
+    @if (authService.hasRole(['ADMIN', 'DRIVER'])) {
+      <app-tracking-operations [shipment]="item" (updated)="refresh()" />
+    }
     @if (item.estimatedArrival || item.lastGeofence) {
       <div class="rounded-xl border border-slate-200 bg-white p-4">
         @if (item.estimatedArrival) {
@@ -85,7 +97,12 @@
     @if (authService.hasRole(['ADMIN', 'DRIVER'])) {
       <button type="button" (click)="share()" class="rounded-xl bg-emsi px-4 py-3 text-white">Créer un lien public</button>
       @if (publicLink()) {
-        <a [href]="publicLink()" target="_blank" rel="noopener noreferrer" class="block break-all text-emsi">{{ publicLink() }}</a>
+                <div class="flex flex-wrap gap-2">
+          <input #linkInput readonly [value]="publicLink()" aria-label="Lien public de suivi" class="min-w-0 flex-1 rounded-lg border p-2">
+          <button type="button" (click)="copyLink(linkInput)" class="rounded-lg border px-3">Copier</button>
+          <a [href]="publicLink()" target="_blank" rel="noopener noreferrer" class="rounded-lg bg-emsi px-3 py-2 text-white">Ouvrir le suivi public</a>
+        </div>
+        <p role="status" class="text-sm text-slate-500">{{ shareMessage() }}</p>
       }
     }
 

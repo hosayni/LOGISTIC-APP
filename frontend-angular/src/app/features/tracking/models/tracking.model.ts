@@ -31,6 +31,9 @@ export interface ShipmentTrackingSummary {
   etaSource?: string | null;
   lastGeofence?: string | null;
   geofenceInside?: boolean | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  positionRecordedAt?: string | null;
   delayed: boolean;
 }
 
@@ -64,3 +67,21 @@ export const TRACKING_STATUS_LABELS: Record<TrackingStatus, string> = {
   DELAYED: 'En retard',
   CANCELLED: 'Annule'
 };
+
+export interface TelemetryRequest {
+  vehicleId: number;
+  shipmentId: number;
+  lat: number;
+  lng: number;
+  speedKmh: number;
+  recordedAt: string;
+}
+export interface GeofenceZone {
+  id: number;
+  name: string;
+  kind: 'WAREHOUSE' | 'DESTINATION';
+  shipmentId: number | null;
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+}

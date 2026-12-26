@@ -7,7 +7,9 @@ import {
   TrackingEvent,
   TrackingEventRequest,
   ShipmentTrackingSummary,
-  DelayAlert
+  DelayAlert,
+  GeofenceZone,
+  TelemetryRequest
 } from '../models/tracking.model';
 
 @Injectable({
@@ -52,6 +54,15 @@ export class TrackingService {
     return this.http.post<{ token: string }>(this.apiUrl + "/shipment/" + shipmentId + "/public-token", {});
   }
 
+  sendTelemetry(payload: TelemetryRequest): Observable<void> {
+    return this.http.post<void>(this.apiUrl + '/telemetry', payload);
+  }
+  getGeofences(): Observable<GeofenceZone[]> {
+    return this.http.get<GeofenceZone[]>(this.apiUrl + '/geofences');
+  }
+  createGeofence(zone: Omit<GeofenceZone, 'id'>): Observable<GeofenceZone> {
+    return this.http.post<GeofenceZone>(this.apiUrl + '/geofences', zone);
+  }
   getDelays(): Observable<DelayAlert[]> {
     return this.http.get<DelayAlert[]>(
       `${this.apiUrl}/delays`

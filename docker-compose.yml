@@ -378,10 +378,19 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/tracking_db
       DB_USER: ${POSTGRES_USER:-smartlogistics}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
+      TRACKING_SHIPMENT_SYNC_ENABLED: "true"
+      TRACKING_SHIPMENT_URL: http://shipment-service:8082
+      TRACKING_DRIVER_ASSIGNMENT_CHECK: "true"
+      TRACKING_DRIVER_URL: http://driver-service:8084
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JWT_SECRET: ${JWT_SECRET:-U21hcnRMb2dpc3RpY3NTZWNyZXRLZXlGb3JKV1RUb2tlbkdlbmVyYXRpb24yMDI2U2VjdXJlS2V5MTIzNDU2}
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       kafka:
         condition: service_healthy
