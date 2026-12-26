@@ -19,6 +19,8 @@ public class Invoice {
     public Long originalInvoiceId;
     @Column(length = 15) public String sellerIce;
     public String sellerIf, sellerRc, clientIce;
+    public String clientEmail;
+    @Column(nullable = false) public boolean isDisputed;
     @Column(precision = 12, scale = 2) public BigDecimal totalHt = BigDecimal.ZERO;
     @Column(precision = 12, scale = 2) public BigDecimal vatAmount = BigDecimal.ZERO;
     @Column(precision = 12, scale = 2) public BigDecimal vatAmount20 = BigDecimal.ZERO;

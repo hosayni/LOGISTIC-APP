@@ -27,7 +27,7 @@ public class InvoiceController {
     @PostMapping
     public Invoice create(@Valid @RequestBody CreateInvoiceRequest request) {
         Invoice invoice=new Invoice(); invoice.invoiceNumber=request.invoiceNumber(); invoice.shipmentId=request.shipmentId();
-        invoice.clientId=request.clientId(); invoice.clientIce=request.clientIce(); invoice.amount=request.amount(); invoice.currency=request.currency();
+        invoice.clientId=request.clientId(); invoice.clientIce=request.clientIce(); invoice.clientEmail=request.clientEmail(); invoice.amount=request.amount(); invoice.currency=request.currency();
         invoice.status=Invoice.Status.PENDING; invoice.issuedAt=LocalDateTime.now(); return repo.save(invoice);
     }
     @GetMapping public List<Invoice> all() { return repo.findAll(); }

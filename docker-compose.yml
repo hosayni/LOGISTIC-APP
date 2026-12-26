@@ -421,12 +421,16 @@ services:
       BILLING_DB_URL: jdbc:postgresql://postgres:5432/billing_db
       DB_USERNAME: ${POSTGRES_USER:-smartlogistics}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
+      MAIL_HOST: mailpit
+      SANDBOX_PAYMENT_WEBHOOK_SECRET: ${SANDBOX_PAYMENT_WEBHOOK_SECRET:-local-sandbox-secret}
     depends_on:
       postgres:
         condition: service_healthy
       config-server:
         condition: service_healthy
       discovery-server:
+        condition: service_healthy
+      mailpit:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8086/actuator/health || exit 1"]
