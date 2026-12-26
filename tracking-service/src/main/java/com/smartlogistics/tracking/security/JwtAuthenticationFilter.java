@@ -66,7 +66,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (path.equals("/api/tracking/delays")
+        if ((path.equals("/api/tracking/delays") || path.matches("/api/tracking/shipment/[0-9]+/gps(/stream)?"))
                 && !"ADMIN".equals(role)) {
 
             response.sendError(403, "Admin access required");

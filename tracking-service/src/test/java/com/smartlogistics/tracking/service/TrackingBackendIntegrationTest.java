@@ -47,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.*;
         "spring.kafka.streams.properties.commit.interval.ms=100",
         "spring.kafka.consumer.auto-offset-reset=earliest",
         "spring.cloud.config.enabled=false", "eureka.client.enabled=false",
-        "tracking.shipment.sync.enabled=false", "tracking.osrm.url=",
+        "tracking.shipment.sync.enabled=false", "tracking.osrm.url=", "tracking.demo.enabled=true",
         "management.health.rabbit.enabled=false"
 })
 @DirtiesContext
@@ -133,6 +133,22 @@ class TrackingBackendIntegrationTest {
         }
         await(() -> !get("/api/tracking/shipment/" + id + "/summary", jwt, 200).path("geofenceInside").asBoolean());
         assertEquals(33.581, get(publicPath, null, 200).path("latitude").asDouble());
+        String gpsPath = "/api/tracking/shipment/" + id + "/gps";
+        JsonNode positions = get(gpsPath, jwt, 200);
+        assertEquals(4, positions.size(), "only accepted GPS samples are persisted");
+        assertEquals(33.57, positions.get(0).path("latitude").asDouble());
+        assertEquals(33.581, positions.get(3).path("latitude").asDouble());
+        get(gpsPath, token("CLIENT"), 403);
+        get(gpsPath + "/stream", token("CLIENT"), 403);
+        var privateResponse = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + gpsPath + "/stream"))
+                .header("Authorization", "Bearer " + jwt).timeout(Duration.ofSeconds(10)).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+        assertEquals(200, privateResponse.statusCode());
+        try (var reader = new BufferedReader(new InputStreamReader(privateResponse.body(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null && !line.startsWith("data:")) { }
+            assertNotNull(line);
+            assertEquals(33.581, mapper.readTree(line.substring(5)).path("latitude").asDouble());
+        }
 
         post("/api/tracking/events", Map.of("shipmentId", id, "trackingCode", code,
                 "status", "DELIVERED", "location", "Private delivery address"), jwt, 201);
@@ -142,6 +158,16 @@ class TrackingBackendIntegrationTest {
         assertTrue(delivered.path("longitude").isNull());
         post("/api/tracking/telemetry", gps(id, 33.57, Instant.now().minusSeconds(1)), jwt, 409);
         assertEquals(0, get("/api/tracking/delays", jwt, 200).size());
+
+        post("/api/tracking/demo?vehicleId=5", Map.of(), token("DRIVER"), 403);
+        JsonNode demo = post("/api/tracking/demo?vehicleId=5", Map.of(), jwt, 201);
+        long demoId = demo.path("shipmentId").asLong();
+        assertTrue(demo.path("trackingCode").asText().startsWith("DEMO-V3-"));
+        assertEquals("FALLBACK", demo.path("route").path("source").asText());
+        assertEquals(2, demo.path("zones").size());
+        assertEquals(5, get("/api/tracking/demo/" + demoId, jwt, 200).path("vehicleId").asLong());
+        assertEquals(1, get("/api/tracking/demo", jwt, 200).size());
+        post("/api/tracking/telemetry", gps(demoId, 33.57, Instant.now().minusSeconds(1)), jwt, 403);
 
         streams.stop();
         assertEquals("DOWN", get("/actuator/health", null, 503).path("status").asText());
