@@ -22,6 +22,7 @@ public class ClientMapper {
                 .email(request.email().trim().toLowerCase())
                 .phone(request.phone().trim())
                 .phoneVerified(false)
+                .companyId(request.companyId())
                 .notificationPreference(request.notificationPreference())
                 .active(true)
                 .build();
@@ -31,6 +32,7 @@ public class ClientMapper {
         client.setFullName(request.fullName().trim());
         client.setEmail(request.email().trim().toLowerCase());
         client.setPhone(request.phone().trim());
+        client.setCompanyId(request.companyId());
         client.setNotificationPreference(request.notificationPreference());
     }
 
@@ -49,6 +51,7 @@ public class ClientMapper {
                 client.getPhoneE164(),
                 client.getPhoneCountryIso(),
                 client.isPhoneVerified(),
+                client.getCompanyId(),
                 client.getNotificationPreference(),
                 client.isActive(),
                 client.getCreatedAt(),

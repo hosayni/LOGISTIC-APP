@@ -24,7 +24,9 @@ public record ClientRequest(
         NotificationPreference notificationPreference,
 
         @Size(max = 80, message = "Le pays par défaut ne peut pas dépasser 80 caractères")
-        String defaultCountry
+        String defaultCountry,
+
+        Long companyId
 ) {
     public ClientRequest(
             String fullName,
@@ -32,6 +34,16 @@ public record ClientRequest(
             String phone,
             NotificationPreference notificationPreference
     ) {
-        this(fullName, email, phone, notificationPreference, null);
+        this(fullName, email, phone, notificationPreference, null, null);
+    }
+
+    public ClientRequest(
+            String fullName,
+            String email,
+            String phone,
+            NotificationPreference notificationPreference,
+            String defaultCountry
+    ) {
+        this(fullName, email, phone, notificationPreference, defaultCountry, null);
     }
 }
