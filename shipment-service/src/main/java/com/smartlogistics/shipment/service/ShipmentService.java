@@ -23,7 +23,11 @@ public interface ShipmentService {
 
     ShipmentResponse updateStatus(Long id, ShipmentStatus newStatus);
 
+    ShipmentResponse updateStatus(Long id, StatusUpdateRequest request, String actorId);
+
     ShipmentResponse cancelShipment(Long id);
+
+    List<StatusHistoryResponse> getStatusHistory(Long id);
 
     List<NotificationLogResponse> getNotifications(Long clientId);
 }

@@ -3,9 +3,11 @@ package com.smartlogistics.shipment.mapper;
 import com.smartlogistics.shipment.dto.NotificationLogResponse;
 import com.smartlogistics.shipment.dto.ParcelResponse;
 import com.smartlogistics.shipment.dto.ShipmentResponse;
+import com.smartlogistics.shipment.dto.StatusHistoryResponse;
 import com.smartlogistics.shipment.entity.NotificationLog;
 import com.smartlogistics.shipment.entity.Parcel;
 import com.smartlogistics.shipment.entity.Shipment;
+import com.smartlogistics.shipment.entity.ShipmentStatusHistory;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -57,6 +59,19 @@ public class ShipmentMapper {
                 log.getStatus(),
                 log.getMessage(),
                 log.getCreatedAt()
+        );
+    }
+
+    public StatusHistoryResponse toStatusHistoryResponse(ShipmentStatusHistory history) {
+        return new StatusHistoryResponse(
+                history.getId(),
+                history.getShipmentId(),
+                history.getPreviousStatus(),
+                history.getNewStatus(),
+                history.getReasonCode(),
+                history.getActorId(),
+                history.getOccurredAt(),
+                history.getRecordedAt()
         );
     }
 }

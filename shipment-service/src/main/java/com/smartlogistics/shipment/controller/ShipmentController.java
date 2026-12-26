@@ -51,6 +51,12 @@ public class ShipmentController {
         return ResponseEntity.ok(shipmentService.getShipmentById(id));
     }
 
+    @GetMapping("/{id}/history")
+    @Operation(summary = "Consulter l'historique immuable des statuts d'une expédition")
+    public ResponseEntity<List<StatusHistoryResponse>> getHistory(@PathVariable Long id) {
+        return ResponseEntity.ok(shipmentService.getStatusHistory(id));
+    }
+
     @GetMapping("/tracking/{trackingCode}")
     @Operation(summary = "Consulter une expédition par code de suivi")
     public ResponseEntity<ShipmentResponse> getByTrackingCode(@PathVariable String trackingCode) {
@@ -74,9 +80,10 @@ public class ShipmentController {
     @Operation(summary = "Mettre à jour le statut d'une expédition")
     public ResponseEntity<ShipmentResponse> updateStatus(
             @PathVariable Long id,
-            @Valid @RequestBody StatusUpdateRequest request
+            @Valid @RequestBody StatusUpdateRequest request,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail
     ) {
-        return ResponseEntity.ok(shipmentService.updateStatus(id, request.status()));
+        return ResponseEntity.ok(shipmentService.updateStatus(id, request, userEmail));
     }
 
     @PutMapping("/{id}/cancel")

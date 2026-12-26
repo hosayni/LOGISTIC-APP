@@ -2,17 +2,13 @@ package com.smartlogistics.shipment.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.smartlogistics.shipment.client.ClientServiceClient;
+import com.smartlogistics.shipment.client.ClientIntegrationService;
 import com.smartlogistics.shipment.config.RabbitMQConfig;
 import com.smartlogistics.shipment.dto.*;
 import com.smartlogistics.shipment.entity.*;
 import com.smartlogistics.shipment.exception.*;
 import com.smartlogistics.shipment.mapper.ShipmentMapper;
-import com.smartlogistics.shipment.messaging.ShipmentEventProducer;
-import com.smartlogistics.shipment.repository.IdempotencyRecordRepository;
-import com.smartlogistics.shipment.repository.NotificationLogRepository;
-import com.smartlogistics.shipment.repository.ShipmentRepository;
-import feign.FeignException;
+import com.smartlogistics.shipment.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -40,8 +36,9 @@ public class ShipmentServiceImpl implements ShipmentService {
     private final ShipmentRepository shipmentRepository;
     private final NotificationLogRepository notificationLogRepository;
     private final IdempotencyRecordRepository idempotencyRecordRepository;
-    private final ClientServiceClient clientServiceClient;
-    private final ShipmentEventProducer eventProducer;
+    private final ShipmentStatusHistoryRepository statusHistoryRepository;
+    private final OutboxEventRepository outboxEventRepository;
+    private final ClientIntegrationService clientIntegrationService;
     private final ShipmentMapper shipmentMapper;
     private final VolumetricWeightService volumetricWeightService;
     private final ObjectMapper objectMapper;
@@ -130,14 +127,17 @@ public class ShipmentServiceImpl implements ShipmentService {
         log.info("Expédition créée [id={}, trackingCode={}, clientId={}, billableWeightKg={}]",
                 saved.getId(), saved.getTrackingCode(), saved.getClientId(), saved.getTotalBillableWeightKg());
 
-        publishStatusEvent(saved, null, ShipmentStatus.CREATED,
+        recordStatusHistory(saved.getId(), null, ShipmentStatus.CREATED, "SHIPMENT_CREATED",
+                "client:" + saved.getClientId(), LocalDateTime.now());
+
+        enqueueOutboxEvent(saved, null, ShipmentStatus.CREATED,
                 RabbitMQConfig.ROUTING_KEY_CREATED,
                 "Expédition " + saved.getTrackingCode() + " créée avec succès.");
 
         ShipmentResponse response = shipmentMapper.toResponse(saved);
         if (record != null) {
             record.setHttpStatus(HttpStatus.CREATED.value());
-            record.setResponseBody(serializeResponse(response));
+            record.setResponseBody(serializeJson(response));
             record.setStatus(IdempotencyStatus.COMPLETED);
             idempotencyRecordRepository.save(record);
         }
@@ -182,8 +182,28 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional
     public ShipmentResponse updateStatus(Long id, ShipmentStatus newStatus) {
+        return updateStatus(id, new StatusUpdateRequest(newStatus), null);
+    }
+
+    @Override
+    @Transactional
+    public ShipmentResponse updateStatus(Long id, StatusUpdateRequest request, String actorId) {
         Shipment shipment = findShipmentOrThrow(id);
         ShipmentStatus currentStatus = shipment.getStatus();
+        ShipmentStatus newStatus = request.status();
+        LocalDateTime occurredAt = request.occurredAt() != null ? request.occurredAt() : LocalDateTime.now();
+        String effectiveActor = (request.actorId() != null && !request.actorId().isBlank())
+                ? request.actorId()
+                : actorId;
+
+        Optional<ShipmentStatusHistory> latestHistory =
+                statusHistoryRepository.findTopByShipmentIdOrderByOccurredAtDesc(id);
+        if (latestHistory.isPresent() && occurredAt.isBefore(latestHistory.get().getOccurredAt())) {
+            log.warn("Événement antérieur reçu pour expédition {} (occurredAt={} < latest={}) : historique enregistré sans régression de statut.",
+                    shipment.getTrackingCode(), occurredAt, latestHistory.get().getOccurredAt());
+            recordStatusHistory(id, currentStatus, newStatus, request.reasonCode(), effectiveActor, occurredAt);
+            return shipmentMapper.toResponse(shipment);
+        }
 
         if (currentStatus == newStatus) {
             throw new InvalidStatusTransitionException(
@@ -201,10 +221,12 @@ public class ShipmentServiceImpl implements ShipmentService {
         log.info("Statut expédition {} mis à jour : {} -> {}",
                 updated.getTrackingCode(), currentStatus, newStatus);
 
+        recordStatusHistory(updated.getId(), currentStatus, newStatus, request.reasonCode(), effectiveActor, occurredAt);
+
         String routingKey = resolveRoutingKey(newStatus);
         String message = String.format("Expédition %s : statut passé de %s à %s.",
                 updated.getTrackingCode(), currentStatus, newStatus);
-        publishStatusEvent(updated, currentStatus, newStatus, routingKey, message);
+        enqueueOutboxEvent(updated, currentStatus, newStatus, routingKey, message);
 
         return shipmentMapper.toResponse(updated);
     }
@@ -225,11 +247,24 @@ public class ShipmentServiceImpl implements ShipmentService {
         Shipment cancelled = shipmentRepository.save(shipment);
         log.info("Expédition {} annulée (ancien statut : {})", cancelled.getTrackingCode(), currentStatus);
 
-        publishStatusEvent(cancelled, currentStatus, ShipmentStatus.CANCELLED,
+        recordStatusHistory(cancelled.getId(), currentStatus, ShipmentStatus.CANCELLED,
+                "CLIENT_CANCELLED", null, LocalDateTime.now());
+
+        enqueueOutboxEvent(cancelled, currentStatus, ShipmentStatus.CANCELLED,
                 RabbitMQConfig.ROUTING_KEY_STATUS_CHANGED,
                 "Expédition " + cancelled.getTrackingCode() + " annulée.");
 
         return shipmentMapper.toResponse(cancelled);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StatusHistoryResponse> getStatusHistory(Long id) {
+        findShipmentOrThrow(id);
+        return statusHistoryRepository.findByShipmentIdOrderByOccurredAtAsc(id)
+                .stream()
+                .map(shipmentMapper::toStatusHistoryResponse)
+                .toList();
     }
 
     @Override
@@ -242,17 +277,59 @@ public class ShipmentServiceImpl implements ShipmentService {
     }
 
     private void validateClient(Long clientId) {
-        try {
-            ClientDto client = clientServiceClient.getClientById(clientId);
-            if (client == null || !client.active()) {
-                throw new ClientValidationException("Le client #" + clientId + " est introuvable ou inactif.");
-            }
-        } catch (FeignException.NotFound ex) {
-            throw new ClientValidationException("Client introuvable avec l'identifiant : " + clientId);
-        } catch (FeignException ex) {
-            throw new ClientValidationException(
-                    "Impossible de valider le client #" + clientId + " auprès de client-service.");
+        ClientDto client = clientIntegrationService.getClientById(clientId);
+        if (client == null || !client.active()) {
+            throw new ClientValidationException("Le client #" + clientId + " est introuvable ou inactif.");
         }
+    }
+
+    private void recordStatusHistory(
+            Long shipmentId,
+            ShipmentStatus previousStatus,
+            ShipmentStatus newStatus,
+            String reasonCode,
+            String actorId,
+            LocalDateTime occurredAt
+    ) {
+        ShipmentStatusHistory history = ShipmentStatusHistory.builder()
+                .shipmentId(shipmentId)
+                .previousStatus(previousStatus)
+                .newStatus(newStatus)
+                .reasonCode(reasonCode)
+                .actorId(actorId)
+                .occurredAt(occurredAt != null ? occurredAt : LocalDateTime.now())
+                .recordedAt(LocalDateTime.now())
+                .build();
+        statusHistoryRepository.save(history);
+    }
+
+    private void enqueueOutboxEvent(
+            Shipment shipment,
+            ShipmentStatus previousStatus,
+            ShipmentStatus newStatus,
+            String routingKey,
+            String message
+    ) {
+        ShipmentNotificationEvent event = new ShipmentNotificationEvent(
+                shipment.getId(),
+                shipment.getTrackingCode(),
+                shipment.getClientId(),
+                previousStatus,
+                newStatus,
+                shipment.getPriority(),
+                routingKey,
+                message,
+                LocalDateTime.now()
+        );
+        OutboxEvent outbox = OutboxEvent.builder()
+                .aggregateId(shipment.getId())
+                .routingKey(routingKey)
+                .payloadJson(serializeJson(event))
+                .status(OutboxStatus.PENDING)
+                .retryCount(0)
+                .createdAt(LocalDateTime.now())
+                .build();
+        outboxEventRepository.save(outbox);
     }
 
     private Shipment findShipmentOrThrow(Long id) {
@@ -276,27 +353,6 @@ public class ShipmentServiceImpl implements ShipmentService {
         };
     }
 
-    private void publishStatusEvent(
-            Shipment shipment,
-            ShipmentStatus previousStatus,
-            ShipmentStatus newStatus,
-            String routingKey,
-            String message
-    ) {
-        ShipmentNotificationEvent event = new ShipmentNotificationEvent(
-                shipment.getId(),
-                shipment.getTrackingCode(),
-                shipment.getClientId(),
-                previousStatus,
-                newStatus,
-                shipment.getPriority(),
-                routingKey,
-                message,
-                LocalDateTime.now()
-        );
-        eventProducer.publishNotification(event);
-    }
-
     private String computeSha256(Object payload) {
         try {
             String json = objectMapper.writeValueAsString(payload);
@@ -312,11 +368,11 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
     }
 
-    private String serializeResponse(ShipmentResponse response) {
+    private String serializeJson(Object value) {
         try {
-            return objectMapper.writeValueAsString(response);
+            return objectMapper.writeValueAsString(value);
         } catch (JsonProcessingException ex) {
-            throw new IllegalStateException("Erreur de sérialisation de la réponse idempotente", ex);
+            throw new IllegalStateException("Erreur de sérialisation JSON", ex);
         }
     }
 
