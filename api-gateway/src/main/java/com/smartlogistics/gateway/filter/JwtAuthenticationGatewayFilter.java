@@ -5,7 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartlogistics.gateway.dto.GatewayErrorResponse;
 import com.smartlogistics.gateway.security.JwtService;
 import com.smartlogistics.gateway.security.Role;
-import lombok.RequiredArgsConstructor;
+import com.smartlogistics.gateway.security.TokenSessionService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
@@ -24,7 +25,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 @Component
-@RequiredArgsConstructor
 public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
 
     public static final String HEADER_USER_EMAIL = "X-User-Email";
@@ -32,6 +32,22 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
 
     private final JwtService jwtService;
     private final ObjectMapper objectMapper;
+    private final TokenSessionService tokenSessionService;
+
+    public JwtAuthenticationGatewayFilter(JwtService jwtService, ObjectMapper objectMapper) {
+        this(jwtService, objectMapper, null);
+    }
+
+    @Autowired
+    public JwtAuthenticationGatewayFilter(
+            JwtService jwtService,
+            ObjectMapper objectMapper,
+            @Autowired(required = false) TokenSessionService tokenSessionService
+    ) {
+        this.jwtService = jwtService;
+        this.objectMapper = objectMapper;
+        this.tokenSessionService = tokenSessionService;
+    }
 
     @Override
     public int getOrder() {
@@ -54,38 +70,49 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         }
 
         String token = authHeader.substring(7);
-        if (!jwtService.isTokenValid(token)) {
+        if (!jwtService.isAccessTokenValid(token)) {
             return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Token JWT invalide ou expiré");
         }
 
-        String email = jwtService.extractEmail(token);
-        String roleName = jwtService.extractRole(token);
+        String jti = jwtService.extractJti(token);
+        Mono<Boolean> blacklistedCheck = tokenSessionService == null
+                ? Mono.just(false)
+                : tokenSessionService.isAccessTokenBlacklisted(jti);
 
-        Role role;
-        try {
-            role = Role.valueOf(roleName);
-        } catch (IllegalArgumentException | NullPointerException ex) {
-            return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Rôle JWT invalide");
-        }
+        return blacklistedCheck.flatMap(blacklisted -> {
+            if (Boolean.TRUE.equals(blacklisted)) {
+                return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Token JWT révoqué");
+            }
 
-        if (!isAuthorized(path, method, role)) {
-            return writeErrorResponse(
-                    exchange,
-                    HttpStatus.FORBIDDEN,
-                    "Accès refusé pour le rôle " + role.name() + " sur " + path
-            );
-        }
+            String email = jwtService.extractEmail(token);
+            String roleName = jwtService.extractRole(token);
 
-        ServerHttpRequest mutatedRequest = request.mutate()
-                .headers(headers -> {
-                    headers.remove(HEADER_USER_EMAIL);
-                    headers.remove(HEADER_USER_ROLE);
-                    headers.set(HEADER_USER_EMAIL, email);
-                    headers.set(HEADER_USER_ROLE, role.name());
-                })
-                .build();
+            Role role;
+            try {
+                role = Role.valueOf(roleName);
+            } catch (IllegalArgumentException | NullPointerException ex) {
+                return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Rôle JWT invalide");
+            }
 
-        return chain.filter(exchange.mutate().request(mutatedRequest).build());
+            if (!isAuthorized(path, method, role)) {
+                return writeErrorResponse(
+                        exchange,
+                        HttpStatus.FORBIDDEN,
+                        "Accès refusé pour le rôle " + role.name() + " sur " + path
+                );
+            }
+
+            ServerHttpRequest mutatedRequest = request.mutate()
+                    .headers(headers -> {
+                        headers.remove(HEADER_USER_EMAIL);
+                        headers.remove(HEADER_USER_ROLE);
+                        headers.set(HEADER_USER_EMAIL, email);
+                        headers.set(HEADER_USER_ROLE, role.name());
+                    })
+                    .build();
+
+            return chain.filter(exchange.mutate().request(mutatedRequest).build());
+        });
     }
 
     private boolean isPublicPath(String path) {

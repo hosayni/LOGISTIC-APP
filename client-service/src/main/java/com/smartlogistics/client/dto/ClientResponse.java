@@ -13,6 +13,7 @@ public record ClientResponse(
         String phoneE164,
         String phoneCountryIso,
         boolean phoneVerified,
+        Long companyId,
         NotificationPreference notificationPreference,
         boolean active,
         LocalDateTime createdAt,

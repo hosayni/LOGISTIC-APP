@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
   cloud:
     gateway:
       discovery:
@@ -31,33 +35,88 @@ spring:
             allowCredentials: true
             maxAge: 3600
       routes:
+        - id: auth-rate-limit
+          uri: forward:///
+          predicates:
+            - Path=/api/auth/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 5
+                redis-rate-limiter.burstCapacity: 10
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@ipKeyResolver}"
         - id: client-service
           uri: lb://client-service
           predicates:
-            - Path=/api/clients/**
+            - Path=/api/clients/**, /api/companies/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@jwtSubjectKeyResolver}"
         - id: shipment-service
           uri: lb://shipment-service
           predicates:
             - Path=/api/shipments/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@jwtSubjectKeyResolver}"
         - id: vehicle-service
           uri: lb://vehicle-service
           predicates:
             - Path=/api/vehicles/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@jwtSubjectKeyResolver}"
         - id: driver-service
           uri: lb://driver-service
           predicates:
             - Path=/api/drivers/**, /api/assignments/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@jwtSubjectKeyResolver}"
         - id: tracking-service
           uri: lb://tracking-service
           predicates:
             - Path=/api/tracking/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@jwtSubjectKeyResolver}"
         - id: billing-service
           uri: lb://billing-service
           predicates:
             - Path=/api/billing/**, /api/invoices/**, /api/reports/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@jwtSubjectKeyResolver}"
 
 app:
   jwt:
     # Clé HMAC-SHA256 >= 256 bits encodée en Base64 (modifiable via JWT_SECRET)
     secret: ${JWT_SECRET:U21hcnRMb2dpc3RpY3NTZWNyZXRLZXlGb3JKV1RUb2tlbkdlbmVyYXRpb24yMDI2U2VjdXJlS2V5MTIzNDU2}
-    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+    expiration-ms: ${JWT_EXPIRATION_MS:900000}
+    refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+    redis-enabled: ${JWT_REDIS_ENABLED:true}

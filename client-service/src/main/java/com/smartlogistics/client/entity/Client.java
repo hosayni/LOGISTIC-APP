@@ -53,6 +53,9 @@ public class Client {
     @Column(name = "phone_verified", nullable = false)
     private boolean phoneVerified = false;
 
+    @Column(name = "company_id")
+    private Long companyId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private NotificationPreference notificationPreference;

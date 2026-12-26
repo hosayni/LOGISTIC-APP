@@ -16,9 +16,13 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.envers.Audited;
+import org.hibernate.envers.NotAudited;
+import org.hibernate.envers.RelationTargetAuditMode;
 
 @Entity
 @Table(name = "addresses")
+@Audited
 @Getter
 @Setter
 @NoArgsConstructor
@@ -57,12 +61,14 @@ public class Address {
     @Column(name = "longitude")
     private Double longitude;
 
+    @NotAudited
     @Column(name = "delivery_instructions", length = 500)
     private String deliveryInstructions;
 
     @Column(name = "pudo_code", length = 64)
     private String pudoCode;
 
+    @Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "client_id", nullable = false)
     private Client client;
