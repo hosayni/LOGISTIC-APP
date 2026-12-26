@@ -14,7 +14,6 @@ public record AddressRequest(
         @Size(max = 100, message = "La ville ne peut pas dépasser 100 caractères")
         String city,
 
-        @NotBlank(message = "Le code postal est obligatoire")
         @Size(max = 20, message = "Le code postal ne peut pas dépasser 20 caractères")
         String postalCode,
 
@@ -23,6 +22,25 @@ public record AddressRequest(
         String country,
 
         @NotNull(message = "Le type d'adresse est obligatoire")
-        AddressType type
+        AddressType type,
+
+        Double latitude,
+
+        Double longitude,
+
+        @Size(max = 500, message = "Les instructions de livraison ne peuvent pas dépasser 500 caractères")
+        String deliveryInstructions,
+
+        @Size(max = 64, message = "Le code PUDO ne peut pas dépasser 64 caractères")
+        String pudoCode
 ) {
+    public AddressRequest(
+            String street,
+            String city,
+            String postalCode,
+            String country,
+            AddressType type
+    ) {
+        this(street, city, postalCode, country, type, null, null, null, null);
+    }
 }

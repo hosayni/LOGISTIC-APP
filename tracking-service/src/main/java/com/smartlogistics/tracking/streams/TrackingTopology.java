@@ -33,7 +33,7 @@ public class TrackingTopology {
                 Consumed.with(Serdes.String(), Serdes.String())
         );
 
-        KTable<String, String> summaries = events
+        KTable<String, String> summaries = events.merge(builder.stream("tracking.eta.updated.v1", Consumed.with(Serdes.String(), Serdes.String())))
                 .filter((key, value) -> key != null && value != null)
                 .groupByKey(
                     Grouped.with(Serdes.String(), Serdes.String())
@@ -42,17 +42,23 @@ public class TrackingTopology {
                     () -> "{}",
                     (key, value, previous) -> {
                         try {
+                            TrackingStreamState summary = mapper.readValue(previous, TrackingStreamState.class);
+                            var node = mapper.readTree(value);
+                            if (node.has("etaUpdatedAt")) {
+                                EtaUpdate eta = mapper.readValue(value, EtaUpdate.class);
+                                var updated = eta.etaUpdatedAt();
+                                if (summary.getEtaUpdatedAt() == null || updated.isAfter(summary.getEtaUpdatedAt())) {
+                                    summary.setEtaUpdatedAt(updated);
+                                    summary.setEstimatedArrival(eta.estimatedArrival());
+                                }
+                                return mapper.writeValueAsString(summary);
+                            }
+
                             TrackingEvent event = mapper.readValue(
                                     value, TrackingEvent.class);
 
-                            TrackingStreamState summary =
-                                    mapper.readValue(
-                                        previous,
-                                        TrackingStreamState.class
-                                    );
-
                             if (summary.getLastUpdate() == null
-                                || !event.getTimestamp().isBefore(
+                                || event.getTimestamp().isAfter(
                                     summary.getLastUpdate())) {
 
                                 summary.setShipmentId(
@@ -108,4 +114,5 @@ public class TrackingTopology {
 
         return events;
     }
+    private record EtaUpdate(Long shipmentId, java.time.Instant estimatedArrival, java.time.Instant etaUpdatedAt) {}
 }

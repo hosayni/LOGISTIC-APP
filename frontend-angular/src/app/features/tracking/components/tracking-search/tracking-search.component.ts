@@ -30,6 +30,7 @@ export class TrackingSearchComponent {
     if (this.trackingCode) this.search();
   }
 
+  readonly publicLink = signal('');
   readonly loading = signal(false);
   readonly error = signal('');
   readonly searched = signal(false);
@@ -44,6 +45,7 @@ export class TrackingSearchComponent {
 
     const code = this.trackingCode.trim();
 
+    this.publicLink.set('');
     this.error.set('');
     this.summary.set(null);
     this.events.set([]);
@@ -81,11 +83,21 @@ export class TrackingSearchComponent {
     });
   }
 
+  share(): void {
+    const shipment = this.summary();
+    if (!shipment) return;
+    this.trackingService.issuePublicToken(shipment.shipmentId).subscribe({
+      next: response => this.publicLink.set(location.origin + '/track/' + response.token),
+      error: () => this.error.set('Impossible de générer le lien public.')
+    });
+  }
+
   reset(): void {
     if (this.loading()) return;
     this.trackingCode = '';
     this.summary.set(null);
     this.events.set([]);
+    this.publicLink.set('');
     this.error.set('');
     this.searched.set(false);
   }

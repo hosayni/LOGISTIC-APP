@@ -43,6 +43,7 @@ public class DelayDetectionService {
         TrackingStatus status = state.getCurrentStatus();
 
         if (summary.getCurrentStatus() != status
+                || (state.getLastUpdate() != null && summary.getLastUpdate() != null && state.getLastUpdate().isBefore(summary.getLastUpdate()))
                 || status == TrackingStatus.DELIVERED
                 || status == TrackingStatus.CANCELLED) {
             return;
@@ -52,15 +53,13 @@ public class DelayDetectionService {
 
         boolean etaExceeded =
             summary.getEstimatedDelivery() != null
-            && now.isAfter(summary.getEstimatedDelivery());
+            && (now.isAfter(summary.getEstimatedDelivery()) || (summary.getEstimatedArrival() != null && summary.getEstimatedArrival().isAfter(summary.getEstimatedDelivery())));
 
         summary.setDelayed(true);
         summaryRepository.save(summary);
 
-        if (delayRepository.existsByShipmentIdAndStatus(
-                summary.getShipmentId(), status)) {
-            log.info("Delay already registered: {}",
-                summary.getShipmentId());
+        var previous = delayRepository.findByShipmentIdAndStatus(summary.getShipmentId(), status);
+        if (previous.isPresent() && now.isBefore(previous.get().getDetectedAt().plusSeconds(1800))) {
             return;
         }
 
@@ -68,13 +67,12 @@ public class DelayDetectionService {
             ? "Estimated delivery date exceeded"
             : "Maximum stage duration exceeded";
 
-        DelayAlert alert = DelayAlert.builder()
-            .shipmentId(summary.getShipmentId())
-            .status(status)
-            .reason(reason)
-            .detectedAt(now)
-            .resolved(false)
-            .build();
+        DelayAlert alert = previous.orElseGet(DelayAlert::new);
+        alert.setShipmentId(summary.getShipmentId());
+        alert.setStatus(status);
+        alert.setReason(reason);
+        alert.setDetectedAt(now);
+        alert.setResolved(false);
 
         alert = delayRepository.save(alert);
 

@@ -2,9 +2,11 @@ package com.smartlogistics.client.mapper;
 
 import com.smartlogistics.client.dto.AddressRequest;
 import com.smartlogistics.client.dto.AddressResponse;
+import com.smartlogistics.client.dto.AddressValidationResponse;
 import com.smartlogistics.client.dto.ClientRequest;
 import com.smartlogistics.client.dto.ClientResponse;
 import com.smartlogistics.client.entity.Address;
+import com.smartlogistics.client.entity.AddressValidationStatus;
 import com.smartlogistics.client.entity.Client;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +21,7 @@ public class ClientMapper {
                 .fullName(request.fullName().trim())
                 .email(request.email().trim().toLowerCase())
                 .phone(request.phone().trim())
+                .phoneVerified(false)
                 .notificationPreference(request.notificationPreference())
                 .active(true)
                 .build();
@@ -43,6 +46,9 @@ public class ClientMapper {
                 client.getFullName(),
                 client.getEmail(),
                 client.getPhone(),
+                client.getPhoneE164(),
+                client.getPhoneCountryIso(),
+                client.isPhoneVerified(),
                 client.getNotificationPreference(),
                 client.isActive(),
                 client.getCreatedAt(),
@@ -51,12 +57,43 @@ public class ClientMapper {
     }
 
     public Address toAddressEntity(AddressRequest request, Client client) {
+        String normalizedPostalCode = request.postalCode() == null || request.postalCode().isBlank()
+                ? null
+                : request.postalCode().trim();
+        String normalizedInstructions = request.deliveryInstructions() == null || request.deliveryInstructions().isBlank()
+                ? null
+                : request.deliveryInstructions().trim();
+        String normalizedPudoCode = request.pudoCode() == null || request.pudoCode().isBlank()
+                ? null
+                : request.pudoCode().trim().toUpperCase();
+
         return Address.builder()
                 .street(request.street().trim())
                 .city(request.city().trim())
-                .postalCode(request.postalCode().trim())
+                .postalCode(normalizedPostalCode)
                 .country(request.country().trim())
                 .type(request.type())
+                .validationStatus(AddressValidationStatus.PENDING)
+                .latitude(request.latitude())
+                .longitude(request.longitude())
+                .deliveryInstructions(normalizedInstructions)
+                .pudoCode(normalizedPudoCode)
+                .client(client)
+                .build();
+    }
+
+    public Address toAddressEntity(AddressRequest request, Client client, AddressValidationResponse validation) {
+        return Address.builder()
+                .street(validation.normalizedStreet())
+                .city(validation.normalizedCity())
+                .postalCode(validation.normalizedPostalCode())
+                .country(validation.normalizedCountry())
+                .type(request.type())
+                .validationStatus(validation.validationStatus())
+                .latitude(validation.latitude())
+                .longitude(validation.longitude())
+                .deliveryInstructions(validation.deliveryInstructions())
+                .pudoCode(validation.pudoCode())
                 .client(client)
                 .build();
     }
@@ -70,6 +107,11 @@ public class ClientMapper {
                 address.getPostalCode(),
                 address.getCountry(),
                 address.getType(),
+                address.getValidationStatus(),
+                address.getLatitude(),
+                address.getLongitude(),
+                address.getDeliveryInstructions(),
+                address.getPudoCode(),
                 clientId
         );
     }

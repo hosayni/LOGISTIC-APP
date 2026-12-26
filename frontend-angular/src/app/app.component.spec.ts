@@ -4,9 +4,18 @@ import { AppComponent } from './app.component';
 import { AuthService } from './core/services/auth.service';
 import { DashboardComponent } from './features/dashboard/dashboard.component';
 
-describe('Driver home', () => {
+describe('AppComponent', () => {
+  it('should create the app', async () => {
+    await TestBed.configureTestingModule({
+      imports: [AppComponent],
+      providers: [provideRouter([])]
+    }).compileComponents();
+    const fixture = TestBed.createComponent(AppComponent);
+    expect(fixture.componentInstance).toBeTruthy();
+  });
+
   it('renders the driver dashboard and its operational links', async () => {
-    TestBed.configureTestingModule({
+    await TestBed.configureTestingModule({
       imports: [AppComponent],
       providers: [
         provideRouter([{ path: 'dashboard', component: DashboardComponent }]),
@@ -14,7 +23,7 @@ describe('Driver home', () => {
           userRole: () => 'DRIVER', currentUser: () => ({ fullName: 'Test Driver' })
         } }
       ]
-    });
+    }).compileComponents();
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();
     await TestBed.inject(Router).navigateByUrl('/dashboard');

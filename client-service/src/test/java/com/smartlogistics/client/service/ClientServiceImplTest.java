@@ -2,12 +2,16 @@ package com.smartlogistics.client.service;
 
 import com.smartlogistics.client.dto.AddressRequest;
 import com.smartlogistics.client.dto.AddressResponse;
+import com.smartlogistics.client.dto.AddressValidationRequest;
+import com.smartlogistics.client.dto.AddressValidationResponse;
 import com.smartlogistics.client.dto.ClientRequest;
 import com.smartlogistics.client.dto.ClientResponse;
 import com.smartlogistics.client.entity.Address;
 import com.smartlogistics.client.entity.AddressType;
+import com.smartlogistics.client.entity.AddressValidationStatus;
 import com.smartlogistics.client.entity.Client;
 import com.smartlogistics.client.entity.NotificationPreference;
+import com.smartlogistics.client.exception.BusinessRuleException;
 import com.smartlogistics.client.exception.DuplicateResourceException;
 import com.smartlogistics.client.exception.ResourceNotFoundException;
 import com.smartlogistics.client.mapper.ClientMapper;
@@ -198,6 +202,97 @@ class ClientServiceImplTest {
         assertThat(list).hasSize(1);
         assertThat(list.get(0).type()).isEqualTo(AddressType.BILLING);
         assertThat(list.get(0).city()).isEqualTo("Rabat");
+    }
+
+    @Test
+    void createClientShouldNormalizeMoroccanPhoneToE164() {
+        ClientRequest request = new ClientRequest(
+                "Karim Benali",
+                "karim@atlas.ma",
+                "06 12 34 56 78",
+                NotificationPreference.SMS
+        );
+        when(clientRepository.existsByEmailIgnoreCase("karim@atlas.ma")).thenReturn(false);
+        when(clientRepository.save(any(Client.class))).thenAnswer(inv -> {
+            Client entity = inv.getArgument(0);
+            entity.setId(2L);
+            entity.setCreatedAt(LocalDateTime.now());
+            return entity;
+        });
+
+        ClientResponse response = clientService.createClient(request);
+
+        assertThat(response.phoneE164()).isEqualTo("+212612345678");
+        assertThat(response.phone()).isEqualTo("+212612345678");
+        assertThat(response.phoneCountryIso()).isEqualTo("MA");
+        assertThat(response.phoneVerified()).isFalse();
+    }
+
+    @Test
+    void createClientShouldRejectInvalidPhoneNumber() {
+        ClientRequest request = new ClientRequest(
+                "Karim Benali",
+                "karim@atlas.ma",
+                "12345",
+                NotificationPreference.SMS
+        );
+        when(clientRepository.existsByEmailIgnoreCase("karim@atlas.ma")).thenReturn(false);
+
+        assertThatThrownBy(() -> clientService.createClient(request))
+                .isInstanceOf(BusinessRuleException.class);
+        verify(clientRepository, never()).save(any());
+    }
+
+    @Test
+    void addAddressShouldAcceptRuralAddressWithoutPostalCodeAndStoreMetadata() {
+        Client existing = sampleClient(1L, "Client Rural", "rural@test.ma");
+        AddressRequest request = new AddressRequest(
+                "Douar Tiznit Centre",
+                "Tiznit",
+                null,
+                "Maroc",
+                AddressType.SHIPPING,
+                29.6974,
+                -9.7316,
+                "Appeler avant arrivée",
+                "pudo-tz-02"
+        );
+        when(clientRepository.findByIdAndActiveTrue(1L)).thenReturn(Optional.of(existing));
+        when(addressRepository.save(any(Address.class))).thenAnswer(inv -> {
+            Address addr = inv.getArgument(0);
+            addr.setId(12L);
+            return addr;
+        });
+
+        AddressResponse response = clientService.addAddress(1L, request);
+
+        assertThat(response.id()).isEqualTo(12L);
+        assertThat(response.postalCode()).isNull();
+        assertThat(response.validationStatus()).isEqualTo(AddressValidationStatus.WARNING);
+        assertThat(response.latitude()).isEqualTo(29.6974);
+        assertThat(response.longitude()).isEqualTo(-9.7316);
+        assertThat(response.deliveryInstructions()).isEqualTo("Appeler avant arrivée");
+        assertThat(response.pudoCode()).isEqualTo("PUDO-TZ-02");
+    }
+
+    @Test
+    void validateAddressShouldReturnConsultativeResult() {
+        AddressValidationRequest request = new AddressValidationRequest(
+                "15 Avenue Mohammed V",
+                "Rabat",
+                "10000",
+                "Maroc",
+                34.0209,
+                -6.8416,
+                null,
+                null
+        );
+
+        AddressValidationResponse response = clientService.validateAddress(request);
+
+        assertThat(response.validationStatus()).isEqualTo(AddressValidationStatus.VERIFIED);
+        assertThat(response.countryIso()).isEqualTo("MA");
+        assertThat(response.warnings()).isEmpty();
     }
 
     private Client sampleClient(Long id, String fullName, String email) {

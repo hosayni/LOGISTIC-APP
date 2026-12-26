@@ -89,6 +89,76 @@ services:
     networks:
       - smartlogistics-net
 
+  redis:
+    image: redis:7-alpine
+    container_name: smartlogistics-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartlogistics-net
+
+  minio:
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    container_name: smartlogistics-minio
+    restart: unless-stopped
+    command: ["silo", "server", "/data", "--console-address", ":9001"]
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-smartlogistics}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-smartlogistics_pass}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartlogistics-net
+
+  minio-init:
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    container_name: smartlogistics-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-smartlogistics}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-smartlogistics_pass}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" &&
+        mc mb --ignore-existing local/labels &&
+        mc mb --ignore-existing local/epod &&
+        mc mb --ignore-existing local/vehicle-docs &&
+        mc mb --ignore-existing local/invoices
+    networks:
+      - smartlogistics-net
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: smartlogistics-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8025/livez"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartlogistics-net
+
   # ==========================================================================
   # Infrastructure Spring Cloud
   # ==========================================================================
@@ -222,6 +292,136 @@ services:
     networks:
       - smartlogistics-net
 
+  shipment-service:
+    build:
+      context: ./shipment-service
+      dockerfile: Dockerfile
+    container_name: smartlogistics-shipment-service
+    restart: unless-stopped
+    ports:
+      - "8082:8082"
+    environment:
+      EUREKA_URI: http://discovery-server:8761/eureka/
+      CONFIG_SERVER_URI: http://config-server:8888
+      SHIPMENT_DB_URL: jdbc:postgresql://postgres:5432/shipment_db
+      SHIPMENT_DB_USER: ${POSTGRES_USER:-smartlogistics}
+      SHIPMENT_DB_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 35s
+    networks:
+      - smartlogistics-net
+
+  driver-service:
+    build:
+      context: ./driver-service
+      dockerfile: Dockerfile
+    container_name: smartlogistics-driver-service
+    restart: unless-stopped
+    ports:
+      - "8084:8084"
+    environment:
+      EUREKA_URI: http://discovery-server:8761/eureka/
+      CONFIG_SERVER_URI: http://config-server:8888
+      DRIVER_DB_URL: jdbc:postgresql://postgres:5432/driver_db
+      DRIVER_DB_USER: ${POSTGRES_USER:-smartlogistics}
+      DRIVER_DB_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8084/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 35s
+    networks:
+      - smartlogistics-net
+
+  tracking-service:
+    build:
+      context: ./tracking-service
+      dockerfile: Dockerfile
+    container_name: smartlogistics-tracking-service
+    restart: unless-stopped
+    ports:
+      - "8085:8085"
+    environment:
+      EUREKA_ENABLED: "true"
+      EUREKA_URI: http://discovery-server:8761/eureka/
+      DB_URL: jdbc:postgresql://postgres:5432/tracking_db
+      DB_USER: ${POSTGRES_USER:-smartlogistics}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWT_SECRET: ${JWT_SECRET:-U21hcnRMb2dpc3RpY3NTZWNyZXRLZXlGb3JKV1RUb2tlbkdlbmVyYXRpb24yMDI2U2VjdXJlS2V5MTIzNDU2}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 35s
+    networks:
+      - smartlogistics-net
+
+  billing-service:
+    build:
+      context: ./billing-service
+      dockerfile: Dockerfile
+    container_name: smartlogistics-billing-service
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    environment:
+      EUREKA_URI: http://discovery-server:8761/eureka/
+      CONFIG_SERVER_URI: http://config-server:8888
+      BILLING_DB_URL: jdbc:postgresql://postgres:5432/billing_db
+      DB_USERNAME: ${POSTGRES_USER:-smartlogistics}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8086/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 35s
+    networks:
+      - smartlogistics-net
+
   # ==========================================================================
   # Frontend Angular (Build Node -> Nginx)
   # ==========================================================================
@@ -248,6 +448,7 @@ volumes:
   postgres_data:
   mongodb_data:
   rabbitmq_data:
+  minio_data:
 
 networks:
   smartlogistics-net:

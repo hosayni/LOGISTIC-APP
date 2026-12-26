@@ -43,6 +43,16 @@ public class Client {
     @Column(nullable = false, length = 30)
     private String phone;
 
+    @Column(name = "phone_e164", length = 25)
+    private String phoneE164;
+
+    @Column(name = "phone_country_iso", length = 2)
+    private String phoneCountryIso;
+
+    @Builder.Default
+    @Column(name = "phone_verified", nullable = false)
+    private boolean phoneVerified = false;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private NotificationPreference notificationPreference;
