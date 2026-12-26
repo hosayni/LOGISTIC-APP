@@ -185,4 +185,31 @@ class TrackingTopologyTest {
 
         assertTrue(delayed.isEmpty());
     }
+
+    @Test
+    void shouldAllowDelayAlertAfterThirtyMinutes() throws Exception {
+        sendEvent(TrackingStatus.IN_TRANSIT, now.minusSeconds(60), now.minusSeconds(30));
+        driver.advanceWallClockTime(Duration.ofSeconds(11));
+        assertEquals(1, delayed.readValuesToList().size());
+        driver.advanceWallClockTime(Duration.ofMinutes(29));
+        assertTrue(delayed.isEmpty());
+        driver.advanceWallClockTime(Duration.ofMinutes(2));
+        assertEquals(1, delayed.readValuesToList().size());
+    }
+
+    @Test
+    void shouldIgnoreOlderStatusAndEtaUpdates() throws Exception {
+        sendEvent(TrackingStatus.IN_TRANSIT, now, now.plusSeconds(1800));
+        sendEvent(TrackingStatus.CREATED, now.minusSeconds(60), null);
+        var etaInput = driver.createInputTopic("tracking.eta.updated.v1", new StringSerializer(), new StringSerializer());
+        var current = java.util.Map.of("shipmentId", 1L, "estimatedArrival", now.plusSeconds(3000), "etaUpdatedAt", now);
+        var old = java.util.Map.of("shipmentId", 1L, "estimatedArrival", now.plusSeconds(120), "etaUpdatedAt", now.minusSeconds(20));
+        etaInput.pipeInput("1", mapper.writeValueAsString(current));
+        etaInput.pipeInput("1", mapper.writeValueAsString(old));
+        var records = aggregated.readValuesToList();
+        var state = mapper.readValue(records.get(records.size() - 1), TrackingStreamState.class);
+        assertEquals(TrackingStatus.IN_TRANSIT, state.getCurrentStatus());
+        assertEquals(now.plusSeconds(3000), state.getEstimatedArrival());
+    }
+
 }

@@ -9,7 +9,7 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
 
   const isPublicAuthEndpoint =
-    req.url.includes('/auth/login') || req.url.includes('/auth/register');
+    req.url.includes('/auth/login') || req.url.includes('/auth/register') || req.url.includes('/tracking/public/');
 
   const token = isPublicAuthEndpoint ? null : authService.getToken();
   const outgoingRequest = token
