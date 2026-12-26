@@ -1,8 +1,12 @@
 package com.smartlogistics.driver.controller;
 
+import com.smartlogistics.driver.dto.AssignmentResponse;
 import com.smartlogistics.driver.dto.DriverRequest;
 import com.smartlogistics.driver.dto.DriverResponse;
 import com.smartlogistics.driver.dto.DriverStatusUpdateRequest;
+import com.smartlogistics.driver.dto.HosRemainingResponse;
+import com.smartlogistics.driver.exception.BusinessRuleException;
+import com.smartlogistics.driver.service.AssignmentService;
 import com.smartlogistics.driver.service.DriverService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,10 +21,24 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/drivers")
 @RequiredArgsConstructor
-@Tag(name = "Drivers", description = "Gestion CRUD des chauffeurs et de leur disponibilité")
+@Tag(name = "Drivers", description = "Gestion CRUD des chauffeurs, permis, HOS et disponibilité")
 public class DriverController {
 
     private final DriverService driverService;
+    private final AssignmentService assignmentService;
+
+    @GetMapping("/me/assignments")
+    @Operation(summary = "Lister les missions du chauffeur connecté (via X-User-Id ou ?userId=)")
+    public ResponseEntity<List<AssignmentResponse>> findMyAssignments(
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
+            @RequestParam(value = "userId", required = false) Long paramUserId
+    ) {
+        Long effectiveUserId = headerUserId != null ? headerUserId : paramUserId;
+        if (effectiveUserId == null) {
+            throw new BusinessRuleException("Identifiant utilisateur requis (header X-User-Id ou paramètre userId)");
+        }
+        return ResponseEntity.ok(assignmentService.getAssignmentsByUserId(effectiveUserId));
+    }
 
     @PostMapping
     @Operation(summary = "Créer un chauffeur")
@@ -50,6 +68,12 @@ public class DriverController {
     @Operation(summary = "Consulter un chauffeur par identifiant")
     public ResponseEntity<DriverResponse> findById(@PathVariable Long id) {
         return ResponseEntity.ok(driverService.getDriverById(id));
+    }
+
+    @GetMapping("/{id}/hos-remaining")
+    @Operation(summary = "Consulter le temps de conduite journalier restant (HOS)")
+    public ResponseEntity<HosRemainingResponse> getHosRemaining(@PathVariable Long id) {
+        return ResponseEntity.ok(driverService.getHosRemaining(id));
     }
 
     @PutMapping("/{id}")

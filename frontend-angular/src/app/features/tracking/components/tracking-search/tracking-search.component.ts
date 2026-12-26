@@ -2,7 +2,7 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin, finalize } from 'rxjs';
 
 import { TrackingService } from '../../services/tracking.service';
@@ -20,11 +20,15 @@ import {
   styleUrl: './tracking-search.component.css'
 })
 export class TrackingSearchComponent {
-    readonly authService = inject(AuthService);
+  readonly authService = inject(AuthService);
 
   private readonly trackingService = inject(TrackingService);
 
-  trackingCode = '';
+  trackingCode = inject(ActivatedRoute).snapshot.queryParamMap.get('code') ?? '';
+
+  ngOnInit(): void {
+    if (this.trackingCode) this.search();
+  }
 
   readonly publicLink = signal('');
   readonly loading = signal(false);
