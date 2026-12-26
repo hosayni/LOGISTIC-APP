@@ -24,16 +24,26 @@ type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
         <span class="rounded-full border border-emsi/15 bg-emsi-soft px-3 py-1.5 text-xs font-semibold text-emsi">Devise de référence · MAD</span>
       </header>
 
-      <section aria-label="Indicateurs financiers" class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        @for (kpi of kpis(); track kpi.label) {
-          <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div class="flex items-center justify-between">
-              <p class="text-sm font-medium text-slate-500">{{ kpi.label }}</p>
-              <span class="grid h-9 w-9 place-items-center rounded-xl bg-emsi-soft text-sm font-bold text-emsi">{{ kpi.icon }}</span>
-            </div>
-            <p class="mt-3 text-2xl font-bold tabular-nums text-slate-900">{{ kpi.value | number:'1.0-2' }} <span class="text-sm font-semibold text-slate-500">{{ kpi.unit }}</span></p>
-            <p class="mt-1 text-xs text-slate-400">{{ kpi.caption }}</p>
-          </article>
+      <section aria-label="Indicateurs financiers" [attr.aria-busy]="kpiLoading()" class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        @if (kpiLoading()) {
+          @for (card of [1, 2, 3, 4]; track card) {
+            <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-hidden="true">
+              <div class="flex items-center justify-between"><div class="h-4 w-32 animate-pulse rounded bg-slate-100"></div><div class="h-9 w-9 animate-pulse rounded-xl bg-slate-100"></div></div>
+              <div class="mt-4 h-7 w-36 animate-pulse rounded bg-slate-100"></div>
+              <div class="mt-2 h-3 w-28 animate-pulse rounded bg-slate-100"></div>
+            </article>
+          }
+        } @else {
+          @for (kpi of kpis(); track kpi.label) {
+            <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div class="flex items-center justify-between">
+                <p class="text-sm font-medium text-slate-500">{{ kpi.label }}</p>
+                <span class="grid h-9 w-9 place-items-center rounded-xl bg-emsi-soft text-sm font-bold text-emsi">{{ kpi.icon }}</span>
+              </div>
+              <p class="mt-3 text-2xl font-bold tabular-nums text-slate-900">{{ kpi.value | number:'1.0-2' }} <span class="text-sm font-semibold text-slate-500">{{ kpi.unit }}</span></p>
+              <p class="mt-1 text-xs text-slate-400">{{ kpi.caption }}</p>
+            </article>
+          }
         }
       </section>
 
@@ -63,6 +73,7 @@ export class BillingPageComponent implements OnInit {
   private readonly billing = inject(BillingService);
   readonly activeTab = signal<BillingTab>('tarif');
   readonly invoices = signal<Invoice[]>([]);
+  readonly kpiLoading = signal(true);
   readonly codCollected = signal(0);
   readonly tabs: { id: BillingTab; label: string }[] = [
     { id: 'tarif', label: 'Simulateur tarifaire' },
@@ -86,6 +97,10 @@ export class BillingPageComponent implements OnInit {
   ngOnInit(): void { this.refreshKpis(); }
 
   refreshKpis(): void {
-    this.billing.getInvoices().subscribe({ next: (rows) => this.invoices.set(rows), error: () => this.invoices.set([]) });
+    this.kpiLoading.set(true);
+    this.billing.getInvoices().subscribe({
+      next: (rows) => { this.invoices.set(rows); this.kpiLoading.set(false); },
+      error: () => { this.invoices.set([]); this.kpiLoading.set(false); }
+    });
   }
 }
