@@ -12,10 +12,14 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class TelemetryController {
     private final TelemetryService telemetry;
+    private final com.smartlogistics.tracking.service.DriverTelemetryAccess access;
 
     @PostMapping("/telemetry")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public void publish(@Valid @RequestBody TelemetryRequest request) {
+    public void publish(@Valid @RequestBody TelemetryRequest request,
+                        @RequestAttribute("userRole") String role,
+                        @RequestAttribute("userEmail") String email) {
+        access.authorize(request, role, email);
         telemetry.publish(request);
     }
 }
