@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../environments/environment';
 type Invoice = {
   id: number;
   invoiceNumber: string;
@@ -145,7 +146,7 @@ type Report = {
 })
 export class BillingPageComponent implements OnInit {
   private http = inject(HttpClient);
-  private readonly api = 'http://localhost:8080';
+  private readonly api = environment.apiUrl;
   private fb = inject(FormBuilder);
   invoices: Invoice[] = [];
   reports: Report[] = [];
@@ -162,34 +163,34 @@ export class BillingPageComponent implements OnInit {
     this.loadReports();
   }
   loadInvoices() {
-    this.http.get<Invoice[]>(this.api + '/api/invoices').subscribe({
+    this.http.get<Invoice[]>(this.api + '/invoices').subscribe({
       next: (v) => (this.invoices = v),
       error: () => (this.message = 'Service factures indisponible'),
     });
   }
   loadReports() {
     this.http
-      .get<Report[]>(this.api + '/api/reports/daily')
+      .get<Report[]>(this.api + '/reports/daily')
       .subscribe({ next: (v) => (this.reports = v), error: () => (this.reports = []) });
   }
   calculate() {
     if (this.form.invalid) return;
     this.http
-      .post<{ amount: number }>(this.api + '/api/billing/calculate', this.form.getRawValue())
+      .post<{ amount: number }>(this.api + '/billing/calculate', this.form.getRawValue())
       .subscribe({
         next: (r) => (this.quote = r.amount),
         error: () => (this.message = 'Calcul impossible'),
       });
   }
   pay(id: number) {
-    this.http.patch<Invoice>(this.api + '/api/invoices/' + id + '/pay', {}).subscribe({
+    this.http.patch<Invoice>(this.api + '/invoices/' + id + '/pay', {}).subscribe({
       next: () => this.loadInvoices(),
       error: () => (this.message = 'Paiement impossible'),
     });
   }
   generate() {
     this.message = 'Génération en cours…';
-    this.http.post<Report>(this.api + '/api/reports/daily/trigger', {}).subscribe({
+    this.http.post<Report>(this.api + '/reports/daily/trigger', {}).subscribe({
       next: (r) => {
         this.message = 'Rapport du ' + r.reportDate + ' généré.';
         this.loadReports();
@@ -199,7 +200,7 @@ export class BillingPageComponent implements OnInit {
   }
   download(id: number) {
     firstValueFrom(
-      this.http.get(this.api + '/api/reports/daily/' + id + '/csv', { responseType: 'blob' }),
+      this.http.get(this.api + '/reports/daily/' + id + '/csv', { responseType: 'blob' }),
     )
       .then((blob) => {
         const a = document.createElement('a');
