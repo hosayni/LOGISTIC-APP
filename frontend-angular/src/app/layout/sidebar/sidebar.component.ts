@@ -1,3 +1,4 @@
+import { driverSections } from '../../features/drivers/driver-navigation';
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
@@ -20,20 +21,28 @@ export class SidebarComponent {
   private readonly authService = inject(AuthService);
 
   private readonly allItems: NavItem[] = [
-    { label: 'Tableau de bord', route: '/dashboard', roles: ['ADMIN', 'CLIENT', 'DRIVER'] },
-    { label: 'Clients', route: '/clients', roles: ['ADMIN', 'CLIENT'] },
-    { label: 'Expéditions', route: '/shipments', badge: 'M2', roles: ['ADMIN', 'CLIENT', 'DRIVER'] },
-    { label: 'Véhicules', route: '/vehicles', badge: 'M3', roles: ['ADMIN', 'DRIVER'] },
-    { label: 'Chauffeurs', route: '/drivers', badge: 'M4', roles: ['ADMIN', 'DRIVER'] },
-    { label: 'Suivi Temps Réel', route: '/tracking', badge: 'M5', roles: ['ADMIN', 'CLIENT', 'DRIVER'] },
-    { label: 'Facturation', route: '/billing', badge: 'M6', roles: ['ADMIN', 'CLIENT'] }
+    { label: 'Tableau de bord', route: '/dashboard', roles: ['ADMIN', 'CLIENT'] },
+    { label: 'Utilisateurs', route: '/users', roles: ['ADMIN'] },
+    { label: 'Clients', route: '/clients', roles: ['ADMIN'] },
+    { label: 'Expéditions', route: '/shipments', roles: ['ADMIN', 'CLIENT'] },
+    { label: 'Véhicules', route: '/vehicles', roles: ['ADMIN'] },
+    { label: 'Chauffeurs', route: '/drivers', roles: ['ADMIN'] },
+    { label: 'Suivi Temps Réel', route: '/tracking', roles: ['ADMIN', 'CLIENT'] },
+    { label: 'Facturation', route: '/billing', roles: ['ADMIN', 'CLIENT'] }
   ];
 
-  readonly visibleItems = computed(() => {
+  readonly isDriver = computed(() => this.authService.userRole() === 'DRIVER');
+  readonly visibleItems = computed<Pick<NavItem, 'label' | 'route' | 'badge'>[]>(() => {
     const role = this.authService.userRole();
     if (!role) {
       return [];
     }
-    return this.allItems.filter((item) => item.roles.includes(role));
+    if (role === 'DRIVER') {
+      return [
+        { label: 'Accueil', route: '/dashboard' },
+        ...driverSections.flatMap(section => section.links)
+      ];
+    }
+    return this.allItems.filter(item => item.roles.includes(role));
   });
 }

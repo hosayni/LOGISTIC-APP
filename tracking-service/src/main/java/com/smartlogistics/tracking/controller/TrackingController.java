@@ -16,6 +16,7 @@ import java.util.List;
 public class TrackingController {
 
     private final TrackingService trackingService;
+    private final com.smartlogistics.tracking.service.ShipmentIntegrationService integration;
 
     @PostMapping("/events")
     @ResponseStatus(HttpStatus.CREATED)
@@ -45,6 +46,7 @@ public class TrackingController {
     @GetMapping("/code/{trackingCode}/summary")
     public ShipmentTrackingSummary getSummaryByCode(
             @PathVariable String trackingCode) {
+        integration.reconcile(trackingCode);
         return trackingService.getSummaryByCode(trackingCode);
     }
 

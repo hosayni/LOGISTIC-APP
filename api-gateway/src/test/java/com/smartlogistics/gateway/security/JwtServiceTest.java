@@ -20,12 +20,11 @@ class JwtServiceTest {
     }
 
     @Test
-    void generateAndValidateTokenShouldExposeEmailRoleAndUniqueJti() {
+    void generateAndValidateTokenShouldExposeUserIdEmailRoleFullNameAndUniqueJti() {
         UserAccount account = new UserAccount(
-                "user-1",
+                42L,
                 "Alice Admin",
                 "alice@smartlogistics.com",
-                "hashed",
                 Role.ADMIN
         );
 
@@ -36,7 +35,9 @@ class JwtServiceTest {
         assertThat(jwtService.isTokenValid(token1)).isTrue();
         assertThat(jwtService.isAccessTokenValid(token1)).isTrue();
         assertThat(jwtService.isRefreshTokenValid(token1)).isFalse();
+        assertThat(jwtService.extractUserId(token1)).isEqualTo(42L);
         assertThat(jwtService.extractEmail(token1)).isEqualTo("alice@smartlogistics.com");
+        assertThat(jwtService.extractFullName(token1)).isEqualTo("Alice Admin");
         assertThat(jwtService.extractRole(token1)).isEqualTo("ADMIN");
         assertThat(jwtService.extractTokenType(token1)).isEqualTo(JwtService.TOKEN_TYPE_ACCESS);
         assertThat(jwtService.extractJti(token1)).isNotBlank();
@@ -47,12 +48,11 @@ class JwtServiceTest {
     }
 
     @Test
-    void generateRefreshTokenShouldHaveSevenDayTtlAndFamilyId() {
+    void generateRefreshTokenShouldHaveSevenDayTtlUserIdAndFamilyId() {
         UserAccount account = new UserAccount(
-                "user-1",
+                42L,
                 "Alice Admin",
                 "alice@smartlogistics.com",
-                "hashed",
                 Role.ADMIN
         );
 
@@ -61,6 +61,7 @@ class JwtServiceTest {
         assertThat(jwtService.isRefreshTokenValid(refresh)).isTrue();
         assertThat(jwtService.isAccessTokenValid(refresh)).isFalse();
         assertThat(jwtService.extractTokenType(refresh)).isEqualTo(JwtService.TOKEN_TYPE_REFRESH);
+        assertThat(jwtService.extractUserId(refresh)).isEqualTo(42L);
         assertThat(jwtService.extractFamilyId(refresh)).isEqualTo("family-123");
         assertThat(jwtService.extractJti(refresh)).isNotBlank();
         assertThat(jwtService.extractRemainingTtl(refresh))
@@ -74,10 +75,9 @@ class JwtServiceTest {
 
         JwtService expiredJwtService = new JwtService(TEST_SECRET, -1000L);
         UserAccount account = new UserAccount(
-                "user-2",
+                2L,
                 "Client Test",
                 "client@smartlogistics.com",
-                "hashed",
                 Role.CLIENT
         );
         String expiredToken = expiredJwtService.generateToken(account);

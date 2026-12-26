@@ -5,12 +5,15 @@ import com.smartlogistics.driver.entity.AssignmentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
 
     List<Assignment> findByDriverIdOrderByAssignedAtDesc(Long driverId);
 
     List<Assignment> findAllByOrderByAssignedAtDesc();
+
+    Optional<Assignment> findByIdempotencyKey(String idempotencyKey);
 
     boolean existsByDriverIdAndStatus(Long driverId, AssignmentStatus status);
 

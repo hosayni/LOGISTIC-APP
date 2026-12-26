@@ -27,8 +27,12 @@ import java.util.Set;
 @Component
 public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
 
+    public static final String HEADER_USER_ID = "X-User-Id";
     public static final String HEADER_USER_EMAIL = "X-User-Email";
     public static final String HEADER_USER_ROLE = "X-User-Role";
+
+    private static final Set<HttpMethod> CLIENT_WRITE_METHODS =
+            Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.PATCH);
 
     private final JwtService jwtService;
     private final ObjectMapper objectMapper;
@@ -60,10 +64,19 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         String path = request.getURI().getPath();
         HttpMethod method = request.getMethod();
 
-        if (method == HttpMethod.OPTIONS || isPublicPath(path)
+        if (method == HttpMethod.OPTIONS
+                || isPublicPath(path)
                 || (method == HttpMethod.POST && "/api/billing/webhooks/sandbox-payment".equals(path))
                 || (method == HttpMethod.GET && path.matches("/api/tracking/public/[A-Za-z0-9_-]{43}(/stream)?"))) {
             return chain.filter(exchange);
+        }
+
+        if (isInternalOnlyPath(path)) {
+            return writeErrorResponse(
+                    exchange,
+                    HttpStatus.FORBIDDEN,
+                    "Accès externe interdit sur cet endpoint interne"
+            );
         }
 
         String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
@@ -86,6 +99,7 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
                 return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "Token JWT révoqué");
             }
 
+            Long userId = jwtService.extractUserId(token);
             String email = jwtService.extractEmail(token);
             String roleName = jwtService.extractRole(token);
 
@@ -106,8 +120,12 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
 
             ServerHttpRequest mutatedRequest = request.mutate()
                     .headers(headers -> {
+                        headers.remove(HEADER_USER_ID);
                         headers.remove(HEADER_USER_EMAIL);
                         headers.remove(HEADER_USER_ROLE);
+                        if (userId != null) {
+                            headers.set(HEADER_USER_ID, String.valueOf(userId));
+                        }
                         headers.set(HEADER_USER_EMAIL, email);
                         headers.set(HEADER_USER_ROLE, role.name());
                     })
@@ -121,12 +139,19 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         return path.startsWith("/api/auth/") || path.startsWith("/actuator/");
     }
 
+    private boolean isInternalOnlyPath(String path) {
+        return path.equals("/api/users/authenticate") || path.startsWith("/api/users/authenticate/");
+    }
+
     private boolean isAuthorized(String path, HttpMethod method, Role role) {
+        if (path.startsWith("/api/users")) {
+            return role == Role.ADMIN;
+        }
         if (role == Role.ADMIN) {
             return true;
         }
         if (path.startsWith("/api/clients")) {
-            if (method == HttpMethod.DELETE) {
+            if (CLIENT_WRITE_METHODS.contains(method)) {
                 return false;
             }
             return role == Role.CLIENT;

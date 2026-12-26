@@ -27,8 +27,11 @@ public class TelemetryService {
     private final GeofenceService geofences;
 
     public void publish(TelemetryRequest request) {
-        if (!summaries.existsById(request.shipmentId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found");
+        var summary = summaries.findById(request.shipmentId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found"));
+        if (summary.getCurrentStatus() == com.smartlogistics.tracking.entity.TrackingStatus.DELIVERED
+                || summary.getCurrentStatus() == com.smartlogistics.tracking.entity.TrackingStatus.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tracking is closed for this shipment");
         }
         try {
             kafka.send(TOPIC, request.vehicleId().toString(), mapper.writeValueAsString(request))

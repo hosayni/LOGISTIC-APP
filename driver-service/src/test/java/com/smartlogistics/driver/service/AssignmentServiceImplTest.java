@@ -2,26 +2,27 @@ package com.smartlogistics.driver.service;
 
 import com.smartlogistics.driver.client.ShipmentIntegrationService;
 import com.smartlogistics.driver.client.VehicleIntegrationService;
-import com.smartlogistics.driver.dto.AssignmentRequest;
-import com.smartlogistics.driver.dto.AssignmentResponse;
-import com.smartlogistics.driver.dto.ShipmentDto;
-import com.smartlogistics.driver.dto.VehicleDto;
-import com.smartlogistics.driver.entity.Assignment;
-import com.smartlogistics.driver.entity.AssignmentStatus;
-import com.smartlogistics.driver.entity.Driver;
-import com.smartlogistics.driver.entity.DriverStatus;
+import com.smartlogistics.driver.dto.*;
+import com.smartlogistics.driver.entity.*;
 import com.smartlogistics.driver.exception.BusinessRuleException;
 import com.smartlogistics.driver.exception.RemoteServiceUnavailableException;
 import com.smartlogistics.driver.mapper.DriverMapper;
 import com.smartlogistics.driver.repository.AssignmentRepository;
+import com.smartlogistics.driver.repository.DeliveryAttemptRepository;
+import com.smartlogistics.driver.repository.DeliveryProofRepository;
 import com.smartlogistics.driver.repository.DriverRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,6 +40,12 @@ class AssignmentServiceImplTest {
     private DriverRepository driverRepository;
 
     @Mock
+    private DeliveryAttemptRepository deliveryAttemptRepository;
+
+    @Mock
+    private DeliveryProofRepository deliveryProofRepository;
+
+    @Mock
     private VehicleIntegrationService vehicleIntegrationService;
 
     @Mock
@@ -51,6 +58,8 @@ class AssignmentServiceImplTest {
         assignmentService = new AssignmentServiceImpl(
                 assignmentRepository,
                 driverRepository,
+                deliveryAttemptRepository,
+                deliveryProofRepository,
                 vehicleIntegrationService,
                 shipmentIntegrationService,
                 new DriverMapper()
@@ -61,11 +70,12 @@ class AssignmentServiceImplTest {
     void createAssignment_shouldSucceedAndSynchronizeStatuses() {
         Driver driver = Driver.builder()
                 .id(1L).fullName("Youssef Amrani").email("youssef@smartlogistics.com")
-                .phone("0600000000").licenseNumber("MA-100").licenseCategory("C")
+                .phone("0600000000").licenseNumber("MA-100").licenseCategory("C").licenseClasses("B,C")
                 .status(DriverStatus.AVAILABLE)
                 .build();
         VehicleDto availableVehicle = new VehicleDto(10L, "12345-A-1", "12345-A-1", "Volvo", "FH16", "TRUCK", 15000.0, 40.0, "AVAILABLE");
         VehicleDto inUseVehicle = new VehicleDto(10L, "12345-A-1", "12345-A-1", "Volvo", "FH16", "TRUCK", 15000.0, 40.0, "IN_USE");
+        ShipmentDto shipment = new ShipmentDto(100L, "SL-2026-001", "CREATED", 1200.0, 4.5);
         ShipmentDto assignedShipment = new ShipmentDto(100L, "SL-2026-001", "ASSIGNED", 1200.0, 4.5);
 
         when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
@@ -73,8 +83,10 @@ class AssignmentServiceImplTest {
         when(assignmentRepository.existsByVehicleIdAndStatus(10L, AssignmentStatus.ACTIVE)).thenReturn(false);
         when(assignmentRepository.existsByShipmentIdAndStatus(100L, AssignmentStatus.ACTIVE)).thenReturn(false);
         when(vehicleIntegrationService.getVehicleById(10L)).thenReturn(availableVehicle);
+        when(shipmentIntegrationService.getShipmentById(100L)).thenReturn(shipment);
         when(vehicleIntegrationService.updateVehicleStatus(10L, "IN_USE")).thenReturn(inUseVehicle);
         when(shipmentIntegrationService.assignShipment(100L)).thenReturn(assignedShipment);
+        when(deliveryAttemptRepository.countByShipmentId(100L)).thenReturn(0);
         when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
         when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> {
             Assignment saved = inv.getArgument(0);
@@ -94,6 +106,118 @@ class AssignmentServiceImplTest {
     }
 
     @Test
+    void createAssignment_shouldReturnExistingAssignmentForDuplicateIdempotencyKey() {
+        Assignment existing = Assignment.builder()
+                .id(77L).driverId(1L).vehicleId(10L).shipmentId(100L)
+                .idempotencyKey("idem-abc-123").status(AssignmentStatus.ACTIVE)
+                .assignedAt(Instant.now()).build();
+        when(assignmentRepository.findByIdempotencyKey("idem-abc-123")).thenReturn(Optional.of(existing));
+
+        AssignmentResponse response = assignmentService.createAssignment(
+                new AssignmentRequest(1L, 10L, 100L, null), "idem-abc-123"
+        );
+
+        assertThat(response.id()).isEqualTo(77L);
+        assertThat(response.idempotencyKey()).isEqualTo("idem-abc-123");
+        verifyNoInteractions(driverRepository, vehicleIntegrationService, shipmentIntegrationService);
+    }
+
+    @Test
+    void createAssignment_shouldRollbackVehicleWhenShipmentServiceFails() {
+        Driver driver = Driver.builder()
+                .id(1L).fullName("Free Driver").licenseCategory("C").licenseClasses("C")
+                .status(DriverStatus.AVAILABLE).build();
+        VehicleDto availableVehicle = new VehicleDto(10L, "12345-A-1", "12345-A-1", "Volvo", "FH16", "TRUCK", 15000.0, 40.0, "AVAILABLE");
+
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
+        when(assignmentRepository.existsByDriverIdAndStatus(1L, AssignmentStatus.ACTIVE)).thenReturn(false);
+        when(assignmentRepository.existsByVehicleIdAndStatus(10L, AssignmentStatus.ACTIVE)).thenReturn(false);
+        when(assignmentRepository.existsByShipmentIdAndStatus(100L, AssignmentStatus.ACTIVE)).thenReturn(false);
+        when(vehicleIntegrationService.getVehicleById(10L)).thenReturn(availableVehicle);
+        when(vehicleIntegrationService.updateVehicleStatus(10L, "IN_USE")).thenReturn(availableVehicle);
+        when(shipmentIntegrationService.assignShipment(100L))
+                .thenThrow(new RemoteServiceUnavailableException("shipment-service temporairement indisponible"));
+
+        assertThatThrownBy(() -> assignmentService.createAssignment(new AssignmentRequest(1L, 10L, 100L, null)))
+                .isInstanceOf(RemoteServiceUnavailableException.class)
+                .hasMessageContaining("shipment-service");
+
+        // Vérifie la compensation SAGA : le véhicule est remis à AVAILABLE !
+        verify(vehicleIntegrationService).updateVehicleStatus(10L, "IN_USE");
+        verify(vehicleIntegrationService).updateVehicleStatus(10L, "AVAILABLE");
+        verify(assignmentRepository, never()).save(any());
+        assertThat(driver.getStatus()).isEqualTo(DriverStatus.AVAILABLE);
+    }
+
+    @Test
+    void createAssignment_shouldRejectWhenLicenseCategoryIncompatibleWithTruck() {
+        Driver bDriver = Driver.builder()
+                .id(1L).fullName("B Driver").licenseCategory("B").licenseClasses("B")
+                .status(DriverStatus.AVAILABLE).build();
+        VehicleDto truck = new VehicleDto(10L, "12345-A-1", "12345-A-1", "Volvo", "FH16", "TRUCK", 15000.0, 40.0, "AVAILABLE");
+
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(bDriver));
+        when(assignmentRepository.existsByDriverIdAndStatus(1L, AssignmentStatus.ACTIVE)).thenReturn(false);
+        when(assignmentRepository.existsByVehicleIdAndStatus(10L, AssignmentStatus.ACTIVE)).thenReturn(false);
+        when(assignmentRepository.existsByShipmentIdAndStatus(100L, AssignmentStatus.ACTIVE)).thenReturn(false);
+        when(vehicleIntegrationService.getVehicleById(10L)).thenReturn(truck);
+
+        assertThatThrownBy(() -> assignmentService.createAssignment(new AssignmentRequest(1L, 10L, 100L, null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("TRUCK");
+        verify(vehicleIntegrationService, never()).updateVehicleStatus(any(), any());
+    }
+
+    @Test
+    void createAssignment_shouldRejectWhenDriverLicenseIsExpired() {
+        Driver expired = Driver.builder()
+                .id(1L).fullName("Expired Driver").licenseCategory("C")
+                .licenseExpiryDate(LocalDate.now().minusDays(2))
+                .status(DriverStatus.AVAILABLE).build();
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(expired));
+
+        assertThatThrownBy(() -> assignmentService.createAssignment(new AssignmentRequest(1L, 10L, 100L, null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("expiré");
+        verifyNoInteractions(vehicleIntegrationService, shipmentIntegrationService);
+    }
+
+    @Test
+    void createAssignment_shouldRejectWhenHosDrivingMinutesExhausted() {
+        Driver tired = Driver.builder()
+                .id(1L).fullName("Tired Driver").licenseCategory("C")
+                .maxDailyDrivingMinutes(540).usedDrivingMinutesToday(540)
+                .status(DriverStatus.AVAILABLE).build();
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(tired));
+
+        assertThatThrownBy(() -> assignmentService.createAssignment(new AssignmentRequest(1L, 10L, 100L, null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("HOS");
+        verifyNoInteractions(vehicleIntegrationService, shipmentIntegrationService);
+    }
+
+    @Test
+    void createAssignment_shouldRejectWhenShipmentExceedsVehicleCapacity() {
+        Driver driver = Driver.builder()
+                .id(1L).fullName("Free Driver").licenseCategory("C").licenseClasses("C")
+                .status(DriverStatus.AVAILABLE).build();
+        VehicleDto smallVan = new VehicleDto(10L, "12345-A-1", "12345-A-1", "Renault", "Kangoo", "VAN", 500.0, 3.0, "AVAILABLE");
+        ShipmentDto heavyShipment = new ShipmentDto(100L, "SL-2026-HEAVY", "CREATED", 1200.0, 2.0);
+
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
+        when(assignmentRepository.existsByDriverIdAndStatus(1L, AssignmentStatus.ACTIVE)).thenReturn(false);
+        when(assignmentRepository.existsByVehicleIdAndStatus(10L, AssignmentStatus.ACTIVE)).thenReturn(false);
+        when(assignmentRepository.existsByShipmentIdAndStatus(100L, AssignmentStatus.ACTIVE)).thenReturn(false);
+        when(vehicleIntegrationService.getVehicleById(10L)).thenReturn(smallVan);
+        when(shipmentIntegrationService.getShipmentById(100L)).thenReturn(heavyShipment);
+
+        assertThatThrownBy(() -> assignmentService.createAssignment(new AssignmentRequest(1L, 10L, 100L, null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Capacité poids insuffisante");
+        verify(vehicleIntegrationService, never()).updateVehicleStatus(any(), any());
+    }
+
+    @Test
     void createAssignment_shouldFailWhenDriverIsNotAvailable() {
         Driver busyDriver = Driver.builder()
                 .id(1L).fullName("Busy Driver").status(DriverStatus.ON_DELIVERY).build();
@@ -107,7 +231,7 @@ class AssignmentServiceImplTest {
 
     @Test
     void createAssignment_shouldFailWhenVehicleIsInMaintenance() {
-        Driver driver = Driver.builder().id(1L).fullName("Free Driver").status(DriverStatus.AVAILABLE).build();
+        Driver driver = Driver.builder().id(1L).fullName("Free Driver").licenseCategory("B").status(DriverStatus.AVAILABLE).build();
         VehicleDto maintenanceVehicle = new VehicleDto(10L, "12345-A-1", "12345-A-1", "Renault", "Master", "VAN", 3500.0, 12.0, "MAINTENANCE");
 
         when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
@@ -126,7 +250,7 @@ class AssignmentServiceImplTest {
 
     @Test
     void createAssignment_shouldPropagateFallbackErrorWhenVehicleServiceIsDown() {
-        Driver driver = Driver.builder().id(1L).fullName("Free Driver").status(DriverStatus.AVAILABLE).build();
+        Driver driver = Driver.builder().id(1L).fullName("Free Driver").licenseCategory("C").status(DriverStatus.AVAILABLE).build();
 
         when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
         when(assignmentRepository.existsByDriverIdAndStatus(1L, AssignmentStatus.ACTIVE)).thenReturn(false);
@@ -183,5 +307,168 @@ class AssignmentServiceImplTest {
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("COMPLETED");
         verifyNoInteractions(vehicleIntegrationService);
+    }
+
+    @Test
+    void failAssignment_shouldScheduleReattemptOnFirstAbsenceAndReleaseResources() {
+        Assignment active = Assignment.builder()
+                .id(50L).driverId(1L).vehicleId(10L).shipmentId(100L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        Driver driver = Driver.builder().id(1L).fullName("Driver 1").status(DriverStatus.ON_DELIVERY).build();
+
+        when(assignmentRepository.findById(50L)).thenReturn(Optional.of(active));
+        when(deliveryAttemptRepository.countByShipmentId(100L)).thenReturn(0);
+        when(deliveryAttemptRepository.save(any(DeliveryAttempt.class))).thenAnswer(inv -> {
+            DeliveryAttempt a = inv.getArgument(0);
+            a.setId(5L);
+            return a;
+        });
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
+        when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DeliveryAttemptResponse result = assignmentService.failAssignment(
+                50L, new FailDeliveryRequest(FailureReason.CUSTOMER_ABSENT, "Client injoignable", null)
+        );
+
+        assertThat(result.attemptNumber()).isEqualTo(1);
+        assertThat(result.nextAction()).isEqualTo(NextAction.REATTEMPT_NEXT_DAY);
+        assertThat(result.rescheduledDate()).isEqualTo(LocalDate.now().plusDays(1));
+        assertThat(active.getStatus()).isEqualTo(AssignmentStatus.FAILED);
+        assertThat(driver.getStatus()).isEqualTo(DriverStatus.AVAILABLE);
+        verify(vehicleIntegrationService).updateVehicleStatus(10L, "AVAILABLE");
+    }
+
+    @Test
+    void failAssignment_shouldReturnToSenderOnRefusedOrThirdAttempt() {
+        Assignment active = Assignment.builder()
+                .id(50L).driverId(1L).vehicleId(10L).shipmentId(100L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        Driver driver = Driver.builder().id(1L).fullName("Driver 1").status(DriverStatus.ON_DELIVERY).build();
+
+        when(assignmentRepository.findById(50L)).thenReturn(Optional.of(active));
+        when(deliveryAttemptRepository.countByShipmentId(100L)).thenReturn(2); // 3ème tentative
+        when(deliveryAttemptRepository.save(any(DeliveryAttempt.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
+        when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DeliveryAttemptResponse result = assignmentService.failAssignment(
+                50L, new FailDeliveryRequest(FailureReason.REFUSED, "Colis refusé par le destinataire", null)
+        );
+
+        assertThat(result.attemptNumber()).isEqualTo(3);
+        assertThat(result.nextAction()).isEqualTo(NextAction.RETURN_TO_SENDER);
+        assertThat(active.getStatus()).isEqualTo(AssignmentStatus.RETURN_TO_SENDER);
+        assertThat(driver.getStatus()).isEqualTo(DriverStatus.AVAILABLE);
+        verify(vehicleIntegrationService).updateVehicleStatus(10L, "AVAILABLE");
+    }
+
+    @Test
+    void reassignAssignment_shouldSwapDriverAndVehicleAndFreeOldResources() {
+        Assignment active = Assignment.builder()
+                .id(50L).driverId(1L).vehicleId(10L).shipmentId(100L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        Driver oldDriver = Driver.builder().id(1L).fullName("Old Driver").status(DriverStatus.ON_DELIVERY).build();
+        Driver newDriver = Driver.builder().id(2L).fullName("New Driver").licenseCategory("C").licenseClasses("C").status(DriverStatus.AVAILABLE).build();
+        VehicleDto newVehicle = new VehicleDto(20L, "99999-B-1", "99999-B-1", "Volvo", "FM", "TRUCK", 15000.0, 40.0, "AVAILABLE");
+
+        when(assignmentRepository.findById(50L)).thenReturn(Optional.of(active));
+        when(driverRepository.findById(2L)).thenReturn(Optional.of(newDriver));
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(oldDriver));
+        when(vehicleIntegrationService.getVehicleById(20L)).thenReturn(newVehicle);
+        when(vehicleIntegrationService.updateVehicleStatus(20L, "IN_USE")).thenReturn(newVehicle);
+        when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AssignmentResponse reassigned = assignmentService.reassignAssignment(
+                50L, new ReassignRequest(2L, 20L, "Panne moteur véhicule #10")
+        );
+
+        assertThat(reassigned.driverId()).isEqualTo(2L);
+        assertThat(reassigned.vehicleId()).isEqualTo(20L);
+        assertThat(oldDriver.getStatus()).isEqualTo(DriverStatus.AVAILABLE);
+        assertThat(newDriver.getStatus()).isEqualTo(DriverStatus.ON_DELIVERY);
+        verify(vehicleIntegrationService).updateVehicleStatus(20L, "IN_USE");
+        verify(vehicleIntegrationService).updateVehicleStatus(10L, "AVAILABLE");
+    }
+
+    @Test
+    void uploadDeliveryProof_shouldStoreValidImageAndPersistMetadata() throws Exception {
+        Path tempDir = Files.createTempDirectory("epod-test-");
+        ReflectionTestUtils.setField(assignmentService, "podUploadDir", tempDir.toString());
+
+        Assignment active = Assignment.builder()
+                .id(50L).driverId(1L).vehicleId(10L).shipmentId(100L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        MockMultipartFile photo = new MockMultipartFile(
+                "file", "colis.jpg", "image/jpeg", new byte[]{1, 2, 3, 4, 5}
+        );
+
+        when(assignmentRepository.findById(50L)).thenReturn(Optional.of(active));
+        when(deliveryProofRepository.save(any(DeliveryProof.class))).thenAnswer(inv -> {
+            DeliveryProof p = inv.getArgument(0);
+            p.setId(9L);
+            return p;
+        });
+
+        DeliveryProofResponse saved = assignmentService.uploadDeliveryProof(50L, photo, ProofType.PHOTO, "Ahmed Tazi");
+
+        assertThat(saved.id()).isEqualTo(9L);
+        assertThat(saved.proofType()).isEqualTo(ProofType.PHOTO);
+        assertThat(saved.recipientName()).isEqualTo("Ahmed Tazi");
+        assertThat(saved.downloadUrl()).isEqualTo("/api/assignments/50/pod/9/file");
+        verify(deliveryProofRepository).save(any(DeliveryProof.class));
+    }
+
+    @Test
+    void uploadDeliveryProof_shouldRejectNonImageFile() {
+        Assignment active = Assignment.builder()
+                .id(50L).driverId(1L).vehicleId(10L).shipmentId(100L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        MockMultipartFile pdf = new MockMultipartFile(
+                "file", "doc.pdf", "application/pdf", new byte[]{1, 2, 3}
+        );
+        when(assignmentRepository.findById(50L)).thenReturn(Optional.of(active));
+
+        assertThatThrownBy(() -> assignmentService.uploadDeliveryProof(50L, pdf, ProofType.PHOTO, null))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Format de fichier non autorisé");
+        verify(deliveryProofRepository, never()).save(any());
+    }
+
+    @Test
+    void completeAssignment_shouldRejectWhenPodRequiredAndNoPhotoExists() {
+        Assignment active = Assignment.builder()
+                .id(50L).driverId(1L).vehicleId(10L).shipmentId(100L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        when(assignmentRepository.findById(50L)).thenReturn(Optional.of(active));
+        when(deliveryProofRepository.existsByAssignmentId(50L)).thenReturn(false);
+
+        assertThatThrownBy(() -> assignmentService.completeAssignment(50L, true))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Photo du colis obligatoire");
+        verifyNoInteractions(vehicleIntegrationService);
+    }
+
+    @Test
+    void completeAssignment_shouldSucceedWhenPodRequiredAndPhotoExists() {
+        Assignment active = Assignment.builder()
+                .id(50L).driverId(1L).vehicleId(10L).shipmentId(100L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        Driver driver = Driver.builder().id(1L).fullName("Driver 1").status(DriverStatus.ON_DELIVERY).build();
+        VehicleDto freed = new VehicleDto(10L, "12345-A-1", "12345-A-1", "Volvo", "FH16", "TRUCK", 15000.0, 40.0, "AVAILABLE");
+
+        when(assignmentRepository.findById(50L)).thenReturn(Optional.of(active));
+        when(deliveryProofRepository.existsByAssignmentId(50L)).thenReturn(true);
+        when(vehicleIntegrationService.updateVehicleStatus(10L, "AVAILABLE")).thenReturn(freed);
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
+        when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AssignmentResponse completed = assignmentService.completeAssignment(50L, true);
+
+        assertThat(completed.status()).isEqualTo(AssignmentStatus.COMPLETED);
+        assertThat(driver.getStatus()).isEqualTo(DriverStatus.AVAILABLE);
     }
 }
