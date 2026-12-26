@@ -1,5 +1,6 @@
 package com.smartlogistics.vehicle.dto;
 
+import com.smartlogistics.vehicle.entity.LicenseClass;
 import com.smartlogistics.vehicle.entity.VehicleStatus;
 import com.smartlogistics.vehicle.entity.VehicleType;
 
@@ -12,6 +13,13 @@ public record VehicleResponse(
         Double maxWeightKg,
         Double maxVolumeM3,
         VehicleStatus status,
-        Instant createdAt
+        Instant createdAt,
+        String vin,
+        Double currentOdometerKm,
+        Double maxPayloadKg,
+        Double cargoVolumeM3,
+        Double heightMeters,
+        LicenseClass requiredLicenseClass,
+        String capabilities
 ) {
 }
