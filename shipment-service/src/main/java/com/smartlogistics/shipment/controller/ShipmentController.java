@@ -1,7 +1,9 @@
 package com.smartlogistics.shipment.controller;
 
 import com.smartlogistics.shipment.dto.*;
+import com.smartlogistics.shipment.entity.LabelFormat;
 import com.smartlogistics.shipment.entity.ShipmentStatus;
+import com.smartlogistics.shipment.service.LabelGenerationService;
 import com.smartlogistics.shipment.service.ShipmentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -11,7 +13,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -25,6 +29,7 @@ import java.util.List;
 public class ShipmentController {
 
     private final ShipmentService shipmentService;
+    private final LabelGenerationService labelGenerationService;
 
     @PostMapping
     @Operation(summary = "Créer une expédition et ses colis (avec support Idempotency-Key)")
@@ -55,6 +60,28 @@ public class ShipmentController {
     @Operation(summary = "Consulter l'historique immuable des statuts d'une expédition")
     public ResponseEntity<List<StatusHistoryResponse>> getHistory(@PathVariable Long id) {
         return ResponseEntity.ok(shipmentService.getStatusHistory(id));
+    }
+
+    @PostMapping("/{id}/labels")
+    @Operation(summary = "Générer une étiquette d'expédition (PDF 4x6 ou ZPL 203 dpi) et l'archiver dans MinIO")
+    public ResponseEntity<ShippingLabelResponse> generateLabel(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "PDF_4X6") LabelFormat format
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(labelGenerationService.generateLabel(id, format));
+    }
+
+    @GetMapping("/{id}/labels/download")
+    @Operation(summary = "Télécharger l'étiquette d'expédition (PDF ou ZPL)")
+    public ResponseEntity<byte[]> downloadLabel(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "PDF_4X6") LabelFormat format
+    ) {
+        LabelGenerationService.DownloadedLabel downloaded = labelGenerationService.downloadLabel(id, format);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + downloaded.filename() + "\"")
+                .contentType(MediaType.parseMediaType(downloaded.contentType()))
+                .body(downloaded.content());
     }
 
     @GetMapping("/tracking/{trackingCode}")
