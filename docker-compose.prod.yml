@@ -250,6 +250,10 @@ services:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
       EUREKA_URI: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URI: http://config-server:8888
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET est requis dans .env.prod}
       HMAC_WEBHOOK_SECRET: ${HMAC_WEBHOOK_SECRET:-}
       DOMAIN_NAME: ${DOMAIN_NAME:-localhost}
@@ -257,6 +261,8 @@ services:
       discovery-server:
         condition: service_healthy
       config-server:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health || exit 1"]
