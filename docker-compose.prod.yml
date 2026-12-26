@@ -119,11 +119,11 @@ services:
       - smartlogistics-net
 
   minio:
-    image: minio/minio:latest
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
     container_name: smartlogistics-minio
     restart: unless-stopped
     mem_limit: 256m
-    command: server /data --console-address ":9001"
+    command: ["silo", "server", "/data", "--console-address", ":9001"]
     env_file:
       - path: .env.prod
         required: false
@@ -144,7 +144,7 @@ services:
       - smartlogistics-net
 
   minio-init:
-    image: minio/mc:latest
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
     container_name: smartlogistics-minio-init
     mem_limit: 64m
     restart: "no"
@@ -157,14 +157,14 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-smartlogistics}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD est requis dans .env.prod}
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set local http://minio:9000 $${MINIO_ROOT_USER} $${MINIO_ROOT_PASSWORD} &&
-      mc mb --ignore-existing local/labels &&
-      mc mb --ignore-existing local/epod &&
-      mc mb --ignore-existing local/vehicle-docs &&
-      mc mb --ignore-existing local/invoices
-      "
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}" &&
+        mc mb --ignore-existing local/labels &&
+        mc mb --ignore-existing local/epod &&
+        mc mb --ignore-existing local/vehicle-docs &&
+        mc mb --ignore-existing local/invoices
     networks:
       - smartlogistics-net
 
