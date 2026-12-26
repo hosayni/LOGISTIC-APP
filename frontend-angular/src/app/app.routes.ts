@@ -4,6 +4,7 @@ import { roleGuard } from './core/guards/role.guard';
 import { MainLayoutComponent } from './layout/main-layout/main-layout.component';
 
 export const routes: Routes = [
+  { path: 'track/:token', loadComponent: () => import('./features/tracking/components/public-tracking/public-tracking.component').then(m => m.PublicTrackingComponent) },
   {
     path: 'login',
     loadComponent: () =>

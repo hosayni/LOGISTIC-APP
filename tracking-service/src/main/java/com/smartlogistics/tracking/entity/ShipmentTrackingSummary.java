@@ -27,4 +27,6 @@ public class ShipmentTrackingSummary {
     private Instant lastUpdate;
     private Instant estimatedDelivery;
     private boolean delayed;
+    private Double latitude;
+    private Double longitude;
 }
