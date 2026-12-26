@@ -1,3 +1,62 @@
 package com.smartlogistics.billing.controller;
-import com.smartlogistics.billing.dto.CreateInvoiceRequest;import com.smartlogistics.billing.entity.Invoice;import com.smartlogistics.billing.repository.InvoiceRepository;import jakarta.validation.Valid;import java.time.LocalDateTime;import java.util.*;import org.springframework.web.bind.annotation.*;
-@RestController @RequestMapping("/api/invoices") public class InvoiceController{private final InvoiceRepository repo;public InvoiceController(InvoiceRepository r){repo=r;}@PostMapping public Invoice create(@Valid @RequestBody CreateInvoiceRequest r){Invoice i=new Invoice();i.invoiceNumber=r.invoiceNumber();i.shipmentId=r.shipmentId();i.clientId=r.clientId();i.amount=r.amount();i.currency=r.currency();i.status=Invoice.Status.PENDING;i.issuedAt=LocalDateTime.now();return repo.save(i);}@GetMapping public List<Invoice> all(){return repo.findAll();}@GetMapping("/client/{clientId}") public List<Invoice> client(@PathVariable Long clientId){return repo.findByClientIdOrderByIssuedAtDesc(clientId);}@PatchMapping("/{id}/pay") public Invoice pay(@PathVariable Long id){Invoice i=repo.findById(id).orElseThrow(()->new NoSuchElementException("Invoice not found"));i.status=Invoice.Status.PAID;i.paidAt=LocalDateTime.now();return repo.save(i);}}
+
+import com.smartlogistics.billing.dto.CreateInvoiceRequest;
+import com.smartlogistics.billing.entity.Invoice;
+import com.smartlogistics.billing.repository.InvoiceRepository;
+import com.smartlogistics.billing.service.InvoiceIssuanceService;
+import com.smartlogistics.billing.service.BankTransferService;
+import com.smartlogistics.billing.entity.BankTransferProof;
+import jakarta.validation.Valid;
+import java.io.IOException;
+import java.time.LocalDateTime;
+import java.util.*;
+import org.springframework.http.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/invoices")
+public class InvoiceController {
+    private final InvoiceRepository repo;
+    private final InvoiceIssuanceService issuance;
+    private final BankTransferService bankTransfers;
+    public InvoiceController(InvoiceRepository repo, InvoiceIssuanceService issuance, BankTransferService bankTransfers) {
+        this.repo=repo; this.issuance=issuance; this.bankTransfers=bankTransfers;
+    }
+
+    @PostMapping
+    public Invoice create(@Valid @RequestBody CreateInvoiceRequest request) {
+        Invoice invoice=new Invoice(); invoice.invoiceNumber=request.invoiceNumber(); invoice.shipmentId=request.shipmentId();
+        invoice.clientId=request.clientId(); invoice.clientIce=request.clientIce(); invoice.amount=request.amount(); invoice.currency=request.currency();
+        invoice.status=Invoice.Status.PENDING; invoice.issuedAt=LocalDateTime.now(); return repo.save(invoice);
+    }
+    @GetMapping public List<Invoice> all() { return repo.findAll(); }
+    @GetMapping("/client/{clientId}") public List<Invoice> client(@PathVariable Long clientId) { return repo.findByClientIdOrderByIssuedAtDesc(clientId); }
+    @PatchMapping("/{id}/pay") public Invoice pay(@PathVariable Long id, @RequestHeader("X-User-Role") String role) {
+        requireAdmin(role); return bankTransfers.confirmPayment(id);
+    }
+    @PostMapping("/{id}/issue") public Invoice issue(@PathVariable Long id) { return issuance.issue(id); }
+    @PostMapping("/{id}/credit-note") public Invoice creditNote(@PathVariable Long id) { return issuance.createCreditNote(id); }
+    @GetMapping(value="/{id}/pdf", produces=MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> pdf(@PathVariable Long id) {
+        byte[] body=issuance.download(id);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=invoice-" + id + ".pdf").body(body);
+    }
+
+    @PostMapping(value="/{id}/bank-transfer-proof", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    public BankTransferProof uploadProof(@PathVariable Long id, @RequestPart("file") MultipartFile file) throws IOException {
+        if (file.isEmpty()) throw new IllegalArgumentException("Bank transfer proof file is empty");
+        if (file.getSize() > 10L * 1024 * 1024) throw new IllegalArgumentException("Bank transfer proof exceeds 10 MB");
+        return bankTransfers.uploadProof(id, file.getContentType(), file.getBytes());
+    }
+
+    @PostMapping("/{id}/confirm-payment")
+    public Invoice confirmPayment(@PathVariable Long id, @RequestHeader("X-User-Role") String role) {
+        requireAdmin(role); return bankTransfers.confirmPayment(id);
+    }
+
+    private static void requireAdmin(String role) {
+        if (!"ADMIN".equals(role)) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "ADMIN role required");
+    }
+}
