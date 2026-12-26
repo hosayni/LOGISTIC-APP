@@ -1,5 +1,7 @@
 # SmartLogistics — Plateforme Logistique Microservices
 
+[![SmartLogistics CI](https://github.com/hosayni/LOGISTIC-APP/actions/workflows/ci.yml/badge.svg)](https://github.com/hosayni/LOGISTIC-APP/actions/workflows/ci.yml)
+
 Monorepo officiel du projet **SmartLogistics** (Java 17 / Spring Boot 3.4 / Spring Cloud 2024.0 + Angular standalone / Tailwind CSS).
 
 Ce socle a été préparé par le **Membre 1** afin que les 5 autres développeurs puissent cloner le dépôt, créer leur branche `feature/<service>` et intégrer leurs microservices et modules Angular sans conflit de ports, de routage ou de sécurité.
