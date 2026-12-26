@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
@@ -25,9 +26,9 @@ public class TrackingService {
     @Transactional
     public TrackingEvent createEvent(TrackingEventRequest request) {
 
-        Instant timestamp = request.getTimestamp() == null
+        Instant timestamp = (request.getTimestamp() == null
                 ? Instant.now()
-                : request.getTimestamp();
+                : request.getTimestamp()).truncatedTo(ChronoUnit.MICROS);
 
         ShipmentTrackingSummary summary = summaryRepository
                 .findById(request.getShipmentId())
@@ -54,13 +55,13 @@ public class TrackingService {
                 .location(request.getLocation())
                 .comment(request.getComment())
                 .timestamp(timestamp)
-                .estimatedDelivery(request.getEstimatedDelivery())
+                .estimatedDelivery(request.getEstimatedDelivery() == null ? null : request.getEstimatedDelivery().truncatedTo(ChronoUnit.MICROS))
                 .build();
 
         event = eventRepository.save(event);
 
         if (summary.getLastUpdate() == null
-                || !timestamp.isBefore(summary.getLastUpdate())) {
+                || timestamp.isAfter(summary.getLastUpdate())) {
 
             summary.setShipmentId(event.getShipmentId());
             summary.setTrackingCode(event.getTrackingCode());
