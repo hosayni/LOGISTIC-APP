@@ -27,8 +27,14 @@ export const routes: Routes = [
           import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent)
       },
       {
+        path: 'users',
+        canActivate: [roleGuard(['ADMIN'])],
+        loadChildren: () =>
+          import('./features/users/users.routes').then((m) => m.USERS_ROUTES)
+      },
+      {
         path: 'clients',
-        canActivate: [roleGuard(['ADMIN', 'CLIENT'])],
+        canActivate: [roleGuard(['ADMIN'])],
         loadChildren: () =>
           import('./features/clients/clients.routes').then((m) => m.CLIENTS_ROUTES)
       },

@@ -17,6 +17,7 @@ const REFRESH_TOKEN_STORAGE_KEY = 'smartlogistics_refresh_jwt';
 
 interface JwtPayload {
   sub?: string;
+  userId?: number;
   role?: Role;
   fullName?: string;
   exp?: number;
@@ -138,6 +139,7 @@ export class AuthService {
       localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, response.refreshToken);
     }
     this.currentUserSignal.set({
+      userId: response.userId,
       email: response.email,
       fullName: response.fullName,
       role: response.role
@@ -156,6 +158,7 @@ export class AuthService {
       const payload = this.decodePayload(token);
       if (payload && !this.isExpired(payload) && payload.sub && payload.role) {
         return {
+          userId: payload.userId,
           email: payload.sub,
           fullName: payload.fullName ?? payload.sub,
           role: payload.role
@@ -169,6 +172,7 @@ export class AuthService {
       const payload = this.decodePayload(refreshToken);
       if (payload && !this.isExpired(payload) && payload.sub && payload.role) {
         return {
+          userId: payload.userId,
           email: payload.sub,
           fullName: payload.fullName ?? payload.sub,
           role: payload.role
