@@ -28,18 +28,22 @@ public class Invoice {
     public String pdfStorageKey, pdfSha256Hash;
     public LocalDateTime issuedAt = LocalDateTime.now(), paidAt;
     @Transient private Status loadedStatus;
+    @Transient private boolean authorizedPaymentConfirmation;
 
     public Invoice() {}
 
     @PostLoad public void rememberLoadedStatus() { loadedStatus = status; }
     @PrePersist public void rememberInitialStatus() { loadedStatus = status; }
     @PreUpdate public void preventIssuedChanges() {
-        if (loadedStatus == Status.ISSUED || loadedStatus == Status.PAID)
+        boolean confirmedPayment = loadedStatus == Status.ISSUED && status == Status.PAID && authorizedPaymentConfirmation;
+        if ((loadedStatus == Status.ISSUED || loadedStatus == Status.PAID) && !confirmedPayment)
             throw new IllegalStateException("Issued or paid invoices are immutable");
+        authorizedPaymentConfirmation = false;
         loadedStatus = status;
     }
     @PreRemove public void preventIssuedRemoval() {
         if (loadedStatus == Status.ISSUED || loadedStatus == Status.PAID || status == Status.ISSUED || status == Status.PAID)
             throw new IllegalStateException("Issued or paid invoices cannot be deleted");
     }
+    public void authorizePaymentConfirmation() { authorizedPaymentConfirmation = true; }
 }
