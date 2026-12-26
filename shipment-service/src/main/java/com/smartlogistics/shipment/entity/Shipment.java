@@ -3,6 +3,7 @@ package com.smartlogistics.shipment.entity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -47,6 +48,9 @@ public class Shipment {
 
     @Column(nullable = false)
     private LocalDate estimatedDelivery;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal totalBillableWeightKg;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;

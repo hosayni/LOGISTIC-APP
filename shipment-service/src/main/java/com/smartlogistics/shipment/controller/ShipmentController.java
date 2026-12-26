@@ -1,9 +1,6 @@
 package com.smartlogistics.shipment.controller;
 
-import com.smartlogistics.shipment.dto.NotificationLogResponse;
-import com.smartlogistics.shipment.dto.ShipmentRequest;
-import com.smartlogistics.shipment.dto.ShipmentResponse;
-import com.smartlogistics.shipment.dto.StatusUpdateRequest;
+import com.smartlogistics.shipment.dto.*;
 import com.smartlogistics.shipment.entity.ShipmentStatus;
 import com.smartlogistics.shipment.service.ShipmentService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,14 +27,22 @@ public class ShipmentController {
     private final ShipmentService shipmentService;
 
     @PostMapping
-    @Operation(summary = "Créer une expédition et ses colis")
+    @Operation(summary = "Créer une expédition et ses colis (avec support Idempotency-Key)")
     public ResponseEntity<ShipmentResponse> create(
             @Valid @RequestBody ShipmentRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestHeader(value = "X-User-Email", required = false) String userEmail,
             @RequestHeader(value = "X-User-Role", required = false) String userRole
     ) {
-        log.info("Création expédition demandée par {} [{}]", userEmail, userRole);
-        return ResponseEntity.status(HttpStatus.CREATED).body(shipmentService.createShipment(request));
+        log.info("Création expédition demandée par {} [{}] (idempotencyKey={})", userEmail, userRole, idempotencyKey);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(shipmentService.createShipment(request, idempotencyKey));
+    }
+
+    @PostMapping("/quote")
+    @Operation(summary = "Calculer un devis de poids réel, volumétrique et facturable sans persistance")
+    public ResponseEntity<ShipmentQuoteResponse> quote(@Valid @RequestBody ShipmentQuoteRequest request) {
+        return ResponseEntity.ok(shipmentService.calculateQuote(request));
     }
 
     @GetMapping("/{id}")

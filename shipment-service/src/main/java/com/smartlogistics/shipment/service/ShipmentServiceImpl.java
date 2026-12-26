@@ -1,18 +1,15 @@
 package com.smartlogistics.shipment.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartlogistics.shipment.client.ClientServiceClient;
 import com.smartlogistics.shipment.config.RabbitMQConfig;
 import com.smartlogistics.shipment.dto.*;
-import com.smartlogistics.shipment.entity.Parcel;
-import com.smartlogistics.shipment.entity.Priority;
-import com.smartlogistics.shipment.entity.Shipment;
-import com.smartlogistics.shipment.entity.ShipmentStatus;
-import com.smartlogistics.shipment.exception.ClientValidationException;
-import com.smartlogistics.shipment.exception.InvalidStatusTransitionException;
-import com.smartlogistics.shipment.exception.ResourceNotFoundException;
-import com.smartlogistics.shipment.exception.ShipmentCancellationException;
+import com.smartlogistics.shipment.entity.*;
+import com.smartlogistics.shipment.exception.*;
 import com.smartlogistics.shipment.mapper.ShipmentMapper;
 import com.smartlogistics.shipment.messaging.ShipmentEventProducer;
+import com.smartlogistics.shipment.repository.IdempotencyRecordRepository;
 import com.smartlogistics.shipment.repository.NotificationLogRepository;
 import com.smartlogistics.shipment.repository.ShipmentRepository;
 import feign.FeignException;
@@ -20,9 +17,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -36,13 +39,57 @@ public class ShipmentServiceImpl implements ShipmentService {
 
     private final ShipmentRepository shipmentRepository;
     private final NotificationLogRepository notificationLogRepository;
+    private final IdempotencyRecordRepository idempotencyRecordRepository;
     private final ClientServiceClient clientServiceClient;
     private final ShipmentEventProducer eventProducer;
     private final ShipmentMapper shipmentMapper;
+    private final VolumetricWeightService volumetricWeightService;
+    private final ObjectMapper objectMapper;
 
     @Override
     @Transactional
     public ShipmentResponse createShipment(ShipmentRequest request) {
+        return createShipment(request, null);
+    }
+
+    @Override
+    @Transactional
+    public ShipmentResponse createShipment(ShipmentRequest request, String idempotencyKey) {
+        String normalizedKey = (idempotencyKey != null && !idempotencyKey.isBlank()) ? idempotencyKey.trim() : null;
+        String requestHash = null;
+        IdempotencyRecord record = null;
+
+        if (normalizedKey != null) {
+            requestHash = computeSha256(request);
+            Optional<IdempotencyRecord> existingOpt = idempotencyRecordRepository.findByIdempotencyKey(normalizedKey);
+            if (existingOpt.isPresent()) {
+                IdempotencyRecord existing = existingOpt.get();
+                if (existing.getExpiresAt() == null || existing.getExpiresAt().isAfter(LocalDateTime.now())) {
+                    if (!existing.getRequestHash().equals(requestHash)) {
+                        throw new IdempotencyConflictException(
+                                "La clé d'idempotence '" + normalizedKey + "' a déjà été utilisée avec un payload différent.");
+                    }
+                    if (existing.getStatus() == IdempotencyStatus.IN_PROGRESS) {
+                        throw new IdempotencyConflictException(
+                                "Une requête avec la clé d'idempotence '" + normalizedKey + "' est déjà en cours.");
+                    }
+                    if (existing.getStatus() == IdempotencyStatus.COMPLETED && existing.getResponseBody() != null) {
+                        log.info("Rejeu idempotent pour la clé [{}]", normalizedKey);
+                        return deserializeResponse(existing.getResponseBody());
+                    }
+                }
+                record = existing;
+            } else {
+                record = new IdempotencyRecord();
+                record.setIdempotencyKey(normalizedKey);
+            }
+            record.setRequestHash(requestHash);
+            record.setStatus(IdempotencyStatus.IN_PROGRESS);
+            record.setCreatedAt(LocalDateTime.now());
+            record.setExpiresAt(LocalDateTime.now().plusHours(24));
+            record = idempotencyRecordRepository.save(record);
+        }
+
         validateClient(request.clientId());
 
         String trackingCode = generateUniqueTrackingCode();
@@ -60,24 +107,48 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .estimatedDelivery(estimatedDelivery)
                 .build();
 
+        BigDecimal totalBillableWeight = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         for (ParcelRequest parcelReq : request.parcels()) {
+            VolumetricWeightService.ParcelWeightResult weights = volumetricWeightService.calculateParcelWeights(parcelReq);
             Parcel parcel = Parcel.builder()
                     .weightKg(parcelReq.weightKg())
-                    .volumeM3(parcelReq.volumeM3())
+                    .volumeM3(weights.volumeM3())
                     .fragile(parcelReq.fragile())
+                    .lengthCm(parcelReq.lengthCm())
+                    .widthCm(parcelReq.widthCm())
+                    .heightCm(parcelReq.heightCm())
+                    .volumetricDivisor(weights.volumetricDivisor())
+                    .volumetricWeightKg(weights.volumetricWeightKg())
+                    .billableWeightKg(weights.billableWeightKg())
                     .build();
             shipment.addParcel(parcel);
+            totalBillableWeight = totalBillableWeight.add(weights.billableWeightKg());
         }
+        shipment.setTotalBillableWeightKg(totalBillableWeight);
 
         Shipment saved = shipmentRepository.save(shipment);
-        log.info("Expédition créée [id={}, trackingCode={}, clientId={}]",
-                saved.getId(), saved.getTrackingCode(), saved.getClientId());
+        log.info("Expédition créée [id={}, trackingCode={}, clientId={}, billableWeightKg={}]",
+                saved.getId(), saved.getTrackingCode(), saved.getClientId(), saved.getTotalBillableWeightKg());
 
         publishStatusEvent(saved, null, ShipmentStatus.CREATED,
                 RabbitMQConfig.ROUTING_KEY_CREATED,
                 "Expédition " + saved.getTrackingCode() + " créée avec succès.");
 
-        return shipmentMapper.toResponse(saved);
+        ShipmentResponse response = shipmentMapper.toResponse(saved);
+        if (record != null) {
+            record.setHttpStatus(HttpStatus.CREATED.value());
+            record.setResponseBody(serializeResponse(response));
+            record.setStatus(IdempotencyStatus.COMPLETED);
+            idempotencyRecordRepository.save(record);
+        }
+
+        return response;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ShipmentQuoteResponse calculateQuote(ShipmentQuoteRequest request) {
+        return volumetricWeightService.calculateQuote(request);
     }
 
     @Override
@@ -224,6 +295,37 @@ public class ShipmentServiceImpl implements ShipmentService {
                 LocalDateTime.now()
         );
         eventProducer.publishNotification(event);
+    }
+
+    private String computeSha256(Object payload) {
+        try {
+            String json = objectMapper.writeValueAsString(payload);
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(json.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : hash) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (JsonProcessingException | NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("Erreur lors du calcul d'empreinte SHA-256", ex);
+        }
+    }
+
+    private String serializeResponse(ShipmentResponse response) {
+        try {
+            return objectMapper.writeValueAsString(response);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Erreur de sérialisation de la réponse idempotente", ex);
+        }
+    }
+
+    private ShipmentResponse deserializeResponse(String json) {
+        try {
+            return objectMapper.readValue(json, ShipmentResponse.class);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Erreur de désérialisation de la réponse idempotente", ex);
+        }
     }
 
     private static Map<ShipmentStatus, Set<ShipmentStatus>> buildTransitions() {

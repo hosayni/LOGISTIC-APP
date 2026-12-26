@@ -1,17 +1,16 @@
 package com.smartlogistics.shipment.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.smartlogistics.shipment.client.ClientServiceClient;
 import com.smartlogistics.shipment.config.RabbitMQConfig;
 import com.smartlogistics.shipment.dto.*;
-import com.smartlogistics.shipment.entity.Priority;
-import com.smartlogistics.shipment.entity.Shipment;
-import com.smartlogistics.shipment.entity.ShipmentStatus;
-import com.smartlogistics.shipment.exception.ClientValidationException;
-import com.smartlogistics.shipment.exception.InvalidStatusTransitionException;
-import com.smartlogistics.shipment.exception.ResourceNotFoundException;
-import com.smartlogistics.shipment.exception.ShipmentCancellationException;
+import com.smartlogistics.shipment.entity.*;
+import com.smartlogistics.shipment.exception.*;
 import com.smartlogistics.shipment.mapper.ShipmentMapper;
 import com.smartlogistics.shipment.messaging.ShipmentEventProducer;
+import com.smartlogistics.shipment.repository.IdempotencyRecordRepository;
 import com.smartlogistics.shipment.repository.NotificationLogRepository;
 import com.smartlogistics.shipment.repository.ShipmentRepository;
 import feign.FeignException;
@@ -26,6 +25,7 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -49,6 +49,9 @@ class ShipmentServiceImplTest {
     private NotificationLogRepository notificationLogRepository;
 
     @Mock
+    private IdempotencyRecordRepository idempotencyRecordRepository;
+
+    @Mock
     private ClientServiceClient clientServiceClient;
 
     @Mock
@@ -56,6 +59,14 @@ class ShipmentServiceImplTest {
 
     @Spy
     private ShipmentMapper shipmentMapper = new ShipmentMapper();
+
+    @Spy
+    private VolumetricWeightService volumetricWeightService = new VolumetricWeightService();
+
+    @Spy
+    private ObjectMapper objectMapper = new ObjectMapper()
+            .registerModule(new JavaTimeModule())
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     @InjectMocks
     private ShipmentServiceImpl shipmentService;
@@ -92,11 +103,68 @@ class ShipmentServiceImplTest {
         assertThat(response.trackingCode()).startsWith("SL-");
         assertThat(response.status()).isEqualTo(ShipmentStatus.CREATED);
         assertThat(response.parcels()).hasSize(1);
+        assertThat(response.totalBillableWeightKg()).isEqualByComparingTo("50.00");
 
         ArgumentCaptor<ShipmentNotificationEvent> eventCaptor = ArgumentCaptor.forClass(ShipmentNotificationEvent.class);
         verify(eventProducer).publishNotification(eventCaptor.capture());
         assertThat(eventCaptor.getValue().routingKey()).isEqualTo(RabbitMQConfig.ROUTING_KEY_CREATED);
         assertThat(eventCaptor.getValue().newStatus()).isEqualTo(ShipmentStatus.CREATED);
+    }
+
+    @Test
+    void createShipment_shouldReplayStoredResponseWhenIdempotencyKeyMatches() throws Exception {
+        ShipmentResponse cached = new ShipmentResponse(
+                42L, "SL-CACHED12", 1L, "Casa", "Rabat",
+                Priority.EXPRESS, ShipmentStatus.CREATED, LocalDate.now().plusDays(2),
+                new BigDecimal("12.00"), LocalDateTime.now(), List.of()
+        );
+        String requestJson = objectMapper.writeValueAsString(validRequest);
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        byte[] hashBytes = digest.digest(requestJson.getBytes(StandardCharsets.UTF_8));
+        StringBuilder hex = new StringBuilder();
+        for (byte b : hashBytes) {
+            hex.append(String.format("%02x", b));
+        }
+
+        IdempotencyRecord existing = IdempotencyRecord.builder()
+                .id(1L)
+                .idempotencyKey("idem-key-123")
+                .requestHash(hex.toString())
+                .httpStatus(201)
+                .responseBody(objectMapper.writeValueAsString(cached))
+                .status(IdempotencyStatus.COMPLETED)
+                .createdAt(LocalDateTime.now())
+                .expiresAt(LocalDateTime.now().plusHours(24))
+                .build();
+
+        when(idempotencyRecordRepository.findByIdempotencyKey("idem-key-123"))
+                .thenReturn(Optional.of(existing));
+
+        ShipmentResponse result = shipmentService.createShipment(validRequest, "idem-key-123");
+
+        assertThat(result.id()).isEqualTo(42L);
+        assertThat(result.trackingCode()).isEqualTo("SL-CACHED12");
+        verify(shipmentRepository, never()).save(any());
+        verify(clientServiceClient, never()).getClientById(any());
+    }
+
+    @Test
+    void createShipment_shouldThrowConflictWhenIdempotencyKeyReusedWithDifferentPayload() {
+        IdempotencyRecord existing = IdempotencyRecord.builder()
+                .id(1L)
+                .idempotencyKey("idem-key-conflict")
+                .requestHash("different-hash-value")
+                .status(IdempotencyStatus.COMPLETED)
+                .createdAt(LocalDateTime.now())
+                .expiresAt(LocalDateTime.now().plusHours(24))
+                .build();
+
+        when(idempotencyRecordRepository.findByIdempotencyKey("idem-key-conflict"))
+                .thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> shipmentService.createShipment(validRequest, "idem-key-conflict"))
+                .isInstanceOf(IdempotencyConflictException.class);
+        verify(shipmentRepository, never()).save(any());
     }
 
     @Test

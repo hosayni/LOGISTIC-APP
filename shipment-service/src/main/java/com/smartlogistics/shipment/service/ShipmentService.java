@@ -1,8 +1,6 @@
 package com.smartlogistics.shipment.service;
 
-import com.smartlogistics.shipment.dto.NotificationLogResponse;
-import com.smartlogistics.shipment.dto.ShipmentRequest;
-import com.smartlogistics.shipment.dto.ShipmentResponse;
+import com.smartlogistics.shipment.dto.*;
 import com.smartlogistics.shipment.entity.ShipmentStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -12,6 +10,10 @@ import java.util.List;
 public interface ShipmentService {
 
     ShipmentResponse createShipment(ShipmentRequest request);
+
+    ShipmentResponse createShipment(ShipmentRequest request, String idempotencyKey);
+
+    ShipmentQuoteResponse calculateQuote(ShipmentQuoteRequest request);
 
     ShipmentResponse getShipmentById(Long id);
 

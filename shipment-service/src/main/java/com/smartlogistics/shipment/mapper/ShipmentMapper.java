@@ -26,6 +26,7 @@ public class ShipmentMapper {
                 shipment.getPriority(),
                 shipment.getStatus(),
                 shipment.getEstimatedDelivery(),
+                shipment.getTotalBillableWeightKg(),
                 shipment.getCreatedAt(),
                 parcelResponses
         );
@@ -36,7 +37,13 @@ public class ShipmentMapper {
                 parcel.getId(),
                 parcel.getWeightKg(),
                 parcel.getVolumeM3(),
-                parcel.isFragile()
+                parcel.isFragile(),
+                parcel.getLengthCm(),
+                parcel.getWidthCm(),
+                parcel.getHeightCm(),
+                parcel.getVolumetricDivisor(),
+                parcel.getVolumetricWeightKg(),
+                parcel.getBillableWeightKg()
         );
     }
 
