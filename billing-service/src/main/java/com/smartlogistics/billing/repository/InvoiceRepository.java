@@ -1,3 +1,8 @@
 package com.smartlogistics.billing.repository;
-import com.smartlogistics.billing.entity.*; import java.util.*; import org.springframework.data.jpa.repository.JpaRepository;
-public interface InvoiceRepository extends JpaRepository<Invoice,Long>{ List<Invoice> findByClientIdOrderByIssuedAtDesc(Long clientId); }
+import com.smartlogistics.billing.entity.*; import jakarta.persistence.LockModeType; import java.util.*; import org.springframework.data.jpa.repository.*; import org.springframework.data.repository.query.Param;
+public interface InvoiceRepository extends JpaRepository<Invoice,Long>{
+    List<Invoice> findByClientIdOrderByIssuedAtDesc(Long clientId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from Invoice i where i.id = :id")
+    Optional<Invoice> findForUpdate(@Param("id") Long id);
+}

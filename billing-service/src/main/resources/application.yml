@@ -3,3 +3,12 @@ spring:
     name: billing-service
   config:
     import: optional:configserver:${CONFIG_SERVER_URI:http://localhost:8888}
+billing:
+  minio:
+    endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    access-key: ${MINIO_ACCESS_KEY:minioadmin}
+    secret-key: ${MINIO_SECRET_KEY:minioadmin}
+  seller:
+    ice: ${BILLING_SELLER_ICE:}
+    if: ${BILLING_SELLER_IF:}
+    rc: ${BILLING_SELLER_RC:}
