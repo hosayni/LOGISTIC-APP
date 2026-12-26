@@ -10,6 +10,9 @@ import { TRACKING_STATUS_LABELS, TrackingStatus } from '../../models/tracking.mo
 interface PublicView {
   status: TrackingStatus;
   estimatedDelivery: string | null;
+  estimatedArrival: string | null;
+  etaSource: string | null;
+  delayed: boolean;
   lastUpdate: string;
   latitude: number | null;
   longitude: number | null;
@@ -54,7 +57,7 @@ export class PublicTrackingComponent implements OnInit {
   private connect(token: string): void {
     this.source = new EventSource(environment.apiUrl + '/tracking/public/' + encodeURIComponent(token) + '/stream');
     this.source.onopen = () => this.connected.set(true);
-    this.source.onerror = () => this.connected.set(false);
+    this.source.onerror = () => { this.connected.set(false); this.marker?.remove(); this.marker = undefined; };
     this.source.addEventListener('tracking', event => {
       this.render(JSON.parse((event as MessageEvent).data) as PublicView);
     });

@@ -33,4 +33,9 @@ public class ShipmentTrackingSummary {
     private Long vehicleId;
     private Double speedKmh;
     private Instant positionRecordedAt;
+    private Instant estimatedArrival;
+    private Instant etaUpdatedAt;
+    private String etaSource;
+    private String lastGeofence;
+    private Boolean geofenceInside;
 }

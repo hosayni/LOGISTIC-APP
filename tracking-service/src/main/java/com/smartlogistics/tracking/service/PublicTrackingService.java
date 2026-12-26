@@ -50,7 +50,7 @@ public class PublicTrackingService {
         boolean hidePosition = deliveredAt != null || summary.getCurrentStatus() == TrackingStatus.CANCELLED
                 || summary.getCurrentStatus() == TrackingStatus.DELIVERED;
         return new PublicView(summary.getCurrentStatus(), summary.getEstimatedDelivery(),
-                summary.getLastUpdate(), hidePosition ? null : summary.getLatitude(),
+                summary.getLastUpdate(), summary.getEstimatedArrival(), summary.getEtaSource(), summary.isDelayed(), hidePosition ? null : summary.getLatitude(),
                 hidePosition ? null : summary.getLongitude(),
                 history.stream().map(event -> new PublicEvent(event.getStatus(), event.getTimestamp())).toList());
     }
@@ -69,6 +69,6 @@ public class PublicTrackingService {
     }
 
     public record PublicEvent(TrackingStatus status, Instant timestamp) {}
-    public record PublicView(TrackingStatus status, Instant estimatedDelivery, Instant lastUpdate,
+    public record PublicView(TrackingStatus status, Instant estimatedDelivery, Instant lastUpdate, Instant estimatedArrival, String etaSource, boolean delayed,
                              Double latitude, Double longitude, List<PublicEvent> events) {}
 }

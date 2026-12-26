@@ -6,7 +6,9 @@
     <p role="status">{{ connected() ? "Connecté en direct" : "Connexion en cours…" }}</p>
     <section class="summary">
       <div><small>Statut actuel</small><h2>{{ labels[shipment.status] }}</h2></div>
-      <div><small>Livraison estimée</small><h2>{{ shipment.estimatedDelivery ? (shipment.estimatedDelivery | date:'medium') : 'À confirmer' }}</h2></div>
+      <div><small>Livraison estimée</small><h2>{{ (shipment.estimatedArrival || shipment.estimatedDelivery) ? ((shipment.estimatedArrival || shipment.estimatedDelivery) | date:'medium') : 'À confirmer' }}</h2></div>
+      @if (shipment.etaSource) { <div><small>Calcul ETA</small><strong>{{ shipment.etaSource }}</strong></div> }
+      @if (shipment.delayed) { <p class="notice">Retard signalé</p> }
     </section>
   } @else { <p role="status">Chargement du suivi…</p> }
   <div class="grid" [hidden]="!view()">

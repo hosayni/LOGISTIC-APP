@@ -72,6 +72,16 @@
   }
 
   @if (summary(); as item) {
+    @if (item.estimatedArrival || item.lastGeofence) {
+      <div class="rounded-xl border border-slate-200 bg-white p-4">
+        @if (item.estimatedArrival) {
+          <p>ETA dynamique : {{ item.estimatedArrival | date:'medium' }} ({{ item.etaSource }})</p>
+        }
+        @if (item.lastGeofence) {
+          <p>Zone : {{ item.lastGeofence }} — {{ item.geofenceInside ? 'Entrée' : 'Sortie' }}</p>
+        }
+      </div>
+    }
     @if (authService.hasRole(['ADMIN', 'DRIVER'])) {
       <button type="button" (click)="share()" class="rounded-xl bg-emsi px-4 py-3 text-white">Créer un lien public</button>
       @if (publicLink()) {

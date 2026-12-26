@@ -24,6 +24,7 @@ public class TelemetryService {
     private final ObjectMapper mapper;
     private final ShipmentTrackingSummaryRepository summaries;
     private final Validator validator;
+    private final GeofenceService geofences;
 
     public void publish(TelemetryRequest request) {
         if (!summaries.existsById(request.shipmentId())) {
@@ -41,13 +42,15 @@ public class TelemetryService {
     }
 
     @KafkaListener(topics = TOPIC, groupId = "tracking-telemetry-v1")
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void consume(String json, @Header(KafkaHeaders.RECEIVED_KEY) String key) throws Exception {
         TelemetryRequest request = mapper.readValue(json, TelemetryRequest.class);
         if (!validator.validate(request).isEmpty() || !request.vehicleId().toString().equals(key)) {
             return;
         }
-        summaries.updatePosition(request.shipmentId(), request.vehicleId(), request.lat(), request.lng(),
-                request.speedKmh(), request.recordedAt());
+        if (summaries.updatePosition(request.shipmentId(), request.vehicleId(), request.lat(), request.lng(),
+                request.speedKmh(), request.recordedAt()) > 0) {
+            geofences.accept(request);
+        }
     }
 }
