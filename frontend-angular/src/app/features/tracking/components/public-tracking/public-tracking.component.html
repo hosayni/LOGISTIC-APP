@@ -3,6 +3,7 @@
   <h1>Votre colis, en temps réel</h1>
   @if (error()) { <p class="notice" role="alert">{{ error() }}</p> }
   @else if (view(); as shipment) {
+    <p role="status">{{ connected() ? "Connecté en direct" : "Connexion en cours…" }}</p>
     <section class="summary">
       <div><small>Statut actuel</small><h2>{{ labels[shipment.status] }}</h2></div>
       <div><small>Livraison estimée</small><h2>{{ shipment.estimatedDelivery ? (shipment.estimatedDelivery | date:'medium') : 'À confirmer' }}</h2></div>

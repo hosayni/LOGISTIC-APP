@@ -30,6 +30,8 @@ export class PublicTrackingComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   readonly view = signal<PublicView | null>(null);
   readonly error = signal('');
+  readonly connected = signal(false);
+  private source?: EventSource;
   readonly labels = TRACKING_STATUS_LABELS;
   private map?: L.Map;
   private marker?: L.CircleMarker;
@@ -39,14 +41,23 @@ export class PublicTrackingComponent implements OnInit {
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors', maxZoom: 19
     }).addTo(this.map);
-    this.destroyRef.onDestroy(() => this.map?.remove());
+    this.destroyRef.onDestroy(() => { this.source?.close(); this.map?.remove(); });
     const token = this.route.snapshot.paramMap.get('token');
     this.http.get<PublicView>(environment.apiUrl + '/tracking/public/' + encodeURIComponent(token ?? ''))
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: view => this.render(view),
+        next: view => { this.render(view); this.connect(token ?? ''); },
         error: () => this.error.set('Ce lien de suivi est indisponible ou a expiré.')
       });
+  }
+
+  private connect(token: string): void {
+    this.source = new EventSource(environment.apiUrl + '/tracking/public/' + encodeURIComponent(token) + '/stream');
+    this.source.onopen = () => this.connected.set(true);
+    this.source.onerror = () => this.connected.set(false);
+    this.source.addEventListener('tracking', event => {
+      this.render(JSON.parse((event as MessageEvent).data) as PublicView);
+    });
   }
 
   private render(view: PublicView): void {

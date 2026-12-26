@@ -13,6 +13,13 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PublicTrackingController {
     private final PublicTrackingService tracking;
+    private final com.smartlogistics.tracking.service.TrackingStreamService streams;
+
+    @GetMapping(value = "/public/{token}/stream", produces = "text/event-stream")
+    public ResponseEntity<org.springframework.web.servlet.mvc.method.annotation.SseEmitter> stream(@PathVariable String token) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .header("X-Accel-Buffering", "no").body(streams.subscribe(() -> tracking.view(token)));
+    }
 
     @PostMapping("/shipment/{shipmentId}/public-token")
     public ResponseEntity<Map<String, String>> issue(@PathVariable Long shipmentId) {
