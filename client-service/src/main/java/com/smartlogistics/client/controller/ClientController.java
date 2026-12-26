@@ -2,6 +2,8 @@ package com.smartlogistics.client.controller;
 
 import com.smartlogistics.client.dto.AddressRequest;
 import com.smartlogistics.client.dto.AddressResponse;
+import com.smartlogistics.client.dto.AddressValidationRequest;
+import com.smartlogistics.client.dto.AddressValidationResponse;
 import com.smartlogistics.client.dto.ClientRequest;
 import com.smartlogistics.client.dto.ClientResponse;
 import com.smartlogistics.client.service.ClientService;
@@ -83,5 +85,13 @@ public class ClientController {
     @Operation(summary = "Lister les adresses d'un client")
     public ResponseEntity<List<AddressResponse>> getAddresses(@PathVariable Long id) {
         return ResponseEntity.ok(clientService.getClientAddresses(id));
+    }
+
+    @PostMapping("/addresses/validate")
+    @Operation(summary = "Valider et normaliser une adresse (statut consultatif VERIFIED/WARNING)")
+    public ResponseEntity<AddressValidationResponse> validateAddress(
+            @Valid @RequestBody AddressValidationRequest body
+    ) {
+        return ResponseEntity.ok(clientService.validateAddress(body));
     }
 }

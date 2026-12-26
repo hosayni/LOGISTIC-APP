@@ -21,6 +21,17 @@ public record ClientRequest(
         String phone,
 
         @NotNull(message = "La préférence de notification est obligatoire")
-        NotificationPreference notificationPreference
+        NotificationPreference notificationPreference,
+
+        @Size(max = 80, message = "Le pays par défaut ne peut pas dépasser 80 caractères")
+        String defaultCountry
 ) {
+    public ClientRequest(
+            String fullName,
+            String email,
+            String phone,
+            NotificationPreference notificationPreference
+    ) {
+        this(fullName, email, phone, notificationPreference, null);
+    }
 }

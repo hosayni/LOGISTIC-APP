@@ -36,7 +36,7 @@ public class Address {
     @Column(nullable = false, length = 100)
     private String city;
 
-    @Column(nullable = false, length = 20)
+    @Column(length = 20)
     private String postalCode;
 
     @Column(nullable = false, length = 80)
@@ -45,6 +45,23 @@ public class Address {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private AddressType type;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "validation_status", nullable = false, length = 20)
+    private AddressValidationStatus validationStatus = AddressValidationStatus.PENDING;
+
+    @Column(name = "latitude")
+    private Double latitude;
+
+    @Column(name = "longitude")
+    private Double longitude;
+
+    @Column(name = "delivery_instructions", length = 500)
+    private String deliveryInstructions;
+
+    @Column(name = "pudo_code", length = 64)
+    private String pudoCode;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "client_id", nullable = false)
