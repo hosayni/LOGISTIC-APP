@@ -1,256 +1,65 @@
-<div class="space-y-6">
+﻿<div class="tracking-page">
+  <header class="page-heading">
+    <div><h1>Suivi des expéditions</h1><p>Suivez en temps réel vos livraisons et leurs événements.</p></div>
+    @if (authService.hasRole(['ADMIN'])) { <a routerLink="/tracking/delays" class="action alert-link"><app-tracking-icon name="alert" /> Alertes de retard <app-tracking-icon name="arrow" /></a> }
+  </header>
 
-  <div class="flex flex-wrap items-center justify-between gap-4">
-    <div>
-      <p class="text-xs font-semibold uppercase tracking-widest text-emsi">
-        SmartLogistics
-      </p>
-      <h1 class="text-2xl font-bold text-slate-900">
-        Suivi des exp&eacute;ditions
-      </h1>
-      <p class="mt-1 text-sm text-slate-500">
-        Consultez la position et l'historique de vos colis.
-      </p>
-    </div>
-
-    @if (authService.hasRole(['ADMIN'])) {
-      <a routerLink="/tracking/delays"
-       class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-700">
-      Alertes de retard
-    </a>
-    }
-  </div>
-
-  <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-
-    <h2 class="mb-4 text-lg font-semibold text-slate-900">
-      Rechercher un colis
-    </h2>
-
-    <form (ngSubmit)="search()" class="flex flex-wrap gap-3">
-
-      <input
-        type="text"
-        name="trackingCode"
-        [(ngModel)]="trackingCode"
-        [disabled]="loading()"
-        placeholder="Ex : SL-2026-004"
-        aria-label="Code de suivi"
-        class="min-w-0 w-full sm:w-auto flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-emsi focus:ring-2 focus:ring-emsi-soft"
-      />
-
-      <button
-        type="submit"
-        [disabled]="loading()"
-        class="rounded-xl bg-emsi px-6 py-3 text-sm font-semibold text-white hover:bg-emsi-dark disabled:opacity-50 cursor-pointer">
-        {{ loading() ? 'Recherche...' : 'Rechercher' }}
-      </button>
-
-      <button
-        type="button"
-        (click)="reset()"
-        [disabled]="loading()"
-        class="rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-600 cursor-pointer">
-        Effacer
-      </button>
-
+  <section class="search-card surface">
+    <div class="search-label"><span class="icon-tile"><app-tracking-icon name="search" /></span><div><h2>Rechercher un colis</h2><p>Code de suivi de l’expédition</p></div></div>
+    <form (ngSubmit)="search()" class="search-form">
+      <input type="text" name="trackingCode" [(ngModel)]="trackingCode" [disabled]="loading()" placeholder="Ex : SL-2026-004" aria-label="Code de suivi" />
+      <button type="submit" [disabled]="loading()" class="action primary"><app-tracking-icon name="search" />{{ loading() ? 'Recherche…' : 'Rechercher' }}</button>
+      <button type="button" (click)="reset()" [disabled]="loading()" class="action secondary">Effacer</button>
     </form>
+    @if (error()) { <div role="alert" class="feedback danger"><app-tracking-icon name="alert" />{{ error() }}</div> }
+  </section>
 
-    @if (error()) {
-      <div role="alert"
-           class="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-        {{ error() }}
-      </div>
-    }
-
-  </div>
-
-  @if (loading()) {
-    <div class="rounded-2xl bg-white p-10 text-center text-slate-500">
-      Chargement des informations...
-    </div>
-  }
+  @if (loading()) { <div role="status" class="surface empty"><span class="spinner"></span> Chargement des informations…</div> }
 
   @if (summary(); as item) {
-    <div class="flex flex-wrap items-center gap-3">
-      <button type="button" (click)="refresh()" [disabled]="refreshing()" class="rounded-lg border px-4 py-2 disabled:opacity-50">Actualiser</button>
-      <span class="text-sm text-slate-500">Actualisation automatique toutes les 5 secondes</span>
-      @if (authService.hasRole(['ADMIN', 'DRIVER'])) {
-        <a routerLink="/shipments" class="text-sm font-semibold text-emsi">Gérer le statut de l'expédition</a>
-      }
-    </div>
-    <app-tracking-map [latitude]="item.currentStatus === 'DELIVERED' || item.currentStatus === 'CANCELLED' ? null : item.latitude"
-      [longitude]="item.currentStatus === 'DELIVERED' || item.currentStatus === 'CANCELLED' ? null : item.longitude"
-      [speed]="item.speedKmh" [recordedAt]="item.positionRecordedAt" [history]="gpsHistory()" />
-    @if (authService.hasRole(['ADMIN', 'DRIVER'])) {
-      <app-tracking-operations [shipment]="item" (updated)="refresh()" />
-    }
-    @if (item.estimatedArrival || item.lastGeofence) {
-      <div class="rounded-xl border border-slate-200 bg-white p-4">
-        @if (item.estimatedArrival) {
-          <p>ETA dynamique : {{ item.estimatedArrival | date:'medium' }} ({{ item.etaSource }})</p>
-        }
-        @if (item.lastGeofence) {
-          <p>Zone : {{ item.lastGeofence }} — {{ item.geofenceInside ? 'Entrée' : 'Sortie' }}</p>
-        }
+    <section class="shipment-overview surface">
+      <div class="overview-heading"><div class="search-label"><span class="icon-tile"><app-tracking-icon name="box" /></span><div><p>Expédition</p><h2>{{ item.trackingCode }}</h2></div></div>
+        <span class="status" [class.late]="item.delayed" [class.delivered]="item.currentStatus === 'DELIVERED'"><i></i>{{ item.delayed ? 'En retard' : statusLabels[item.currentStatus] }}</span>
       </div>
-    }
-    @if (authService.hasRole(['ADMIN', 'DRIVER'])) {
-      <button type="button" (click)="share()" class="rounded-xl bg-emsi px-4 py-3 text-white">Créer un lien public</button>
-      @if (publicLink()) {
-                <div class="flex flex-wrap gap-2">
-          <input #linkInput readonly [value]="publicLink()" aria-label="Lien public de suivi" class="min-w-0 flex-1 rounded-lg border p-2">
-          <button type="button" (click)="copyLink(linkInput)" class="rounded-lg border px-3">Copier</button>
-          <a [href]="publicLink()" target="_blank" rel="noopener noreferrer" class="rounded-lg bg-emsi px-3 py-2 text-white">Ouvrir le suivi public</a>
-        </div>
-        <p role="status" class="text-sm text-slate-500">{{ shareMessage() }}</p>
-      }
-    }
-
-    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-
-      <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-
-        <div>
-          <p class="text-xs uppercase tracking-wider text-slate-500">
-            Code de suivi
-          </p>
-          <h2 class="text-xl font-bold text-slate-900">
-            {{ item.trackingCode }}
-          </h2>
-        </div>
-
-        @if (item.delayed) {
-          <span class="rounded-full bg-red-100 px-4 py-2 text-xs font-bold text-red-700">
-            EN RETARD
-          </span>
-        } @else {
-          <span class="rounded-full bg-emerald-100 px-4 py-2 text-xs font-bold text-emerald-700">
-            AUCUN RETARD SIGNALE
-          </span>
-        }
-
+      <div class="overview-metrics">
+        <div><span><app-tracking-icon name="truck" /> Statut actuel</span><strong>{{ statusLabels[item.currentStatus] }}</strong></div>
+        <div><span><app-tracking-icon name="pin" /> Localisation</span><strong>{{ item.lastLocation }}</strong></div>
+        <div><span><app-tracking-icon name="clock" /> Dernière mise à jour</span><strong>{{ item.lastUpdate | date:'dd/MM/yyyy HH:mm' }}</strong></div>
+        <div><span><app-tracking-icon name="route" /> Livraison estimée</span><strong>{{ item.estimatedDelivery ? (item.estimatedDelivery | date:'dd/MM/yyyy HH:mm') : 'Non disponible' }}</strong></div>
       </div>
-
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-
-        <div class="rounded-xl bg-emsi-soft p-4">
-          <p class="text-xs text-emsi">Statut actuel</p>
-          <p class="mt-2 font-bold text-emsi-dark">
-            {{ statusLabels[item.currentStatus] }}
-          </p>
-        </div>
-
-        <div class="rounded-xl bg-slate-50 p-4">
-          <p class="text-xs text-slate-500">Localisation</p>
-          <p class="mt-2 font-bold text-slate-900">
-            {{ item.lastLocation }}
-          </p>
-        </div>
-
-        <div class="rounded-xl bg-slate-50 p-4">
-          <p class="text-xs text-slate-500">
-            Derni&egrave;re mise &agrave; jour
-          </p>
-          <p class="mt-2 text-sm font-semibold text-slate-900">
-            {{ item.lastUpdate | date:'dd/MM/yyyy HH:mm' }}
-          </p>
-        </div>
-
-        <div class="rounded-xl bg-slate-50 p-4">
-          <p class="text-xs text-slate-500">
-            Livraison estim&eacute;e
-          </p>
-          <p class="mt-2 text-sm font-semibold text-slate-900">
-            {{ item.estimatedDelivery
-              ? (item.estimatedDelivery | date:'dd/MM/yyyy HH:mm')
-              : 'Non disponible' }}
-          </p>
-        </div>
-
+      @if (item.delayed) { <div class="feedback warning"><app-tracking-icon name="alert" /> Un retard a été signalé pour cette expédition.</div> }
+      <div class="overview-actions"><span><i class="live-dot"></i> Actualisation automatique toutes les 5 secondes</span><button type="button" (click)="refresh()" [disabled]="refreshing()" class="action secondary"><app-tracking-icon name="reset" /> Actualiser</button>
+        @if (authService.hasRole(['ADMIN', 'DRIVER'])) { <a routerLink="/shipments" class="action secondary">Gérer le statut <app-tracking-icon name="arrow" /></a> }
       </div>
-
-      @if (item.delayed) {
-        <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
-          <p class="font-semibold text-amber-800">
-            Alerte de retard
-          </p>
-          <p class="mt-1 text-sm text-amber-700">
-            Un retard a &eacute;t&eacute; signal&eacute; pour cette exp&eacute;dition.
-          </p>
-        </div>
-      }
-
-    </div>
-
-    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-
-      <div class="mb-6 flex items-center justify-between">
-        <h2 class="text-lg font-bold text-slate-900">
-          Historique du colis
-        </h2>
-        <span class="text-xs text-slate-500">
-          {{ events().length }} &eacute;v&eacute;nement(s)
-        </span>
-      </div>
-
-      <div class="timeline">
-
-        @for (event of events(); track event.id; let last = $last) {
-
-          <div class="timeline-item" [class.timeline-last]="last">
-
-            <div class="timeline-dot" [class.current]="last"></div>
-
-            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="font-semibold text-slate-900">
-                  {{ statusLabels[event.status] }}
-                </h3>
-                <span class="text-xs text-slate-500">
-                  {{ event.timestamp | date:'dd/MM/yyyy HH:mm' }}
-                </span>
-              </div>
-
-              <p class="mt-2 text-sm font-medium text-emsi">
-                {{ event.location }}
-              </p>
-
-              @if (event.comment) {
-                <p class="mt-1 text-sm text-slate-600">
-                  {{ event.comment }}
-                </p>
-              }
-
-            </div>
-
+    </section>
+    <div class="details-grid">
+      <div class="details-column">
+        <app-tracking-map [latitude]="item.currentStatus === 'DELIVERED' || item.currentStatus === 'CANCELLED' ? null : item.latitude" [longitude]="item.currentStatus === 'DELIVERED' || item.currentStatus === 'CANCELLED' ? null : item.longitude" [speed]="item.speedKmh" [recordedAt]="item.positionRecordedAt" [history]="gpsHistory()" />
+        @if (item.estimatedArrival || item.lastGeofence) {
+          <div class="surface route-details">
+            @if (item.estimatedArrival) { <div><span><app-tracking-icon name="clock" /> ETA dynamique · {{ item.etaSource }}</span><strong>{{ item.estimatedArrival | date:'medium' }}</strong></div> }
+            @if (item.lastGeofence) { <div><span><app-tracking-icon name="pin" /> Géofence · {{ item.geofenceInside ? 'Entrée' : 'Sortie' }}</span><strong>{{ item.lastGeofence }}</strong></div> }
           </div>
-
-        } @empty {
-          <p class="text-sm text-slate-500">
-            Aucun &eacute;v&eacute;nement disponible.
-          </p>
         }
-
+        @if (authService.hasRole(['ADMIN', 'DRIVER'])) {
+          <section class="surface share-panel"><div class="search-label"><span class="icon-tile"><app-tracking-icon name="link" /></span><div><h2>Lien de suivi client</h2><p>Partager les informations publiques du colis</p></div></div><button type="button" (click)="share()" class="action primary"><app-tracking-icon name="link" /> Créer un lien public</button>
+            @if (publicLink()) { <div class="share-controls"><input #linkInput readonly [value]="publicLink()" aria-label="Lien public de suivi"><button type="button" (click)="copyLink(linkInput)" class="action secondary">Copier</button><a [href]="publicLink()" target="_blank" rel="noopener noreferrer" class="action primary">Ouvrir le suivi public <app-tracking-icon name="arrow" /></a></div><p role="status" class="subtext">{{ shareMessage() }}</p> }
+          </section>
+        }
       </div>
-
+      <section class="surface history-panel">
+        <div class="history-heading"><span class="icon-tile"><app-tracking-icon name="history" /></span><div><h2>Historique du colis</h2><p>{{ events().length }} événement(s) enregistré(s)</p></div></div>
+        <ol class="timeline">
+          @for (event of events(); track event.id; let last = $last) {
+            <li class="timeline-item" [class.current]="last"><span class="timeline-marker"><app-tracking-icon [name]="event.status === 'DELIVERED' ? 'check' : 'truck'" /></span><div><h3>{{ statusLabels[event.status] }}</h3><p class="location"><app-tracking-icon name="pin" /> {{ event.location }}</p><time>{{ event.timestamp | date:'dd/MM/yyyy HH:mm' }}</time>@if (event.comment) { <p class="comment">{{ event.comment }}</p> }</div></li>
+          } @empty { <li class="subtext">Aucun événement disponible.</li> }
+        </ol>
+      </section>
     </div>
-
-  } @else if (!searched() && !loading()) {
-
-    <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-      <h3 class="font-semibold text-slate-700">
-        Suivez votre exp&eacute;dition
-      </h3>
-      <p class="mt-2 text-sm text-slate-500">
-        Saisissez un code de suivi pour afficher son historique.
-      </p>
-    </div>
-
+    @if (authService.hasRole(['ADMIN', 'DRIVER'])) { <app-tracking-operations [shipment]="item" (updated)="refresh()" /> }
+  } @else if (!searched() && !loading() && !authService.hasRole(['ADMIN'])) {
+    <div class="surface empty"><span class="icon-tile"><app-tracking-icon name="box" /></span><h2>Suivez votre expédition</h2><p>Saisissez un code de suivi pour afficher son historique.</p></div>
   }
 
-  @if (authService.hasRole(['ADMIN'])) {
-    <app-tracking-simulation />
-  }
+  @if (authService.hasRole(['ADMIN'])) { <app-tracking-simulation /> }
 </div>

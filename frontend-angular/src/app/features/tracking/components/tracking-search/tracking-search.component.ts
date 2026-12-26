@@ -10,6 +10,7 @@ import { TrackingService } from '../../services/tracking.service';
 import { TrackingMapComponent } from '../tracking-map/tracking-map.component';
 import { TrackingSimulationComponent } from '../tracking-simulation/tracking-simulation.component';
 import { TrackingOperationsComponent } from '../tracking-operations/tracking-operations.component';
+import { TrackingIconComponent } from '../tracking-icon/tracking-icon.component';
 import {
   TrackingEvent, GpsPosition,
   ShipmentTrackingSummary,
@@ -19,9 +20,9 @@ import {
 @Component({
   selector: 'app-tracking-search',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TrackingMapComponent, TrackingOperationsComponent, TrackingSimulationComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TrackingMapComponent, TrackingOperationsComponent, TrackingSimulationComponent, TrackingIconComponent],
   templateUrl: './tracking-search.component.html',
-  styleUrl: './tracking-search.component.css'
+  styleUrls: ['./tracking-search.component.css', './tracking-search-details.css']
 })
 export class TrackingSearchComponent {
   readonly authService = inject(AuthService);

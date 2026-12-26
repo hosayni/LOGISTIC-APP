@@ -1,27 +1,31 @@
-<main class="tracking">
-  <header><strong>LOGISTIC-APP</strong><span>Suivi de livraison</span></header>
-  <h1>Votre colis, en temps réel</h1>
-  @if (error()) { <p class="notice" role="alert">{{ error() }}</p> }
+﻿<main class="tracking">
+  <header class="brand"><div class="brand-mark"><app-tracking-icon name="truck" /></div><strong>SmartLogistics</strong><span>Suivi de livraison</span></header>
+  <section class="hero">
+    <div><p class="hero-label"><app-tracking-icon name="box" /> Votre expédition</p><h1>Votre colis, en temps réel</h1></div>
+    @if (view()) { <span class="connection" [class.connected]="connected()"><i></i>{{ connected() ? 'Connecté en direct' : 'Connexion en cours…' }}</span> }
+  </section>
+  @if (error()) { <p class="notice danger" role="alert"><app-tracking-icon name="alert" />{{ error() }}</p> }
   @else if (view(); as shipment) {
-    <p role="status">{{ connected() ? "Connecté en direct" : "Connexion en cours…" }}</p>
     <section class="summary">
-      <div><small>Statut actuel</small><h2>{{ labels[shipment.status] }}</h2></div>
-      <div><small>Livraison estimée</small><h2>{{ (shipment.estimatedArrival || shipment.estimatedDelivery) ? ((shipment.estimatedArrival || shipment.estimatedDelivery) | date:'medium') : 'À confirmer' }}</h2></div>
-      @if (shipment.etaSource) { <div><small>Calcul ETA</small><strong>{{ shipment.etaSource }}</strong></div> }
-      @if (shipment.delayed) { <p class="notice">Retard signalé</p> }
+      <div class="metric"><span class="metric-icon"><app-tracking-icon [name]="shipment.status === 'DELIVERED' ? 'check' : 'truck'" /></span><div><small>Statut actuel</small><h2>{{ labels[shipment.status] }}</h2></div></div>
+      <div class="metric"><span class="metric-icon"><app-tracking-icon name="clock" /></span><div><small>Livraison estimée</small><h2>{{ (shipment.estimatedArrival || shipment.estimatedDelivery) ? ((shipment.estimatedArrival || shipment.estimatedDelivery) | date:'dd/MM/yyyy HH:mm') : 'À confirmer' }}</h2></div></div>
+      <div class="metric"><span class="metric-icon muted-icon"><app-tracking-icon name="signal" /></span><div><small>Dernière actualisation</small><h2>{{ shipment.lastUpdate | date:'dd/MM/yyyy HH:mm' }}</h2>@if (shipment.etaSource) { <small>ETA · {{ shipment.etaSource }}</small> }</div></div>
     </section>
-  } @else { <p role="status">Chargement du suivi…</p> }
-  <div class="grid" [hidden]="!view()">
-    <section class="panel">
-      <h2>Position du véhicule</h2>
-      @if (view()?.latitude === null) { <p>Position indisponible.</p> }
-      <div #map class="map" aria-label="Carte de suivi"></div>
+    @if (shipment.delayed) { <p class="notice warning"><app-tracking-icon name="alert" /> Retard signalé pour votre expédition.</p> }
+  } @else { <p class="loading" role="status"><span class="spinner"></span> Chargement du suivi…</p> }
+  <div class="content-grid" [hidden]="!view()">
+    <section class="panel map-panel">
+      <div class="panel-title"><span class="metric-icon"><app-tracking-icon name="pin" /></span><div><h2>Position du véhicule</h2><small>Actualisation en temps réel</small></div></div>
+      <div class="map-wrap"><div #map class="map" aria-label="Carte de suivi"></div>
+      @if (view()?.latitude === null) { <div class="map-message"><span class="metric-icon"><app-tracking-icon name="pin" /></span><div><strong>Position indisponible.</strong><small>{{ view()?.status === 'DELIVERED' ? 'Votre colis a été livré.' : 'En attente de position GPS.' }}</small></div></div> }</div>
     </section>
-    <section class="panel">
-      <h2>Historique</h2>
-      @for (event of view()?.events; track $index) {
-        <div class="event"><strong>{{ labels[event.status] }}</strong><small>{{ event.timestamp | date:'medium' }}</small></div>
-      }
+    <section class="panel history">
+      <div class="panel-title"><span class="metric-icon"><app-tracking-icon name="history" /></span><div><h2>Historique de livraison</h2><small>{{ view()?.events?.length ?? 0 }} événements</small></div></div>
+      <ol class="timeline">
+        @for (event of view()?.events; track $index; let last = $last) {
+          <li [class.current]="last"><span class="timeline-icon"><app-tracking-icon [name]="event.status === 'DELIVERED' ? 'check' : 'truck'" /></span><div><strong>{{ labels[event.status] }}</strong><time>{{ event.timestamp | date:'dd/MM/yyyy HH:mm' }}</time></div></li>
+        } @empty { <li>Aucun événement disponible.</li> }
+      </ol>
     </section>
   </div>
 </main>

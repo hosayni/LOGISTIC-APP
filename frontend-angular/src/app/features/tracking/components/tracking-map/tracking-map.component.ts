@@ -1,23 +1,24 @@
-﻿import { AfterViewInit, Component, ElementRef, Input, OnChanges, OnDestroy, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, Input, OnChanges, OnDestroy, ViewChild } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import * as L from 'leaflet';
 import { GpsPosition } from '../../models/tracking.model';
+import { TrackingIconComponent } from '../tracking-icon/tracking-icon.component';
 
 @Component({
   selector: 'app-tracking-map',
   standalone: true,
-  imports: [DatePipe, DecimalPipe],
-  template: `<section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+  imports: [DatePipe, DecimalPipe, TrackingIconComponent],
+  template: `<section class="rounded-2xl border border-[#e1e8e1] bg-white p-4 shadow-sm space-y-3">
     <div class="flex flex-wrap justify-between items-start gap-3">
-      <div><h2 class="text-lg font-bold text-slate-900">Position du véhicule</h2>
+      <div><h2 class="flex items-center gap-2 text-base font-bold text-slate-900"><span class="rounded-lg bg-emsi-soft p-2 text-emsi"><app-tracking-icon name="pin" /></span> Position du véhicule</h2>
       @if (recordedAt) { <p class="text-sm text-slate-500">Dernier point GPS · {{ recordedAt | date:'dd/MM/yyyy HH:mm:ss' }}</p> }
       @else { <p class="text-sm text-slate-500">Position GPS indisponible.</p> }</div>
-      @if (latitude != null && longitude != null) { <button type="button" (click)="center()" class="rounded-lg border border-slate-200 px-3 py-2 text-sm">Recentrer</button> }
+      @if (latitude != null && longitude != null) { <button type="button" (click)="center()" class="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"><app-tracking-icon name="target" /> Recentrer</button> }
     </div>
     @if (latitude != null && longitude != null) {
       <div class="flex flex-wrap gap-3 text-sm"><span class="rounded-lg bg-slate-50 px-3 py-2">{{ latitude | number:'1.4-4' }}, {{ longitude | number:'1.4-4' }}</span>@if (speed != null) { <span class="rounded-lg bg-emsi-soft px-3 py-2 font-semibold text-emsi">{{ speed | number:'1.0-0' }} km/h</span> }</div>
     }
-    <div #map class="h-[clamp(20rem,48vh,35rem)] rounded-xl" style="z-index:0" aria-label="Carte de suivi du véhicule"></div>
+    <div #map class="h-[clamp(20rem,50vh,35rem)] rounded-xl" style="z-index:0" aria-label="Carte de suivi du véhicule"></div>
   </section>`
 })
 export class TrackingMapComponent implements AfterViewInit, OnChanges, OnDestroy {

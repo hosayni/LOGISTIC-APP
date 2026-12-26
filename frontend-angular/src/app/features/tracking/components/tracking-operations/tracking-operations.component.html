@@ -1,5 +1,5 @@
 <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-  <h2 class="font-bold text-slate-900">Opérations de suivi</h2>
+  <h2 class="flex items-center gap-2 text-base font-bold text-slate-900"><span class="rounded-lg bg-emsi-soft p-2 text-emsi"><app-tracking-icon name="layers" /></span> Opérations de suivi</h2>
   @if (error()) { <p role="alert" class="rounded-lg bg-red-50 p-3 text-red-700">{{ error() }}</p> }
   @if (message()) { <p role="status" class="rounded-lg bg-emerald-50 p-3 text-emerald-700">{{ message() }}</p> }
   @if (auth.hasRole(['DRIVER'])) {
@@ -18,13 +18,13 @@
     <form (ngSubmit)="createZone()" class="space-y-3">
       <h3 class="font-semibold">Géofences de cette expédition</h3>
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label class="text-sm">Nom<input name="zoneName" [(ngModel)]="zoneName" required class="block w-full rounded-lg border p-2"></label>
-        <label class="text-sm">Type<select name="kind" [(ngModel)]="kind" class="block w-full rounded-lg border p-2"><option value="WAREHOUSE">Entrepôt</option><option value="DESTINATION">Destination</option></select></label>
-        <label class="text-sm">Latitude<input type="number" name="latitude" [(ngModel)]="latitude" min="-90" max="90" step="any" required class="block w-full rounded-lg border p-2"></label>
-        <label class="text-sm">Longitude<input type="number" name="longitude" [(ngModel)]="longitude" min="-180" max="180" step="any" required class="block w-full rounded-lg border p-2"></label>
-        <label class="text-sm">Rayon (m)<input type="number" name="radius" [(ngModel)]="radiusMeters" min="10" max="100000" required class="block w-full rounded-lg border p-2"></label>
+        <label class="text-xs font-semibold text-slate-600">Nom<input name="zoneName" [(ngModel)]="zoneName" required class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 focus:border-emsi focus:outline-none"></label>
+        <label class="text-xs font-semibold text-slate-600">Type<select name="kind" [(ngModel)]="kind" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 focus:border-emsi focus:outline-none"><option value="WAREHOUSE">Entrepôt</option><option value="DESTINATION">Destination</option></select></label>
+        <label class="text-xs font-semibold text-slate-600">Latitude<input type="number" name="latitude" [(ngModel)]="latitude" min="-90" max="90" step="any" required class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 focus:border-emsi focus:outline-none"></label>
+        <label class="text-xs font-semibold text-slate-600">Longitude<input type="number" name="longitude" [(ngModel)]="longitude" min="-180" max="180" step="any" required class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 focus:border-emsi focus:outline-none"></label>
+        <label class="text-xs font-semibold text-slate-600">Rayon (m)<input type="number" name="radius" [(ngModel)]="radiusMeters" min="10" max="100000" required class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 focus:border-emsi focus:outline-none"></label>
       </div>
-      <button type="submit" [disabled]="terminal" class="rounded-lg bg-emsi px-4 py-2 text-white disabled:opacity-50">Créer la géofence</button>
+      <button type="submit" [disabled]="terminal" class="rounded-lg bg-emsi px-4 py-2 text-white disabled:opacity-50"><app-tracking-icon name="plus" /> Créer la géofence</button>
       @for (zone of zones(); track zone.id) {
         <p class="text-sm text-slate-600">{{ zone.name }} · {{ zone.kind === 'WAREHOUSE' ? 'Entrepôt' : 'Destination' }} · {{ zone.radiusMeters }} m</p>
       } @empty { <p class="text-sm text-slate-500">Aucune zone configurée.</p> }

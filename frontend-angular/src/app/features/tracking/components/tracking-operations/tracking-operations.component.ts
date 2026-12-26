@@ -7,11 +7,12 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { DriverService } from '../../../drivers/services/driver.service';
 import { GeofenceZone, ShipmentTrackingSummary, TelemetryRequest } from '../../models/tracking.model';
 import { TrackingService } from '../../services/tracking.service';
+import { TrackingIconComponent } from '../tracking-icon/tracking-icon.component';
 
 @Component({
   selector: 'app-tracking-operations',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TrackingIconComponent],
   templateUrl: './tracking-operations.component.html'
 })
 export class TrackingOperationsComponent implements OnChanges {
