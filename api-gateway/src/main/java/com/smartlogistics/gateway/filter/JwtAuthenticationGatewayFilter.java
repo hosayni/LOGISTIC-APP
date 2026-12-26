@@ -60,7 +60,9 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         String path = request.getURI().getPath();
         HttpMethod method = request.getMethod();
 
-        if (method == HttpMethod.OPTIONS || isPublicPath(path) || (method == HttpMethod.GET && path.matches("/api/tracking/public/[A-Za-z0-9_-]{43}(/stream)?"))) {
+        if (method == HttpMethod.OPTIONS || isPublicPath(path)
+                || (method == HttpMethod.POST && "/api/billing/webhooks/sandbox-payment".equals(path))
+                || (method == HttpMethod.GET && path.matches("/api/tracking/public/[A-Za-z0-9_-]{43}(/stream)?"))) {
             return chain.filter(exchange);
         }
 

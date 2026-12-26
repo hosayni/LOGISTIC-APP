@@ -3,6 +3,12 @@ spring:
     name: billing-service
   config:
     import: optional:configserver:${CONFIG_SERVER_URI:http://localhost:8888}
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties:
+      mail.smtp.auth: false
+      mail.smtp.starttls.enable: false
   servlet:
     multipart:
       max-file-size: 10MB
@@ -16,3 +22,7 @@ billing:
     ice: ${BILLING_SELLER_ICE:}
     if: ${BILLING_SELLER_IF:}
     rc: ${BILLING_SELLER_RC:}
+  webhook:
+    secret: ${SANDBOX_PAYMENT_WEBHOOK_SECRET:${HMAC_WEBHOOK_SECRET:}}
+  dunning:
+    cron: ${BILLING_DUNNING_CRON:0 0 9 * * *}
