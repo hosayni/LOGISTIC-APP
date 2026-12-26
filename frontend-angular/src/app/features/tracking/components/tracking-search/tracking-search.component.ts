@@ -11,7 +11,7 @@ import { TrackingMapComponent } from '../tracking-map/tracking-map.component';
 import { TrackingSimulationComponent } from '../tracking-simulation/tracking-simulation.component';
 import { TrackingOperationsComponent } from '../tracking-operations/tracking-operations.component';
 import {
-  TrackingEvent,
+  TrackingEvent, GpsPosition,
   ShipmentTrackingSummary,
   TRACKING_STATUS_LABELS
 } from '../../models/tracking.model';
@@ -36,6 +36,7 @@ export class TrackingSearchComponent {
   readonly shareMessage = signal('');
   readonly summary = signal<ShipmentTrackingSummary | null>(null);
   readonly events = signal<TrackingEvent[]>([]);
+  readonly gpsHistory = signal<GpsPosition[]>([]);
   readonly statusLabels = TRACKING_STATUS_LABELS;
 
   constructor() {
@@ -54,6 +55,7 @@ export class TrackingSearchComponent {
     this.error.set('');
     this.summary.set(null);
     this.events.set([]);
+    this.gpsHistory.set([]);
     this.searched.set(false);
     if (!code) {
       this.error.set('Veuillez saisir un code de suivi.');
@@ -67,7 +69,7 @@ export class TrackingSearchComponent {
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.loading.set(false))
     ).subscribe({
-      next: result => { this.summary.set(result.summary); this.events.set(result.events); },
+      next: result => { this.summary.set(result.summary); this.events.set(result.events); this.loadGpsHistory(result.summary.shipmentId); },
       error: err => {
         if (err.status === 404) this.error.set('Aucun colis ne correspond à ce code.');
         else if (err.status === 401) this.error.set('Votre session a expiré.');
@@ -88,7 +90,9 @@ export class TrackingSearchComponent {
       .subscribe({
         next: result => {
           if (this.summary()?.shipmentId !== current.shipmentId) return;
+          const newPosition = current.positionRecordedAt !== result.summary.positionRecordedAt;
           this.summary.set(result.summary);
+          if (newPosition) this.loadGpsHistory(result.summary.shipmentId);
           this.events.set(result.events);
           this.error.set('');
         },
@@ -96,6 +100,13 @@ export class TrackingSearchComponent {
       });
   }
 
+  private loadGpsHistory(shipmentId: number): void {
+    if (!this.authService.hasRole(['ADMIN'])) return;
+    this.trackingService.getGpsHistory(shipmentId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: points => { if (this.summary()?.shipmentId === shipmentId) this.gpsHistory.set(points); },
+      error: () => { /* The current position remains available through the summary API. */ }
+    });
+  }
   share(): void {
     const shipment = this.summary();
     if (!shipment) return;
@@ -129,6 +140,7 @@ export class TrackingSearchComponent {
     this.trackingCode = '';
     this.summary.set(null);
     this.events.set([]);
+    this.gpsHistory.set([]);
     this.publicLink.set('');
     this.shareMessage.set('');
     this.error.set('');

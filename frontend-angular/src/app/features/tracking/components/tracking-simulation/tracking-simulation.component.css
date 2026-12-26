@@ -1,0 +1,14 @@
+﻿:host { display: block; }
+.simulation-map { height: clamp(22rem, 52vh, 38rem); z-index: 0; }
+.metric { min-width: 0; border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1rem; background: #f8fafc; }
+.metric p:first-child { font-size: .75rem; color: #64748b; }
+.metric p:last-child { font-weight: 700; font-size: 1.25rem; color: #0f172a; }
+.route-progress { display: block; width: 100%; height: .65rem; overflow: hidden; border: 0; border-radius: 999px; background: #e2e8f0; appearance: none; }
+.route-progress::-webkit-progress-bar { background: #e2e8f0; border-radius: 999px; }
+.route-progress::-webkit-progress-value { background: linear-gradient(90deg, #365a29, #74a359); border-radius: 999px; transition: width .4s ease; }
+.route-progress::-moz-progress-bar { background: #365a29; border-radius: 999px; }
+.delivery-timeline { border-left: 2px solid #e2e8f0; margin-left: .4rem; padding-left: 1.2rem; }
+.delivery-timeline li { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; padding: .5rem 0 1rem; }
+.delivery-timeline li:last-child { padding-bottom: 0; }
+.delivery-timeline li::before { content: ''; position: absolute; left: -1.56rem; top: .8rem; width: .7rem; height: .7rem; border-radius: 50%; background: #94a3b8; box-shadow: 0 0 0 .2rem #fff; }
+.delivery-timeline li.current::before { background: #365a29; }

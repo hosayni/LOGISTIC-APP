@@ -1,27 +1,45 @@
-﻿import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { of } from 'rxjs';
 import { TrackingSimulationComponent } from './tracking-simulation.component';
+import { TrackingService } from '../../services/tracking.service';
+import { MOROCCO_DEMO_ROUTE, progressAlong, routeDistance, routePosition } from './simulation-route';
 
 describe('Tracking simulation controls', () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => { TestBed.resetTestingModule(); vi.useRealTimers(); });
 
-  it('advances, pauses, resumes and resets without sending telemetry', () => {
+  it('projects confirmed GPS samples onto the route', () => {
+    const total = routeDistance(MOROCCO_DEMO_ROUTE);
+    const point = routePosition(MOROCCO_DEMO_ROUTE, total / 2).point;
+    expect(progressAlong(MOROCCO_DEMO_ROUTE, point)).toBeCloseTo(total / 2, 4);
+  });
+
+  it('publishes telemetry only after creating a dedicated demo and connecting SSE', async () => {
     vi.useFakeTimers();
-    const simulation = new TrackingSimulationComponent();
+    const api = {
+      createDemo: vi.fn(() => of({ shipmentId: 8000000000001, vehicleId: 1, trackingCode: 'DEMO-V3-TEST',
+        route: { source: 'FALLBACK', points: MOROCCO_DEMO_ROUTE }, zones: [] })),
+      streamGps: vi.fn((_id, signal, update) => {
+        update({ status: 'IN_TRANSIT', latitude: null, longitude: null });
+        return new Promise<void>(resolve => signal.addEventListener('abort', resolve));
+      }),
+      listDemos: vi.fn(() => of([])), getHistory: vi.fn(() => of([])), sendTelemetry: vi.fn((_payload: unknown) => of(undefined))
+    };
+    TestBed.configureTestingModule({ providers: [{ provide: TrackingService, useValue: api }] });
+    const simulation = TestBed.runInInjectionContext(() => new TrackingSimulationComponent());
     simulation.play();
-    vi.advanceTimersByTime(2000);
-    const pausedAt = simulation.distance();
-    expect(pausedAt).toBeGreaterThan(0);
-    expect(simulation.speed()).toBe(75);
+    expect(api.sendTelemetry).not.toHaveBeenCalled();
+    await simulation.create();
+    simulation.play();
+    await vi.advanceTimersByTimeAsync(2200);
+    expect(api.sendTelemetry).toHaveBeenCalledTimes(2);
+    expect(api.sendTelemetry.mock.calls[0][0]).toMatchObject({ shipmentId: 8000000000001, vehicleId: 1 });
     simulation.pause();
-    vi.advanceTimersByTime(2000);
-    expect(simulation.distance()).toBe(pausedAt);
-    expect(simulation.speed()).toBe(0);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api.sendTelemetry).toHaveBeenCalledTimes(2);
     simulation.play();
-    vi.advanceTimersByTime(1000);
-    expect(simulation.distance()).toBeGreaterThan(pausedAt);
-    simulation.reset();
-    expect(simulation.distance()).toBe(0);
-    expect(simulation.running()).toBe(false);
-    simulation.ngOnDestroy();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(api.sendTelemetry).toHaveBeenCalledTimes(3);
+    simulation.pause();
   });
 });

@@ -29,15 +29,5 @@
         <p class="text-sm text-slate-600">{{ zone.name }} · {{ zone.kind === 'WAREHOUSE' ? 'Entrepôt' : 'Destination' }} · {{ zone.radiusMeters }} m</p>
       } @empty { <p class="text-sm text-slate-500">Aucune zone configurée.</p> }
     </form>
-    <div class="border-t pt-4 space-y-3">
-      <h3 class="font-semibold">Simulateur GPS — démonstration</h3>
-      <p class="text-sm text-slate-600">Six positions fictives, avec entrée puis sortie d'une zone. Utiliser uniquement une expédition de démonstration.</p>
-      <label class="block text-sm">Identifiant du véhicule<input type="number" min="1" [(ngModel)]="vehicleId" [disabled]="simulating()" class="block w-full max-w-xs rounded-lg border p-2"></label>
-      <label class="flex items-center gap-2 text-sm"><input type="checkbox" [(ngModel)]="demoConfirmed" [disabled]="simulating()"> Je confirme que cette expédition est une démonstration.</label>
-      <div class="flex flex-wrap gap-2">
-        <button type="button" (click)="startSimulation()" [disabled]="terminal || !demoConfirmed || simulating()" class="rounded-lg bg-emsi px-4 py-2 text-white disabled:opacity-50">Démarrer la simulation</button>
-        <button type="button" (click)="stop()" [disabled]="!simulating()" class="rounded-lg border px-4 py-2 disabled:opacity-50">Arrêter</button>
-      </div>
-    </div>
   }
 </section>

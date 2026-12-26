@@ -1,19 +1,74 @@
-﻿<section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-  <div>
-    <h2 class="text-lg font-bold text-slate-900">Simulation GPS · Casablanca – Rabat</h2>
-    <p class="mt-1 text-sm text-slate-600">Trajet fictif approximatif, accéléré ×120. Les positions restent dans cette démonstration locale.</p>
+<section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-5">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div><h2 class="text-xl font-bold text-slate-900">Centre de simulation GPS</h2><p class="mt-1 text-sm text-slate-600">Casablanca – Rabat · expéditions fictives dédiées</p></div>
+    @if (demo()) { <span class="rounded-full px-3 py-1 text-sm font-semibold" [class.bg-emerald-100]="connected()" [class.bg-amber-100]="!connected()">{{ connected() ? 'Flux GPS connecté' : 'Flux interrompu' }}</span> }
   </div>
-  <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-    <div class="rounded-xl bg-slate-50 p-3"><p class="text-xs text-slate-600">Vitesse</p><p class="font-bold">{{ speed() }} km/h</p></div>
-    <div class="rounded-xl bg-slate-50 p-3"><p class="text-xs text-slate-600">Parcouru</p><p class="font-bold">{{ distance() | number:'1.1-1' }} km</p></div>
-    <div class="rounded-xl bg-slate-50 p-3"><p class="text-xs text-slate-600">Restant</p><p class="font-bold">{{ remaining() | number:'1.1-1' }} km</p></div>
-    <div class="rounded-xl bg-slate-50 p-3"><p class="text-xs text-slate-600">ETA virtuelle</p><p class="font-bold">{{ minutes() | number:'1.0-0' }} min</p></div>
+  @if (error()) { <p role="alert" class="rounded-lg bg-red-50 p-3 text-red-700">{{ error() }}</p> }
+  @if (notice()) { <p role="status" class="rounded-lg bg-emerald-50 p-3 text-emerald-800">{{ notice() }}</p> }
+  <div class="flex flex-wrap items-end gap-3">
+    <label class="text-sm font-medium">Véhicule démo<input type="number" min="1" [(ngModel)]="vehicleId" [disabled]="busy() || running()" class="block w-28 rounded-lg border p-2"></label>
+    <label class="text-sm font-medium">Scénario<select [(ngModel)]="late" [disabled]="busy() || running()" class="block rounded-lg border p-2"><option [ngValue]="false">Livraison normale</option><option [ngValue]="true">Retard prévu</option></select></label>
+    <button type="button" (click)="create()" [disabled]="busy() || running()" class="rounded-lg bg-emsi px-4 py-2 text-white disabled:opacity-50">{{ demo() ? 'Nouvelle expédition démo' : 'Créer une expédition démo' }}</button>
   </div>
-  <div #map class="h-80 rounded-xl" aria-label="Carte du trajet de démonstration Casablanca Rabat"></div>
-  <div class="flex flex-wrap gap-4 text-sm text-slate-600"><span>● Vert : parcouru</span><span>┄ Gris : restant</span></div>
-  <div class="flex flex-wrap gap-2">
-    <button type="button" (click)="play()" [disabled]="running() || remaining() === 0" class="rounded-lg bg-emsi px-4 py-2 text-white disabled:opacity-50">Démarrer / reprendre</button>
-    <button type="button" (click)="pause()" [disabled]="!running()" class="rounded-lg border px-4 py-2 disabled:opacity-50">Pause</button>
-    <button type="button" (click)="reset()" class="rounded-lg border px-4 py-2">Réinitialiser</button>
-  </div>
+  @if (fleetAvailable()) {
+    <div class="space-y-2">
+      <h3 class="font-bold text-slate-900">Supervision des véhicules de démonstration</h3>
+      <div class="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+        @for (run of fleet(); track run.summary.shipmentId) {
+          <button type="button" (click)="selectDemo(run.summary.shipmentId)" [disabled]="running() || busy()" class="rounded-xl border border-slate-200 p-3 text-left hover:border-emsi disabled:opacity-60" [class.border-emsi]="demo()?.shipmentId === run.summary.shipmentId">
+            <div class="flex justify-between gap-2"><strong>Véhicule {{ run.vehicleId }}</strong><span class="text-xs text-slate-600">{{ labels[run.summary.currentStatus] }}</span></div>
+            <p class="text-sm text-slate-600">{{ run.summary.trackingCode }} · {{ run.summary.speedKmh ?? 0 }} km/h</p>
+            @if (run.summary.delayed) { <p class="text-xs font-semibold text-amber-700">Retard détecté</p> }
+          </button>
+        } @empty { <p class="text-sm text-slate-500">Aucun scénario enregistré.</p> }
+      </div>
+    </div>
+  }
+  @if (demo(); as item) {
+    <div class="flex flex-wrap gap-4 text-sm text-slate-600"><strong class="text-emsi">{{ item.trackingCode }}</strong><span>{{ item.route.source === 'OSRM' ? 'Itinéraire routier OSRM' : 'Secours : trajet approximatif' }}</span><span>{{ snapshot() ? labels[snapshot()!.status] : 'En attente' }}</span></div>
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div class="metric"><p>Dernière vitesse GPS</p><p>{{ speed() | number:'1.0-0' }} km/h</p></div>
+      <div class="metric"><p>Distance parcourue</p><p>{{ distance() | number:'1.1-1' }} km</p></div>
+      <div class="metric"><p>Restant</p><p>{{ remaining() | number:'1.1-1' }} km</p></div>
+      <div class="metric"><p>ETA serveur · {{ snapshot()?.etaSource ?? '—' }}</p><p>{{ snapshot()?.estimatedArrival ? (snapshot()?.estimatedArrival | date:'HH:mm') : '—' }}</p></div>
+    </div>
+    <div class="space-y-1"><div class="flex justify-between text-sm"><span>Progression confirmée</span><strong>{{ progress() | number:'1.0-0' }} %</strong></div><progress [value]="progress()" max="100" class="route-progress"></progress></div>
+  }
+  <div #map class="simulation-map rounded-xl" aria-label="Carte du trajet de démonstration Casablanca Rabat"></div>
+  @if (demo()) {
+    <div class="flex flex-wrap gap-4 text-sm text-slate-600"><span class="text-emsi">● Trajet parcouru</span><span class="text-slate-600">┄ Trajet restant</span><span class="text-blue-700">● Autres véhicules actifs</span><button type="button" (click)="fitRoute()" class="ml-auto rounded-lg border border-slate-200 px-2 py-1 text-xs">Recentrer la carte</button><span>{{ snapshot()?.lastGeofence ?? 'Géofence en attente' }} {{ snapshot()?.geofenceInside ? '· entrée' : snapshot()?.lastGeofence ? '· sortie' : '' }}</span>@if (snapshot()?.delayed) { <strong class="text-amber-700">Retard détecté</strong> }</div>
+    <div class="flex flex-wrap items-end gap-2">
+      <label class="text-sm">Accélération<select [(ngModel)]="rate" [disabled]="running()" class="block rounded-lg border p-2"><option [ngValue]="60">×60</option><option [ngValue]="120">×120</option><option [ngValue]="240">×240</option></select></label>
+      <button type="button" (click)="play()" [disabled]="running() || busy() || !connected() || arrived() || snapshot()?.status === 'DELIVERED'" class="rounded-lg bg-emsi px-4 py-2 text-white disabled:opacity-50">Démarrer / reprendre</button>
+      <button type="button" (click)="pause()" [disabled]="!running()" class="rounded-lg border px-4 py-2 disabled:opacity-50">Pause</button>
+      <button type="button" (click)="connect()" [disabled]="connected()" class="rounded-lg border px-4 py-2 disabled:opacity-50">Reconnecter</button>
+      <button type="button" (click)="deliver()" [disabled]="!arrived() || busy() || running() || snapshot()?.status === 'DELIVERED'" class="rounded-lg bg-emsi px-4 py-2 text-white disabled:opacity-50">Confirmer livraison</button>
+    </div>
+    @if (timeline().length) {
+      <div class="rounded-xl border border-slate-200 p-4">
+        <h3 class="mb-3 font-bold text-slate-900">Journal de livraison</h3>
+        <ol class="delivery-timeline">
+          @for (event of timeline(); track event.id; let last = $last) {
+            <li [class.current]="last"><div><strong>{{ labels[event.status] }}</strong><p class="text-sm text-slate-600">{{ event.location }}</p></div><time class="text-xs text-slate-500">{{ event.timestamp | date:'dd/MM HH:mm:ss' }}</time></li>
+          }
+        </ol>
+      </div>
+    }
+    <div class="border-t border-slate-200 pt-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-bold">Historique GPS & replay</h3><button type="button" (click)="loadHistory()" class="rounded-lg border px-3 py-2 text-sm">Actualiser l’historique</button></div>
+      @if (history().length) {
+        <p class="text-sm text-slate-600">{{ history().length }} positions enregistrées</p>
+        <input aria-label="Position dans le replay" type="range" min="0" [max]="history().length - 1" [value]="replayIndex() ?? history().length - 1" (input)="replay(+$any($event.target).value)" [disabled]="running()" class="w-full accent-green-800">
+        @if (replayIndex() !== null) { <p class="text-sm">Replay · {{ history()[replayIndex()!].recordedAt | date:'medium' }} · {{ history()[replayIndex()!].speedKmh }} km/h</p> }
+        <button type="button" (click)="playReplay()" [disabled]="running() || replaying()" class="rounded-lg bg-emsi px-3 py-2 text-sm text-white disabled:opacity-50">Lire le trajet</button> <button type="button" (click)="stopReplay()" [disabled]="!replaying()" class="rounded-lg border px-3 py-2 text-sm disabled:opacity-50">Pause replay</button> <button (click)="live()" type="button" class="rounded-lg border px-3 py-2 text-sm">Retour au direct</button>
+        <div class="max-h-72 overflow-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left text-sm"><thead class="sticky top-0 bg-slate-50 text-slate-600"><tr><th class="p-3">Horodatage GPS</th><th class="p-3">Vitesse</th><th class="p-3">Latitude / longitude</th></tr></thead><tbody>
+            @for (position of history(); track position.id; let i = $index) {
+              <tr class="border-t border-slate-100" [class.bg-emerald-50]="replayIndex() === i"><td class="p-3">{{ position.recordedAt | date:'HH:mm:ss' }}</td><td class="p-3">{{ position.speedKmh }} km/h</td><td class="p-3 tabular-nums">{{ position.latitude | number:'1.4-4' }}, {{ position.longitude | number:'1.4-4' }}</td></tr>
+            }
+          </tbody></table>
+        </div>
+      } @else { <p class="text-sm text-slate-500">Les positions persistées apparaissent après actualisation.</p> }
+    </div>
+  }
 </section>

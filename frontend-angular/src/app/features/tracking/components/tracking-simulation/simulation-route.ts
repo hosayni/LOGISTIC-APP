@@ -31,3 +31,26 @@ export function routePosition(route: GpsPoint[], distance: number) {
   }
   return { point: route[route.length - 1], travelled, remaining: [route[route.length - 1]] };
 }
+
+export function routeDistance(route: GpsPoint[]): number {
+  return route.slice(1).reduce((sum, point, i) => sum + distanceKm(route[i], point), 0);
+}
+
+// Project a confirmed position onto the closest route segment.
+export function progressAlong(route: GpsPoint[], point: GpsPoint): number {
+  let closest = Infinity;
+  let progress = 0;
+  let passed = 0;
+  for (let i = 1; i < route.length; i++) {
+    const a = route[i - 1], b = route[i];
+    const scale = Math.cos(point[0] * Math.PI / 180);
+    const x = (b[1] - a[1]) * scale, y = b[0] - a[0];
+    const length = distanceKm(a, b);
+    const fraction = Math.max(0, Math.min(1, (((point[1] - a[1]) * scale * x) + (point[0] - a[0]) * y) / (x * x + y * y || 1)));
+    const projected: GpsPoint = [a[0] + fraction * (b[0] - a[0]), a[1] + fraction * (b[1] - a[1])];
+    const error = distanceKm(point, projected);
+    if (error < closest) { closest = error; progress = passed + fraction * length; }
+    passed += length;
+  }
+  return progress;
+}

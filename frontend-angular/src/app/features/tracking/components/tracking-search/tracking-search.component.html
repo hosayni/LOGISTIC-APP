@@ -36,7 +36,7 @@
         [disabled]="loading()"
         placeholder="Ex : SL-2026-004"
         aria-label="Code de suivi"
-        class="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-emsi focus:ring-2 focus:ring-emsi-soft"
+        class="min-w-0 w-full sm:w-auto flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-emsi focus:ring-2 focus:ring-emsi-soft"
       />
 
       <button
@@ -80,7 +80,8 @@
       }
     </div>
     <app-tracking-map [latitude]="item.currentStatus === 'DELIVERED' || item.currentStatus === 'CANCELLED' ? null : item.latitude"
-      [longitude]="item.currentStatus === 'DELIVERED' || item.currentStatus === 'CANCELLED' ? null : item.longitude" />
+      [longitude]="item.currentStatus === 'DELIVERED' || item.currentStatus === 'CANCELLED' ? null : item.longitude"
+      [speed]="item.speedKmh" [recordedAt]="item.positionRecordedAt" [history]="gpsHistory()" />
     @if (authService.hasRole(['ADMIN', 'DRIVER'])) {
       <app-tracking-operations [shipment]="item" (updated)="refresh()" />
     }
