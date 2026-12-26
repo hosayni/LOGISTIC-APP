@@ -3,10 +3,17 @@
     <div>
       <h2 class="text-2xl font-bold text-slate-900">Expéditions &amp; Colis</h2>
       <p class="text-sm text-slate-600">
-        Gestion du cycle de vie des expéditions et centre de notifications RabbitMQ
+        Gestion du cycle de vie, étiquettes PDF 4×6, COD, retours RMA et notifications RabbitMQ
       </p>
     </div>
-    <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <button
+        type="button"
+        (click)="openBulkImportModal()"
+        class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+      >
+        Import CSV
+      </button>
       <button
         type="button"
         (click)="showNotifications.set(!showNotifications())"
@@ -137,8 +144,8 @@
             <th class="px-4 py-3.5">Code Suivi</th>
             <th class="px-4 py-3.5">Client</th>
             <th class="px-4 py-3.5">Trajet</th>
-            <th class="px-4 py-3.5">Priorité</th>
-            <th class="px-4 py-3.5">Colis</th>
+            <th class="px-4 py-3.5">Paiement</th>
+            <th class="px-4 py-3.5">Poids fact.</th>
             <th class="px-4 py-3.5">Statut</th>
             <th class="px-4 py-3.5">Livraison est.</th>
             <th class="px-4 py-3.5 text-right">Actions</th>
@@ -147,17 +154,10 @@
         <tbody class="divide-y divide-slate-100 text-sm">
           @for (shipment of shipments(); track shipment.id) {
             <tr class="hover:bg-slate-50/70 transition-colors">
-              <td class="px-4 py-3.5 font-mono font-semibold text-emsi">
-                {{ shipment.trackingCode }}
-              </td>
-              <td class="px-4 py-3.5 text-slate-700">#{{ shipment.clientId }}</td>
-              <td class="px-4 py-3.5 text-slate-600 max-w-xs">
-                <div class="truncate font-medium text-slate-800">{{ shipment.originAddress }}</div>
-                <div class="truncate text-xs text-slate-500">→ {{ shipment.destinationAddress }}</div>
-              </td>
               <td class="px-4 py-3.5">
+                <div class="font-mono font-semibold text-emsi">{{ shipment.trackingCode }}</div>
                 <span
-                  class="px-2 py-0.5 rounded-full text-xs font-semibold"
+                  class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold"
                   [ngClass]="
                     shipment.priority === 'EXPRESS'
                       ? 'bg-purple-100 text-purple-800'
@@ -166,6 +166,22 @@
                 >
                   {{ shipment.priority }}
                 </span>
+              </td>
+              <td class="px-4 py-3.5 text-slate-700">#{{ shipment.clientId }}</td>
+              <td class="px-4 py-3.5 text-slate-600 max-w-xs">
+                <div class="truncate font-medium text-slate-800">{{ shipment.originAddress }}</div>
+                <div class="truncate text-xs text-slate-500">→ {{ shipment.destinationAddress }}</div>
+              </td>
+              <td class="px-4 py-3.5 text-xs">
+                @if (shipment.paymentMode === 'COD') {
+                  <span class="px-2 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800">
+                    COD {{ shipment.codAmount | number: '1.2-2' }} MAD
+                  </span>
+                } @else {
+                  <span class="px-2 py-0.5 rounded-full font-medium bg-slate-100 text-slate-600">
+                    PREPAID
+                  </span>
+                }
               </td>
               <td class="px-4 py-3.5 text-slate-600 text-xs">
                 {{ shipment.parcels.length }} colis ({{ totalWeight(shipment) | number: '1.1-2' }} kg)
@@ -181,14 +197,30 @@
               <td class="px-4 py-3.5 text-slate-600 text-xs">
                 {{ shipment.estimatedDelivery | date: 'dd/MM/yyyy' }}
               </td>
-              <td class="px-4 py-3.5 text-right space-x-2 whitespace-nowrap">
+              <td class="px-4 py-3.5 text-right space-x-1.5 whitespace-nowrap">
+                <button
+                  type="button"
+                  (click)="downloadLabel(shipment)"
+                  class="px-2.5 py-1 rounded text-xs font-semibold text-emsi bg-emsi-soft hover:bg-emsi hover:text-white transition-colors cursor-pointer"
+                >
+                  Étiquette PDF
+                </button>
+                @if (shipment.status === 'DELIVERED') {
+                  <button
+                    type="button"
+                    (click)="createRmaReturn(shipment)"
+                    class="px-2.5 py-1 rounded text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-600 hover:text-white transition-colors cursor-pointer"
+                  >
+                    RMA
+                  </button>
+                }
                 @if (getAllowedNextStatuses(shipment.status).length > 0) {
                   <select
                     [ngModel]="''"
                     (ngModelChange)="onStatusChange(shipment, $event)"
                     class="px-2 py-1 rounded border border-slate-300 text-xs bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-emsi"
                   >
-                    <option value="" disabled>Changer statut...</option>
+                    <option value="" disabled>Statut...</option>
                     @for (next of getAllowedNextStatuses(shipment.status); track next) {
                       <option [value]="next">{{ next }}</option>
                     }
@@ -235,3 +267,69 @@
     }
   }
 </div>
+
+@if (bulkImportOpen()) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-xl border border-slate-200 max-w-lg w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Import CSV d'Expéditions</h3>
+        <button
+          type="button"
+          (click)="bulkImportOpen.set(false)"
+          class="text-slate-400 hover:text-slate-700 text-sm font-bold cursor-pointer"
+        >
+          ✕
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-600">
+        Format attendu :
+        <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800">
+          clientId,originAddress,destinationAddress,priority,weightKg,lengthCm,widthCm,heightCm,fragile,paymentMode,codAmount
+        </code>
+      </p>
+
+      <input
+        type="file"
+        accept=".csv,text/csv"
+        (change)="onCsvSelected($event)"
+        class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emsi-soft file:text-emsi hover:file:bg-emsi hover:file:text-white"
+      />
+
+      @if (importReport(); as report) {
+        <div class="p-3.5 rounded-lg border border-slate-200 bg-slate-50 space-y-2 text-xs">
+          <div class="flex justify-between font-semibold">
+            <span>Lignes traitées : {{ report.totalRows }}</span>
+            <span class="text-emerald-700">Créées : {{ report.createdCount }}</span>
+            <span class="text-red-700">Erreurs : {{ report.errors.length }}</span>
+          </div>
+          @if (report.errors.length > 0) {
+            <ul class="max-h-28 overflow-y-auto space-y-1 text-red-700">
+              @for (err of report.errors; track err.lineNumber) {
+                <li>Ligne {{ err.lineNumber }} : {{ err.message }}</li>
+              }
+            </ul>
+          }
+        </div>
+      }
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button
+          type="button"
+          (click)="bulkImportOpen.set(false)"
+          class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
+        >
+          Fermer
+        </button>
+        <button
+          type="button"
+          [disabled]="!selectedCsvFile() || importingCsv()"
+          (click)="submitBulkImport()"
+          class="px-4 py-2 rounded-lg bg-emsi text-white text-xs font-semibold hover:bg-emsi-dark disabled:opacity-50 cursor-pointer"
+        >
+          {{ importingCsv() ? 'Importation...' : 'Lancer l\'import' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

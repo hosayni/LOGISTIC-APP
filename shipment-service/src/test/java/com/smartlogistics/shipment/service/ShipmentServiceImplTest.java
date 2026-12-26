@@ -18,6 +18,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -49,6 +50,9 @@ class ShipmentServiceImplTest {
 
     @Mock
     private OutboxEventRepository outboxEventRepository;
+
+    @Mock
+    private ReturnRequestRepository returnRequestRepository;
 
     @Mock
     private ClientIntegrationService clientIntegrationService;
@@ -116,7 +120,8 @@ class ShipmentServiceImplTest {
         ShipmentResponse cached = new ShipmentResponse(
                 42L, "SL-CACHED12", 1L, "Casa", "Rabat",
                 Priority.EXPRESS, ShipmentStatus.CREATED, LocalDate.now().plusDays(2),
-                new BigDecimal("12.00"), LocalDateTime.now(), List.of()
+                new BigDecimal("12.00"), PaymentMode.PREPAID, null, BigDecimal.ZERO,
+                LocalDateTime.now(), List.of()
         );
         String requestJson = objectMapper.writeValueAsString(validRequest);
         java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
@@ -337,5 +342,86 @@ class ShipmentServiceImplTest {
         assertThatThrownBy(() -> shipmentService.cancelShipment(9L))
                 .isInstanceOf(ShipmentCancellationException.class);
         verify(shipmentRepository, never()).save(any());
+    }
+
+    @Test
+    void updateCodAmount_shouldRejectOncePickedUp() {
+        Shipment pickedUp = Shipment.builder()
+                .id(15L)
+                .trackingCode("SL-CODLOCK")
+                .status(ShipmentStatus.PICKED_UP)
+                .paymentMode(PaymentMode.COD)
+                .codAmount(new BigDecimal("250.00"))
+                .build();
+
+        when(shipmentRepository.findById(15L)).thenReturn(Optional.of(pickedUp));
+
+        assertThatThrownBy(() -> shipmentService.updateCodAmount(15L, new BigDecimal("500.00")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("PICKED_UP");
+    }
+
+    @Test
+    void createReturnRequest_shouldGenerateReverseShipmentAndRmaRecord() {
+        Shipment original = Shipment.builder()
+                .id(20L)
+                .trackingCode("SL-ORIG2026")
+                .clientId(1L)
+                .originAddress("Casablanca")
+                .destinationAddress("Marrakech")
+                .priority(Priority.EXPRESS)
+                .status(ShipmentStatus.DELIVERED)
+                .totalBillableWeightKg(new BigDecimal("5.00"))
+                .parcels(List.of(Parcel.builder().weightKg(5.0).volumeM3(0.02).billableWeightKg(new BigDecimal("5.00")).build()))
+                .build();
+
+        when(shipmentRepository.findById(20L)).thenReturn(Optional.of(original));
+        when(shipmentRepository.existsByTrackingCode(anyString())).thenReturn(false);
+        when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> {
+            Shipment s = inv.getArgument(0);
+            s.setId(21L);
+            return s;
+        });
+        when(returnRequestRepository.save(any(ReturnRequest.class))).thenAnswer(inv -> {
+            ReturnRequest r = inv.getArgument(0);
+            r.setId(301L);
+            r.setCreatedAt(LocalDateTime.now());
+            return r;
+        });
+
+        ReturnRequestResponse rma = shipmentService.createReturnRequest(20L, "Produit endommagé");
+
+        assertThat(rma.id()).isEqualTo(301L);
+        assertThat(rma.originalShipmentId()).isEqualTo(20L);
+        assertThat(rma.returnShipmentId()).isEqualTo(21L);
+        assertThat(rma.returnTrackingCode()).startsWith("SL-");
+        assertThat(rma.status()).isEqualTo(ReturnStatus.REQUESTED);
+    }
+
+    @Test
+    void bulkImportCsv_shouldCreateValidRowsAndReportErrors() {
+        String csv = "clientId,originAddress,destinationAddress,priority,weightKg,volumeM3\n"
+                + "1,Casa,Rabat,EXPRESS,3.5,0.02\n"
+                + "1,Casa,,STANDARD,-2,0.02\n";
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "shipments.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
+
+        when(clientIntegrationService.getClientById(1L))
+                .thenReturn(new ClientDto(1L, "Sara", "sara@test.com", "0600000000", true));
+        when(shipmentRepository.existsByTrackingCode(anyString())).thenReturn(false);
+        when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> {
+            Shipment s = inv.getArgument(0);
+            s.setId(77L);
+            s.setCreatedAt(LocalDateTime.now());
+            return s;
+        });
+
+        BulkImportReport report = shipmentService.bulkImportCsv(file);
+
+        assertThat(report.totalRows()).isEqualTo(2);
+        assertThat(report.createdCount()).isEqualTo(1);
+        assertThat(report.createdTrackingCodes()).hasSize(1);
+        assertThat(report.errors()).hasSize(1);
+        assertThat(report.errors().get(0).lineNumber()).isEqualTo(3);
     }
 }

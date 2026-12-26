@@ -18,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -48,6 +49,12 @@ public class ShipmentController {
     @Operation(summary = "Calculer un devis de poids réel, volumétrique et facturable sans persistance")
     public ResponseEntity<ShipmentQuoteResponse> quote(@Valid @RequestBody ShipmentQuoteRequest request) {
         return ResponseEntity.ok(shipmentService.calculateQuote(request));
+    }
+
+    @PostMapping(value = "/bulk-import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Importer en masse des expéditions via fichier CSV avec rapport ligne par ligne")
+    public ResponseEntity<BulkImportReport> bulkImport(@RequestParam("file") MultipartFile file) {
+        return ResponseEntity.ok(shipmentService.bulkImportCsv(file));
     }
 
     @GetMapping("/{id}")
@@ -113,10 +120,35 @@ public class ShipmentController {
         return ResponseEntity.ok(shipmentService.updateStatus(id, request, userEmail));
     }
 
+    @PatchMapping("/{id}/cod")
+    @Operation(summary = "Mettre à jour le montant COD (interdit dès le statut PICKED_UP)")
+    public ResponseEntity<ShipmentResponse> updateCod(
+            @PathVariable Long id,
+            @Valid @RequestBody CodUpdateRequest request
+    ) {
+        return ResponseEntity.ok(shipmentService.updateCodAmount(id, request.codAmount()));
+    }
+
     @PutMapping("/{id}/cancel")
     @Operation(summary = "Annuler une expédition (uniquement si CREATED ou ASSIGNED)")
     public ResponseEntity<ShipmentResponse> cancel(@PathVariable Long id) {
         return ResponseEntity.ok(shipmentService.cancelShipment(id));
+    }
+
+    @PostMapping("/{id}/return")
+    @Operation(summary = "Créer une demande de retour RMA et générer l'expédition retour associée")
+    public ResponseEntity<ReturnRequestResponse> createReturn(
+            @PathVariable Long id,
+            @Valid @RequestBody RmaCreateRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(shipmentService.createReturnRequest(id, request.reason()));
+    }
+
+    @GetMapping("/{id}/returns")
+    @Operation(summary = "Lister les demandes de retour RMA associées à une expédition")
+    public ResponseEntity<List<ReturnRequestResponse>> getReturns(@PathVariable Long id) {
+        return ResponseEntity.ok(shipmentService.getReturnRequests(id));
     }
 
     @GetMapping("/notifications")

@@ -9,10 +9,7 @@ import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import com.smartlogistics.shipment.dto.ShippingLabelResponse;
-import com.smartlogistics.shipment.entity.LabelFormat;
-import com.smartlogistics.shipment.entity.Parcel;
-import com.smartlogistics.shipment.entity.Shipment;
-import com.smartlogistics.shipment.entity.ShippingLabel;
+import com.smartlogistics.shipment.entity.*;
 import com.smartlogistics.shipment.exception.ResourceNotFoundException;
 import com.smartlogistics.shipment.repository.ShipmentRepository;
 import com.smartlogistics.shipment.repository.ShippingLabelRepository;
@@ -119,9 +116,10 @@ public class LabelGenerationService {
             Font boldFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Color.BLACK);
             Font regularFont = FontFactory.getFont(FontFactory.HELVETICA, 8, Color.DARK_GRAY);
             Font codeFont = FontFactory.getFont(FontFactory.COURIER_BOLD, 11, Color.BLACK);
+            Font codFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, new Color(180, 30, 30));
 
-            byte[] code128Png = generateBarcodePng(shipment.getTrackingCode(), BarcodeFormat.CODE_128, 240, 52);
-            byte[] qrPng = generateBarcodePng(shipment.getTrackingCode(), BarcodeFormat.QR_CODE, 80, 80);
+            byte[] code128Png = generateBarcodePng(shipment.getTrackingCode(), BarcodeFormat.CODE_128, 240, 50);
+            byte[] qrPng = generateBarcodePng(shipment.getTrackingCode(), BarcodeFormat.QR_CODE, 74, 74);
 
             for (int i = 0; i < totalParcels; i++) {
                 if (i > 0) {
@@ -132,14 +130,14 @@ public class LabelGenerationService {
                 headerTable.setWidthPercentage(100);
                 PdfPCell brandCell = new PdfPCell(new Phrase("SMARTLOGISTICS", brandFont));
                 brandCell.setBorder(Rectangle.BOTTOM);
-                brandCell.setPaddingBottom(6f);
+                brandCell.setPaddingBottom(5f);
                 headerTable.addCell(brandCell);
 
                 PdfPCell priorityCell = new PdfPCell(new Phrase(
                         shipment.getPriority().name() + "  " + (i + 1) + "/" + totalParcels, boldFont));
                 priorityCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
                 priorityCell.setBorder(Rectangle.BOTTOM);
-                priorityCell.setPaddingBottom(6f);
+                priorityCell.setPaddingBottom(5f);
                 headerTable.addCell(priorityCell);
                 document.add(headerTable);
 
@@ -158,21 +156,34 @@ public class LabelGenerationService {
                         : (shipment.getTotalBillableWeightKg() != null ? shipment.getTotalBillableWeightKg() : BigDecimal.ZERO);
 
                 Paragraph weights = new Paragraph();
-                weights.setSpacingBefore(6f);
+                weights.setSpacingBefore(5f);
                 weights.add(new Chunk("POIDS FACTURABLE: " + parcelBillable + " kg", boldFont));
                 if (shipment.getTotalBillableWeightKg() != null) {
                     weights.add(new Chunk(" (Total: " + shipment.getTotalBillableWeightKg() + " kg)", regularFont));
                 }
                 document.add(weights);
 
+                if (shipment.getPaymentMode() == PaymentMode.COD && shipment.getCodAmount() != null) {
+                    PdfPTable codBox = new PdfPTable(1);
+                    codBox.setWidthPercentage(100);
+                    codBox.setSpacingBefore(6f);
+                    PdfPCell codCell = new PdfPCell(new Phrase(
+                            "PAIEMENT À LA LIVRAISON (COD) : " + shipment.getCodAmount() + " MAD", codFont));
+                    codCell.setHorizontalAlignment(Element.ALIGN_CENTER);
+                    codCell.setBackgroundColor(new Color(254, 242, 242));
+                    codCell.setPadding(5f);
+                    codBox.addCell(codCell);
+                    document.add(codBox);
+                }
+
                 Image barcodeImg = Image.getInstance(code128Png);
                 barcodeImg.setAlignment(Element.ALIGN_CENTER);
-                barcodeImg.setSpacingBefore(10f);
+                barcodeImg.setSpacingBefore(8f);
                 document.add(barcodeImg);
 
                 Paragraph codeText = new Paragraph(shipment.getTrackingCode(), codeFont);
                 codeText.setAlignment(Element.ALIGN_CENTER);
-                codeText.setSpacingAfter(8f);
+                codeText.setSpacingAfter(6f);
                 document.add(codeText);
 
                 Image qrImg = Image.getInstance(qrPng);
@@ -192,6 +203,9 @@ public class LabelGenerationService {
         BigDecimal totalWeight = shipment.getTotalBillableWeightKg() != null
                 ? shipment.getTotalBillableWeightKg()
                 : BigDecimal.ZERO;
+        String codLine = (shipment.getPaymentMode() == PaymentMode.COD && shipment.getCodAmount() != null)
+                ? "^FO30,210^A0N,26,26^FDCOD AMOUNT: " + shipment.getCodAmount() + " MAD^FS\n"
+                : "";
 
         String zpl = "^XA\n"
                 + "^FO30,30^A0N,36,36^FDSMARTLOGISTICS^FS\n"
@@ -199,9 +213,10 @@ public class LabelGenerationService {
                 + "^FO30,85^GB750,3,3^FS\n"
                 + "^FO30,105^A0N,24,24^FDORIG: " + sanitizeZpl(shipment.getOriginAddress()) + "^FS\n"
                 + "^FO30,140^A0N,24,24^FDDEST: " + sanitizeZpl(shipment.getDestinationAddress()) + "^FS\n"
-                + "^FO30,180^A0N,24,24^FDBILLABLE WT: " + totalWeight + " KG^FS\n"
-                + "^FO60,240^BY2,3,100^BCN,100,Y,N,N^FD" + shipment.getTrackingCode() + "^FS\n"
-                + "^FO580,220^BQN,2,5^FDQA," + shipment.getTrackingCode() + "^FS\n"
+                + "^FO30,175^A0N,24,24^FDBILLABLE WT: " + totalWeight + " KG^FS\n"
+                + codLine
+                + "^FO60,255^BY2,3,100^BCN,100,Y,N,N^FD" + shipment.getTrackingCode() + "^FS\n"
+                + "^FO580,235^BQN,2,5^FDQA," + shipment.getTrackingCode() + "^FS\n"
                 + "^XZ\n";
         return zpl.getBytes(StandardCharsets.UTF_8);
     }

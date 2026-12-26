@@ -37,7 +37,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({
             InvalidStatusTransitionException.class,
             ShipmentCancellationException.class,
-            ClientValidationException.class
+            ClientValidationException.class,
+            BusinessRuleException.class
     })
     public ResponseEntity<ErrorResponse> handleBusinessRule(RuntimeException ex, HttpServletRequest request) {
         return buildError(HttpStatus.BAD_REQUEST, ex.getMessage(), request.getRequestURI(), null);

@@ -52,6 +52,17 @@ public class Shipment {
     @Column(precision = 10, scale = 2)
     private BigDecimal totalBillableWeightKg;
 
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private PaymentMode paymentMode = PaymentMode.PREPAID;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal codAmount;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal codFeeAmount;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -66,6 +77,9 @@ public class Shipment {
         }
         if (this.status == null) {
             this.status = ShipmentStatus.CREATED;
+        }
+        if (this.paymentMode == null) {
+            this.paymentMode = PaymentMode.PREPAID;
         }
     }
 

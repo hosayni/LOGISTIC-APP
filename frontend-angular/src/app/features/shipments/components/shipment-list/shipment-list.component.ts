@@ -3,7 +3,9 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ShipmentService } from '../../services/shipment.service';
+import { ToastService } from '../../../../core/services/toast.service';
 import {
+  BulkImportReport,
   NotificationLogResponse,
   ShipmentResponse,
   ShipmentStatus
@@ -29,6 +31,7 @@ const NEXT_STATUSES: Record<ShipmentStatus, ShipmentStatus[]> = {
 })
 export class ShipmentListComponent implements OnInit {
   private readonly shipmentService = inject(ShipmentService);
+  private readonly toast = inject(ToastService);
 
   readonly shipments = signal<ShipmentResponse[]>([]);
   readonly notifications = signal<NotificationLogResponse[]>([]);
@@ -36,6 +39,11 @@ export class ShipmentListComponent implements OnInit {
   readonly loadingNotifications = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly showNotifications = signal(true);
+
+  readonly bulkImportOpen = signal(false);
+  readonly selectedCsvFile = signal<File | null>(null);
+  readonly importingCsv = signal(false);
+  readonly importReport = signal<BulkImportReport | null>(null);
 
   readonly trackingCodeFilter = signal('');
   readonly statusFilter = signal<ShipmentStatus | ''>('');
@@ -135,11 +143,14 @@ export class ShipmentListComponent implements OnInit {
     }
     this.shipmentService.updateStatus(shipment.id, newStatus as ShipmentStatus).subscribe({
       next: () => {
+        this.toast.success(`Statut de ${shipment.trackingCode} mis à jour : ${newStatus}`);
         this.loadShipments();
         this.loadNotifications();
       },
       error: (err) => {
-        this.errorMessage.set(err.error?.message || 'Transition de statut impossible.');
+        const msg = err.error?.message || 'Transition de statut impossible.';
+        this.errorMessage.set(msg);
+        this.toast.error(msg);
       }
     });
   }
@@ -151,16 +162,82 @@ export class ShipmentListComponent implements OnInit {
   cancelShipment(shipment: ShipmentResponse): void {
     this.shipmentService.cancelShipment(shipment.id).subscribe({
       next: () => {
+        this.toast.info(`Expédition ${shipment.trackingCode} annulée.`);
         this.loadShipments();
         this.loadNotifications();
       },
       error: (err) => {
-        this.errorMessage.set(err.error?.message || 'Annulation impossible.');
+        const msg = err.error?.message || 'Annulation impossible.';
+        this.errorMessage.set(msg);
+        this.toast.error(msg);
+      }
+    });
+  }
+
+  downloadLabel(shipment: ShipmentResponse): void {
+    this.shipmentService.downloadLabelPdf(shipment.id).subscribe({
+      next: (blob) => {
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `label-${shipment.trackingCode}.pdf`;
+        link.click();
+        window.URL.revokeObjectURL(url);
+        this.toast.success(`Étiquette PDF ${shipment.trackingCode} téléchargée.`);
+      },
+      error: () => {
+        this.toast.error("Impossible de télécharger l'étiquette PDF.");
+      }
+    });
+  }
+
+  createRmaReturn(shipment: ShipmentResponse): void {
+    this.shipmentService.createReturnRequest(shipment.id, 'Demande retour client (RMA)').subscribe({
+      next: (rma) => {
+        this.toast.success(`Retour RMA créé : ${rma.returnTrackingCode}`);
+        this.loadShipments();
+      },
+      error: (err) => {
+        this.toast.error(err.error?.message || 'Impossible de créer le retour RMA.');
+      }
+    });
+  }
+
+  openBulkImportModal(): void {
+    this.importReport.set(null);
+    this.selectedCsvFile.set(null);
+    this.bulkImportOpen.set(true);
+  }
+
+  onCsvSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.selectedCsvFile.set(input.files?.[0] ?? null);
+  }
+
+  submitBulkImport(): void {
+    const file = this.selectedCsvFile();
+    if (!file) {
+      return;
+    }
+    this.importingCsv.set(true);
+    this.shipmentService.bulkImportCsv(file).subscribe({
+      next: (report) => {
+        this.importReport.set(report);
+        this.importingCsv.set(false);
+        this.toast.success(`${report.createdCount}/${report.totalRows} expédition(s) importée(s).`);
+        this.loadShipments();
+      },
+      error: (err) => {
+        this.toast.error(err.error?.message || "Erreur lors de l'import CSV.");
+        this.importingCsv.set(false);
       }
     });
   }
 
   totalWeight(shipment: ShipmentResponse): number {
+    if (shipment.totalBillableWeightKg !== null && shipment.totalBillableWeightKg !== undefined) {
+      return shipment.totalBillableWeightKg;
+    }
     return shipment.parcels.reduce((acc, p) => acc + p.weightKg, 0);
   }
 

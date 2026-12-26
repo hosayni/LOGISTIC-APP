@@ -1,11 +1,13 @@
 package com.smartlogistics.shipment.dto;
 
+import com.smartlogistics.shipment.entity.PaymentMode;
 import com.smartlogistics.shipment.entity.Priority;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -26,6 +28,20 @@ public record ShipmentRequest(
 
         @NotEmpty(message = "Au moins un colis est requis")
         @Valid
-        List<ParcelRequest> parcels
+        List<ParcelRequest> parcels,
+
+        PaymentMode paymentMode,
+
+        BigDecimal codAmount
 ) {
+    public ShipmentRequest(
+            Long clientId,
+            String originAddress,
+            String destinationAddress,
+            Priority priority,
+            LocalDate estimatedDelivery,
+            List<ParcelRequest> parcels
+    ) {
+        this(clientId, originAddress, destinationAddress, priority, estimatedDelivery, parcels, PaymentMode.PREPAID, null);
+    }
 }

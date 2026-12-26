@@ -4,7 +4,9 @@ import com.smartlogistics.shipment.dto.*;
 import com.smartlogistics.shipment.entity.ShipmentStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 public interface ShipmentService {
@@ -25,7 +27,15 @@ public interface ShipmentService {
 
     ShipmentResponse updateStatus(Long id, StatusUpdateRequest request, String actorId);
 
+    ShipmentResponse updateCodAmount(Long id, BigDecimal codAmount);
+
     ShipmentResponse cancelShipment(Long id);
+
+    ReturnRequestResponse createReturnRequest(Long originalShipmentId, String reason);
+
+    List<ReturnRequestResponse> getReturnRequests(Long originalShipmentId);
+
+    BulkImportReport bulkImportCsv(MultipartFile file);
 
     List<StatusHistoryResponse> getStatusHistory(Long id);
 

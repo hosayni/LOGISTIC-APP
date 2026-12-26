@@ -16,7 +16,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -32,12 +35,15 @@ import java.util.*;
 public class ShipmentServiceImpl implements ShipmentService {
 
     private static final Map<ShipmentStatus, Set<ShipmentStatus>> ALLOWED_TRANSITIONS = buildTransitions();
+    private static final BigDecimal COD_FEE_RATE = new BigDecimal("0.02");
+    private static final BigDecimal COD_MIN_FEE = new BigDecimal("10.00");
 
     private final ShipmentRepository shipmentRepository;
     private final NotificationLogRepository notificationLogRepository;
     private final IdempotencyRecordRepository idempotencyRecordRepository;
     private final ShipmentStatusHistoryRepository statusHistoryRepository;
     private final OutboxEventRepository outboxEventRepository;
+    private final ReturnRequestRepository returnRequestRepository;
     private final ClientIntegrationService clientIntegrationService;
     private final ShipmentMapper shipmentMapper;
     private final VolumetricWeightService volumetricWeightService;
@@ -89,6 +95,17 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         validateClient(request.clientId());
 
+        PaymentMode paymentMode = request.paymentMode() != null ? request.paymentMode() : PaymentMode.PREPAID;
+        BigDecimal codAmount = null;
+        BigDecimal codFeeAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        if (paymentMode == PaymentMode.COD) {
+            if (request.codAmount() == null || request.codAmount().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessRuleException("Le montant COD doit être strictement positif en mode COD.");
+            }
+            codAmount = request.codAmount().setScale(2, RoundingMode.HALF_UP);
+            codFeeAmount = computeCodFee(codAmount);
+        }
+
         String trackingCode = generateUniqueTrackingCode();
         LocalDate estimatedDelivery = request.estimatedDelivery() != null
                 ? request.estimatedDelivery()
@@ -102,6 +119,9 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .priority(request.priority())
                 .status(ShipmentStatus.CREATED)
                 .estimatedDelivery(estimatedDelivery)
+                .paymentMode(paymentMode)
+                .codAmount(codAmount)
+                .codFeeAmount(codFeeAmount)
                 .build();
 
         BigDecimal totalBillableWeight = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -124,8 +144,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         shipment.setTotalBillableWeightKg(totalBillableWeight);
 
         Shipment saved = shipmentRepository.save(shipment);
-        log.info("Expédition créée [id={}, trackingCode={}, clientId={}, billableWeightKg={}]",
-                saved.getId(), saved.getTrackingCode(), saved.getClientId(), saved.getTotalBillableWeightKg());
+        log.info("Expédition créée [id={}, trackingCode={}, clientId={}, paymentMode={}, billableWeightKg={}]",
+                saved.getId(), saved.getTrackingCode(), saved.getClientId(),
+                saved.getPaymentMode(), saved.getTotalBillableWeightKg());
 
         recordStatusHistory(saved.getId(), null, ShipmentStatus.CREATED, "SHIPMENT_CREATED",
                 "client:" + saved.getClientId(), LocalDateTime.now());
@@ -233,6 +254,26 @@ public class ShipmentServiceImpl implements ShipmentService {
 
     @Override
     @Transactional
+    public ShipmentResponse updateCodAmount(Long id, BigDecimal codAmount) {
+        Shipment shipment = findShipmentOrThrow(id);
+        if (shipment.getStatus() != ShipmentStatus.CREATED && shipment.getStatus() != ShipmentStatus.ASSIGNED) {
+            throw new BusinessRuleException(
+                    "Modification du montant COD interdite au statut " + shipment.getStatus()
+                            + " (autorisée uniquement avant PICKED_UP).");
+        }
+        if (codAmount == null || codAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessRuleException("Le montant COD doit être strictement positif.");
+        }
+        BigDecimal normalized = codAmount.setScale(2, RoundingMode.HALF_UP);
+        shipment.setPaymentMode(PaymentMode.COD);
+        shipment.setCodAmount(normalized);
+        shipment.setCodFeeAmount(computeCodFee(normalized));
+        Shipment saved = shipmentRepository.save(shipment);
+        return shipmentMapper.toResponse(saved);
+    }
+
+    @Override
+    @Transactional
     public ShipmentResponse cancelShipment(Long id) {
         Shipment shipment = findShipmentOrThrow(id);
         ShipmentStatus currentStatus = shipment.getStatus();
@@ -258,6 +299,132 @@ public class ShipmentServiceImpl implements ShipmentService {
     }
 
     @Override
+    @Transactional
+    public ReturnRequestResponse createReturnRequest(Long originalShipmentId, String reason) {
+        Shipment original = findShipmentOrThrow(originalShipmentId);
+        if (original.getStatus() == ShipmentStatus.CANCELLED) {
+            throw new BusinessRuleException("Impossible de créer un retour RMA pour une expédition annulée.");
+        }
+
+        String returnCode = generateUniqueTrackingCode();
+        Shipment returnShipment = Shipment.builder()
+                .trackingCode(returnCode)
+                .clientId(original.getClientId())
+                .originAddress(original.getDestinationAddress())
+                .destinationAddress(original.getOriginAddress())
+                .priority(original.getPriority())
+                .status(ShipmentStatus.CREATED)
+                .estimatedDelivery(LocalDate.now().plusDays(original.getPriority() == Priority.EXPRESS ? 2 : 5))
+                .paymentMode(PaymentMode.PREPAID)
+                .codFeeAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                .totalBillableWeightKg(original.getTotalBillableWeightKg())
+                .build();
+
+        for (Parcel origParcel : original.getParcels()) {
+            Parcel copy = Parcel.builder()
+                    .weightKg(origParcel.getWeightKg())
+                    .volumeM3(origParcel.getVolumeM3())
+                    .fragile(origParcel.isFragile())
+                    .lengthCm(origParcel.getLengthCm())
+                    .widthCm(origParcel.getWidthCm())
+                    .heightCm(origParcel.getHeightCm())
+                    .volumetricDivisor(origParcel.getVolumetricDivisor())
+                    .volumetricWeightKg(origParcel.getVolumetricWeightKg())
+                    .billableWeightKg(origParcel.getBillableWeightKg())
+                    .build();
+            returnShipment.addParcel(copy);
+        }
+
+        Shipment savedReturn = shipmentRepository.save(returnShipment);
+        recordStatusHistory(savedReturn.getId(), null, ShipmentStatus.CREATED, "RMA_RETURN_CREATED",
+                "rma:" + original.getTrackingCode(), LocalDateTime.now());
+        enqueueOutboxEvent(savedReturn, null, ShipmentStatus.CREATED,
+                RabbitMQConfig.ROUTING_KEY_CREATED,
+                "Expédition retour RMA " + savedReturn.getTrackingCode() + " créée pour " + original.getTrackingCode());
+
+        ReturnRequest rma = ReturnRequest.builder()
+                .originalShipmentId(originalShipmentId)
+                .returnShipmentId(savedReturn.getId())
+                .reason(reason.trim())
+                .status(ReturnStatus.REQUESTED)
+                .createdAt(LocalDateTime.now())
+                .build();
+        ReturnRequest savedRma = returnRequestRepository.save(rma);
+
+        return new ReturnRequestResponse(
+                savedRma.getId(),
+                savedRma.getOriginalShipmentId(),
+                savedRma.getReturnShipmentId(),
+                savedReturn.getTrackingCode(),
+                savedRma.getReason(),
+                savedRma.getStatus(),
+                savedRma.getCreatedAt()
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ReturnRequestResponse> getReturnRequests(Long originalShipmentId) {
+        findShipmentOrThrow(originalShipmentId);
+        return returnRequestRepository.findByOriginalShipmentIdOrderByCreatedAtDesc(originalShipmentId)
+                .stream()
+                .map(rma -> {
+                    String returnCode = shipmentRepository.findById(rma.getReturnShipmentId())
+                            .map(Shipment::getTrackingCode)
+                            .orElse(null);
+                    return new ReturnRequestResponse(
+                            rma.getId(),
+                            rma.getOriginalShipmentId(),
+                            rma.getReturnShipmentId(),
+                            returnCode,
+                            rma.getReason(),
+                            rma.getStatus(),
+                            rma.getCreatedAt()
+                    );
+                })
+                .toList();
+    }
+
+    @Override
+    public BulkImportReport bulkImportCsv(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessRuleException("Le fichier CSV fourni est vide.");
+        }
+
+        int totalRows = 0;
+        List<String> createdCodes = new ArrayList<>();
+        List<BulkImportReport.BulkImportError> errors = new ArrayList<>();
+
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            int lineNumber = 0;
+            while ((line = reader.readLine()) != null) {
+                lineNumber++;
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                if (lineNumber == 1 && trimmed.toLowerCase(Locale.ROOT).startsWith("clientid")) {
+                    continue;
+                }
+                totalRows++;
+                try {
+                    ShipmentRequest req = parseCsvLine(trimmed);
+                    ShipmentResponse created = createShipment(req);
+                    createdCodes.add(created.trackingCode());
+                } catch (Exception ex) {
+                    errors.add(new BulkImportReport.BulkImportError(lineNumber, trimmed, ex.getMessage()));
+                }
+            }
+        } catch (Exception ex) {
+            throw new BusinessRuleException("Impossible de lire le fichier CSV : " + ex.getMessage());
+        }
+
+        return new BulkImportReport(totalRows, createdCodes.size(), createdCodes, errors);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<StatusHistoryResponse> getStatusHistory(Long id) {
         findShipmentOrThrow(id);
@@ -274,6 +441,55 @@ public class ShipmentServiceImpl implements ShipmentService {
                 ? notificationLogRepository.findTop50ByClientIdOrderByCreatedAtDesc(clientId)
                 : notificationLogRepository.findTop50ByOrderByCreatedAtDesc();
         return logs.stream().map(shipmentMapper::toNotificationResponse).toList();
+    }
+
+    private ShipmentRequest parseCsvLine(String line) {
+        String delimiter = line.contains(";") ? ";" : ",";
+        String[] cols = line.split(delimiter, -1);
+        if (cols.length < 6) {
+            throw new BusinessRuleException(
+                    "Colonnes insuffisantes (attendu: clientId,origin,dest,priority,weightKg,volumeM3 ou L,W,H)");
+        }
+        Long clientId = Long.parseLong(cols[0].trim());
+        String origin = cols[1].trim();
+        String destination = cols[2].trim();
+        if (origin.isBlank() || destination.isBlank()) {
+            throw new BusinessRuleException("Les adresses d'origine et de destination sont obligatoires.");
+        }
+        Priority priority = Priority.valueOf(cols[3].trim().toUpperCase(Locale.ROOT));
+        double weightKg = Double.parseDouble(cols[4].trim());
+        if (weightKg <= 0) {
+            throw new BusinessRuleException("Le poids doit être positif.");
+        }
+
+        ParcelRequest parcel;
+        PaymentMode paymentMode = PaymentMode.PREPAID;
+        BigDecimal codAmount = null;
+
+        if (cols.length >= 8 && !cols[6].trim().isEmpty() && !cols[7].trim().isEmpty()) {
+            BigDecimal length = new BigDecimal(cols[5].trim());
+            BigDecimal width = new BigDecimal(cols[6].trim());
+            BigDecimal height = new BigDecimal(cols[7].trim());
+            boolean fragile = cols.length > 8 && Boolean.parseBoolean(cols[8].trim());
+            if (cols.length > 9 && !cols[9].trim().isBlank()) {
+                paymentMode = PaymentMode.valueOf(cols[9].trim().toUpperCase(Locale.ROOT));
+            }
+            if (cols.length > 10 && !cols[10].trim().isBlank()) {
+                codAmount = new BigDecimal(cols[10].trim());
+            }
+            parcel = new ParcelRequest(weightKg, null, fragile, length, width, height, 5000);
+        } else {
+            double volumeM3 = Double.parseDouble(cols[5].trim());
+            boolean fragile = cols.length > 6 && Boolean.parseBoolean(cols[6].trim());
+            parcel = new ParcelRequest(weightKg, volumeM3, fragile);
+        }
+
+        return new ShipmentRequest(clientId, origin, destination, priority, null, List.of(parcel), paymentMode, codAmount);
+    }
+
+    private BigDecimal computeCodFee(BigDecimal codAmount) {
+        BigDecimal calculated = codAmount.multiply(COD_FEE_RATE).setScale(2, RoundingMode.HALF_UP);
+        return calculated.max(COD_MIN_FEE);
     }
 
     private void validateClient(Long clientId) {

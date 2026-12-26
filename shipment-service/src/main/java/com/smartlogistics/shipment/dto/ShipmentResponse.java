@@ -1,5 +1,6 @@
 package com.smartlogistics.shipment.dto;
 
+import com.smartlogistics.shipment.entity.PaymentMode;
 import com.smartlogistics.shipment.entity.Priority;
 import com.smartlogistics.shipment.entity.ShipmentStatus;
 
@@ -18,6 +19,9 @@ public record ShipmentResponse(
         ShipmentStatus status,
         LocalDate estimatedDelivery,
         BigDecimal totalBillableWeightKg,
+        PaymentMode paymentMode,
+        BigDecimal codAmount,
+        BigDecimal codFeeAmount,
         LocalDateTime createdAt,
         List<ParcelResponse> parcels
 ) {

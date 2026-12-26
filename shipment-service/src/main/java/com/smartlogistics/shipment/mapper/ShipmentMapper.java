@@ -1,13 +1,7 @@
 package com.smartlogistics.shipment.mapper;
 
-import com.smartlogistics.shipment.dto.NotificationLogResponse;
-import com.smartlogistics.shipment.dto.ParcelResponse;
-import com.smartlogistics.shipment.dto.ShipmentResponse;
-import com.smartlogistics.shipment.dto.StatusHistoryResponse;
-import com.smartlogistics.shipment.entity.NotificationLog;
-import com.smartlogistics.shipment.entity.Parcel;
-import com.smartlogistics.shipment.entity.Shipment;
-import com.smartlogistics.shipment.entity.ShipmentStatusHistory;
+import com.smartlogistics.shipment.dto.*;
+import com.smartlogistics.shipment.entity.*;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -29,6 +23,9 @@ public class ShipmentMapper {
                 shipment.getStatus(),
                 shipment.getEstimatedDelivery(),
                 shipment.getTotalBillableWeightKg(),
+                shipment.getPaymentMode(),
+                shipment.getCodAmount(),
+                shipment.getCodFeeAmount(),
                 shipment.getCreatedAt(),
                 parcelResponses
         );
