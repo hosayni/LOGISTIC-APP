@@ -1,13 +1,19 @@
+import { forkJoin, catchError, of } from 'rxjs';
+import { ActivatedRoute, Router } from '@angular/router';
+import { MissionShipmentComponent } from './mission-shipment.component';
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../../core/services/auth.service';
 import {
   Assignment,
   AssignmentStatus,
   AvailableVehicle,
+  DeliveryAttempt,
+  DeliveryProof,
   Driver,
   DriverStatus,
+  FailureReason,
   ShipmentSummary
 } from '../../models/driver.model';
 import { DriverService } from '../../services/driver.service';
@@ -17,18 +23,37 @@ type ActiveTab = 'drivers' | 'assignments' | 'missions';
 @Component({
   selector: 'app-drivers-page',
   standalone: true,
-  imports: [ReactiveFormsModule, DatePipe],
+  imports: [ReactiveFormsModule, DatePipe, MissionShipmentComponent],
   templateUrl: './drivers-page.component.html'
 })
-export class DriversPageComponent implements OnInit {
+export class DriversPageComponent implements OnInit, OnDestroy {
+  @ViewChild('cameraVideo') cameraVideo?: ElementRef<HTMLVideoElement>;
+
   private readonly fb = inject(FormBuilder);
   private readonly driverService = inject(DriverService);
   private readonly authService = inject(AuthService);
+  private cameraRequest = 0;
+  readonly openingCamera = signal(false);
+  private mediaStream: MediaStream | null = null;
 
   readonly userRole = computed(() => this.authService.userRole());
   readonly currentUser = computed(() => this.authService.currentUser());
   readonly isAdmin = computed(() => this.authService.userRole() === 'ADMIN');
   readonly isDriver = computed(() => this.authService.userRole() === 'DRIVER');
+
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  readonly profileOnly = this.route.snapshot.data['view'] === 'profile';
+  readonly showHistory = signal(this.route.snapshot.data['view'] === 'history');
+
+  selectHistory(history: boolean): void {
+    if (this.isDriver()) {
+      void this.router.navigateByUrl(history ? '/drivers/history' : '/drivers');
+      return;
+    }
+    this.parcelQuery.set('');
+    this.showHistory.set(history);
+  }
 
   readonly activeTab = signal<ActiveTab>('drivers');
   readonly loading = signal(false);
@@ -48,7 +73,37 @@ export class DriversPageComponent implements OnInit {
   readonly showDriverForm = signal(false);
   readonly editingDriverId = signal<number | null>(null);
 
+  readonly failingAssignment = signal<Assignment | null>(null);
+  readonly reassigningAssignment = signal<Assignment | null>(null);
+  readonly inspectingAssignment = signal<Assignment | null>(null);
+  readonly inspectedProofs = signal<DeliveryProof[]>([]);
+  readonly inspectedAttempts = signal<DeliveryAttempt[]>([]);
+  readonly loadingInspection = signal(false);
+  readonly podAssignment = signal<Assignment | null>(null);
+  readonly podProofs = signal<DeliveryProof[]>([]);
+  readonly selectedPodFile = signal<File | null>(null);
+  readonly podPreviewUrl = signal<string | null>(null);
+  readonly podRecipientName = signal('');
+  readonly loadingProofs = signal(false);
+  readonly cameraActive = signal(false);
+  readonly cameraError = signal<string | null>(null);
+  readonly otpEmail = signal('');
+  readonly otpCode = signal('');
+  readonly otpMessage = signal<string | null>(null);
+  readonly otpVerified = signal(false);
+  readonly hasSignature = signal(false);
+  readonly failPhotoFile = signal<File | null>(null);
+  private isSigning = false;
+  @ViewChild('signatureCanvas') signatureCanvas?: ElementRef<HTMLCanvasElement>;
+
   readonly driverStatuses: DriverStatus[] = ['AVAILABLE', 'ON_DELIVERY', 'OFF_DUTY'];
+  readonly failureReasons: { value: FailureReason; label: string }[] = [
+    { value: 'CUSTOMER_ABSENT', label: 'Client absent' },
+    { value: 'REFUSED', label: 'Colis refusé (retour à l’expéditeur)' },
+    { value: 'INVALID_ADDRESS', label: 'Adresse invalide / introuvable' },
+    { value: 'COD_UNAVAILABLE', label: 'Paiement à la livraison indisponible' },
+    { value: 'DAMAGED', label: 'Colis endommagé' }
+  ];
 
   readonly driverForm = this.fb.nonNullable.group({
     fullName: ['', [Validators.required, Validators.maxLength(150)]],
@@ -56,6 +111,10 @@ export class DriversPageComponent implements OnInit {
     phone: ['', [Validators.required, Validators.maxLength(40)]],
     licenseNumber: ['', [Validators.required, Validators.maxLength(60)]],
     licenseCategory: ['C', [Validators.required, Validators.maxLength(20)]],
+    licenseClasses: ['B,C', [Validators.maxLength(60)]],
+    licenseExpiryDate: [''],
+    maxDailyDrivingMinutes: [540, [Validators.min(60), Validators.max(720)]],
+    usedDrivingMinutesToday: [0, [Validators.min(0), Validators.max(720)]],
     status: ['AVAILABLE' as DriverStatus, Validators.required]
   });
 
@@ -64,6 +123,18 @@ export class DriversPageComponent implements OnInit {
     vehicleId: ['', [Validators.required, Validators.min(1)]],
     shipmentId: ['', [Validators.required, Validators.min(1)]],
     notes: ['', [Validators.maxLength(500)]]
+  });
+
+  readonly failForm = this.fb.nonNullable.group({
+    failureReason: ['CUSTOMER_ABSENT' as FailureReason, Validators.required],
+    failureNotes: ['', [Validators.maxLength(500)]],
+    rescheduledDate: ['']
+  });
+
+  readonly reassignForm = this.fb.nonNullable.group({
+    newDriverId: ['', [Validators.required, Validators.min(1)]],
+    newVehicleId: ['', [Validators.required, Validators.min(1)]],
+    reason: ['', [Validators.maxLength(300)]]
   });
 
   readonly availableDrivers = computed(() =>
@@ -111,6 +182,40 @@ export class DriversPageComponent implements OnInit {
     this.myMissions().filter((m) => m.status !== 'ACTIVE')
   );
 
+  readonly historyDetail = signal<{
+    id: number;
+    proofs?: DeliveryProof[] | null;
+    attempts?: DeliveryAttempt[] | null;
+  } | null>(null);
+
+  toggleHistoryDetail(id: number): void {
+    if (this.historyDetail()?.id === id) {
+      this.historyDetail.set(null);
+      return;
+    }
+    const request = { id };
+    this.historyDetail.set(request);
+    forkJoin({
+      proofs: this.driverService.getDeliveryProofs(id).pipe(catchError(() => of(null))),
+      attempts: this.driverService.getDeliveryAttempts(id).pipe(catchError(() => of(null)))
+    }).subscribe(result => {
+      if (this.historyDetail() === request) this.historyDetail.set({ id, ...result });
+    });
+  }
+
+  reasonLabel(reason: FailureReason): string {
+    return this.failureReasons.find(item => item.value === reason)?.label ?? reason;
+  }
+
+  readonly parcelQuery = signal('');
+  readonly visibleMissions = computed(() => {
+    const missions = this.showHistory() ? this.completedMissions() : this.activeMissions();
+    const query = this.parcelQuery().trim().replace(/^#/, '');
+    return query && this.isDriver()
+      ? missions.filter(m => String(m.shipmentId).includes(query))
+      : missions;
+  });
+
   ngOnInit(): void {
     if (this.isDriver()) {
       this.activeTab.set('missions');
@@ -121,8 +226,19 @@ export class DriversPageComponent implements OnInit {
     }
   }
 
+  ngOnDestroy(): void {
+    this.stopCamera();
+    const preview = this.podPreviewUrl();
+    if (preview) {
+      URL.revokeObjectURL(preview);
+    }
+  }
+
   switchTab(tab: ActiveTab): void {
     this.clearMessages();
+    this.failingAssignment.set(null);
+    this.reassigningAssignment.set(null);
+    this.closePodModal();
     this.activeTab.set(tab);
     if (tab === 'assignments' && this.isAdmin()) {
       this.loadAssignmentReferences();
@@ -165,7 +281,7 @@ export class DriversPageComponent implements OnInit {
 
   loadDriverMissions(): void {
     this.loading.set(true);
-    this.clearMessages();
+    this.errorMessage.set(null);
     const email = this.currentUser()?.email;
     if (!email) {
       this.loading.set(false);
@@ -192,6 +308,10 @@ export class DriversPageComponent implements OnInit {
     this.driverService.getDriverByEmail(email).subscribe({
       next: (driver) => {
         this.myDriverProfile.set(driver);
+        if (this.profileOnly) {
+          this.loading.set(false);
+          return;
+        }
         this.driverService.getAssignmentsByDriver(driver.id).subscribe({
           next: (missions) => {
             this.myMissions.set(missions);
@@ -228,6 +348,10 @@ export class DriversPageComponent implements OnInit {
       phone: '',
       licenseNumber: '',
       licenseCategory: 'C',
+      licenseClasses: 'B,C',
+      licenseExpiryDate: '',
+      maxDailyDrivingMinutes: 540,
+      usedDrivingMinutesToday: 0,
       status: 'AVAILABLE'
     });
     this.showDriverForm.set(true);
@@ -242,6 +366,10 @@ export class DriversPageComponent implements OnInit {
       phone: driver.phone,
       licenseNumber: driver.licenseNumber,
       licenseCategory: driver.licenseCategory,
+      licenseClasses: driver.licenseClasses ?? driver.licenseCategory,
+      licenseExpiryDate: driver.licenseExpiryDate ?? '',
+      maxDailyDrivingMinutes: driver.maxDailyDrivingMinutes ?? 540,
+      usedDrivingMinutesToday: driver.usedDrivingMinutesToday ?? 0,
       status: driver.status
     });
     this.showDriverForm.set(true);
@@ -259,7 +387,13 @@ export class DriversPageComponent implements OnInit {
     }
     this.submitting.set(true);
     this.clearMessages();
-    const payload = this.driverForm.getRawValue();
+    const raw = this.driverForm.getRawValue();
+    const payload = {
+      ...raw,
+      licenseExpiryDate: raw.licenseExpiryDate || null,
+      maxDailyDrivingMinutes: Number(raw.maxDailyDrivingMinutes),
+      usedDrivingMinutesToday: Number(raw.usedDrivingMinutesToday)
+    };
     const editingId = this.editingDriverId();
 
     const request$ = editingId
@@ -325,7 +459,7 @@ export class DriversPageComponent implements OnInit {
           this.submitting.set(false);
           this.assignmentForm.reset({ driverId: '', vehicleId: '', shipmentId: '', notes: '' });
           this.successMessage.set(
-            `Affectation #${created.id} créée avec succès ! Statuts synchronisés (chauffeur ON_DELIVERY, véhicule IN_USE, expédition ASSIGNED).`
+            `Affectation #${created.id} créée avec succès ! Statuts synchronisés (avec protection Saga rollback & idempotence).`
           );
           this.loadAdminData();
         },
@@ -334,7 +468,7 @@ export class DriversPageComponent implements OnInit {
           this.errorMessage.set(
             this.extractErrorMessage(
               err,
-              "Échec de l'affectation. Vérifiez la disponibilité du chauffeur et des services distants."
+              "Échec de l'affectation. Vérifiez la disponibilité, le permis, la capacité et les services distants."
             )
           );
         }
@@ -342,28 +476,471 @@ export class DriversPageComponent implements OnInit {
   }
 
   completeAssignment(assignment: Assignment): void {
-    if (!confirm(`Clôturer la mission #${assignment.id} et libérer le chauffeur et le véhicule ?`)) {
+    this.openPodModal(assignment);
+  }
+
+  openPodModal(assignment: Assignment): void {
+    this.clearMessages();
+    this.failingAssignment.set(null);
+    this.reassigningAssignment.set(null);
+    this.podAssignment.set(assignment);
+    this.selectedPodFile.set(null);
+    this.podPreviewUrl.set(null);
+    this.podRecipientName.set('');
+    this.podProofs.set([]);
+    this.loadingProofs.set(true);
+    this.driverService.getDeliveryProofs(assignment.id).subscribe({
+      next: (proofs) => {
+        if (this.podAssignment() !== assignment) return;
+        this.podProofs.set(proofs);
+        this.loadingProofs.set(false);
+      },
+      error: () => {
+        this.podProofs.set([]);
+        this.loadingProofs.set(false);
+      }
+    });
+  }
+
+  closePodModal(): void {
+    this.stopCamera();
+    this.cameraError.set(null);
+    const preview = this.podPreviewUrl();
+    if (preview) {
+      URL.revokeObjectURL(preview);
+    }
+    this.podAssignment.set(null);
+    this.selectedPodFile.set(null);
+    this.podPreviewUrl.set(null);
+    this.podRecipientName.set('');
+    this.podProofs.set([]);
+  }
+
+  async startCamera(): Promise<void> {
+    this.cameraError.set(null);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      this.cameraError.set(
+        "La caméra n'est pas accessible dans ce navigateur (utilisez HTTPS ou localhost)."
+      );
       return;
     }
-    this.clearMessages();
-    this.driverService.completeAssignment(assignment.id).subscribe({
-      next: () => {
-        this.successMessage.set(
-          `Mission #${assignment.id} clôturée. Chauffeur et véhicule automatiquement libérés (AVAILABLE).`
-        );
-        if (this.activeTab() === 'missions') {
-          this.loadDriverMissions();
+    try {
+      this.stopCamera();
+      const request = this.cameraRequest;
+      this.openingCamera.set(true);
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      if (request !== this.cameraRequest) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      this.openingCamera.set(false);
+      this.mediaStream = stream;
+      this.cameraActive.set(true);
+      setTimeout(() => {
+        const video = this.cameraVideo?.nativeElement;
+        if (video && this.mediaStream) {
+          video.srcObject = this.mediaStream;
+          video.play().catch(() => {});
         }
-        if (this.isAdmin()) {
-          this.loadAdminData();
+      }, 0);
+    } catch {
+      this.openingCamera.set(false);
+      this.cameraActive.set(false);
+      this.cameraError.set(
+        "Impossible d'ouvrir la caméra. Vérifiez l'autorisation caméra dans le navigateur."
+      );
+    }
+  }
+
+  stopCamera(): void {
+    this.cameraRequest++;
+    this.openingCamera.set(false);
+    if (this.mediaStream) {
+      for (const track of this.mediaStream.getTracks()) {
+        track.stop();
+      }
+      this.mediaStream = null;
+    }
+    this.cameraActive.set(false);
+  }
+
+  capturePhoto(): void {
+    const video = this.cameraVideo?.nativeElement;
+    if (!video || !video.videoWidth) {
+      this.cameraError.set('Caméra en cours de chargement, réessayez dans 1 seconde.');
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return;
+    }
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    // Horodatage anti-fraude incrusté sur la photo en temps réel
+    const stamp = `SmartLogistics ePOD • ${new Date().toLocaleString()}`;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(0, canvas.height - 36, canvas.width, 36);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText(stamp, 12, canvas.height - 12);
+
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          this.cameraError.set('Erreur lors de la capture de la photo.');
+          return;
+        }
+        const file = new File([blob], `colis-live-${Date.now()}.jpg`, { type: 'image/jpeg' });
+        const prev = this.podPreviewUrl();
+        if (prev) {
+          URL.revokeObjectURL(prev);
+        }
+        this.selectedPodFile.set(file);
+        this.podPreviewUrl.set(URL.createObjectURL(file));
+        this.stopCamera();
+      },
+      'image/jpeg',
+      0.88
+    );
+  }
+
+  retakePhoto(): void {
+    const prev = this.podPreviewUrl();
+    if (prev) {
+      URL.revokeObjectURL(prev);
+    }
+    this.selectedPodFile.set(null);
+    this.podPreviewUrl.set(null);
+    this.startCamera();
+  }
+
+  onPodRecipientInput(event: Event): void {
+    this.podRecipientName.set((event.target as HTMLInputElement).value);
+  }
+
+  onOtpEmailInput(event: Event): void {
+    this.otpEmail.set((event.target as HTMLInputElement).value);
+  }
+
+  onOtpCodeInput(event: Event): void {
+    this.otpCode.set((event.target as HTMLInputElement).value);
+  }
+
+  sendOtp(): void {
+    const target = this.podAssignment();
+    const email = this.otpEmail().trim();
+    if (!target || !email) {
+      this.errorMessage.set('Veuillez saisir l’email du destinataire pour envoyer le code OTP.');
+      return;
+    }
+    this.submitting.set(true);
+    this.otpMessage.set(null);
+    this.clearMessages();
+    this.driverService.sendDeliveryOtp(target.id, email).subscribe({
+      next: (res) => {
+        this.submitting.set(false);
+        this.otpMessage.set(res.message);
+      },
+      error: (err) => {
+        this.submitting.set(false);
+        this.errorMessage.set(this.extractErrorMessage(err, "Impossible d'envoyer le code OTP."));
+      }
+    });
+  }
+
+  verifyOtp(): void {
+    const target = this.podAssignment();
+    const code = this.otpCode().trim();
+    if (!target || !/^\d{6}$/.test(code)) {
+      this.errorMessage.set('Le code OTP doit contenir exactement 6 chiffres.');
+      return;
+    }
+    this.submitting.set(true);
+    this.otpMessage.set(null);
+    this.clearMessages();
+    this.driverService.verifyDeliveryOtp(target.id, code, this.podRecipientName()).subscribe({
+      next: (res) => {
+        this.submitting.set(false);
+        this.otpMessage.set(res.message);
+        this.otpVerified.set(res.verified);
+      },
+      error: (err) => {
+        this.submitting.set(false);
+        this.errorMessage.set(this.extractErrorMessage(err, 'Échec de vérification du code OTP.'));
+      }
+    });
+  }
+
+  startSignature(event: PointerEvent): void {
+    const canvas = this.signatureCanvas?.nativeElement;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const pos = this.getCanvasCoords(canvas, event);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pos.x, pos.y);
+    this.isSigning = true;
+    this.hasSignature.set(true);
+  }
+
+  drawSignature(event: PointerEvent): void {
+    if (!this.isSigning) return;
+    const canvas = this.signatureCanvas?.nativeElement;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const pos = this.getCanvasCoords(canvas, event);
+    ctx.lineTo(pos.x, pos.y);
+    ctx.stroke();
+  }
+
+  private getCanvasCoords(canvas: HTMLCanvasElement, event: PointerEvent): { x: number; y: number } {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width ? canvas.width / rect.width : 1;
+    const scaleY = rect.height ? canvas.height / rect.height : 1;
+    return {
+      x: (event.clientX - rect.left) * scaleX,
+      y: (event.clientY - rect.top) * scaleY
+    };
+  }
+
+  endSignature(): void {
+    this.isSigning = false;
+  }
+
+  clearSignature(): void {
+    const canvas = this.signatureCanvas?.nativeElement;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    this.hasSignature.set(false);
+  }
+
+  uploadSignature(): void {
+    const target = this.podAssignment();
+    const canvas = this.signatureCanvas?.nativeElement;
+    if (!target || !canvas || !this.hasSignature()) {
+      this.errorMessage.set('Veuillez d’abord signer dans le cadre.');
+      return;
+    }
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const file = new File([blob], `signature-${Date.now()}.png`, { type: 'image/png' });
+      this.submitting.set(true);
+      this.driverService.uploadDeliveryProof(target.id, file, this.podRecipientName(), 'SIGNATURE').subscribe({
+        next: (proof) => {
+          this.submitting.set(false);
+          this.podProofs.update((list) => [proof, ...list]);
+          this.successMessage.set('Signature enregistrée comme preuve ePOD.');
+          this.clearSignature();
+        },
+        error: (err) => {
+          this.submitting.set(false);
+          this.errorMessage.set(this.extractErrorMessage(err, "Échec de l'enregistrement de la signature."));
+        }
+      });
+    }, 'image/png');
+  }
+
+  onFailPhotoSelected(event: Event): void {
+    const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+    this.failPhotoFile.set(file);
+  }
+
+  uploadPodPhoto(completeAfter = false): void {
+    const target = this.podAssignment();
+    const file = this.selectedPodFile();
+    if (!target || !file) {
+      this.errorMessage.set('Veuillez choisir ou prendre une photo du colis.');
+      return;
+    }
+    this.submitting.set(true);
+    this.clearMessages();
+    this.driverService.uploadDeliveryProof(target.id, file, this.podRecipientName()).subscribe({
+      next: (proof) => {
+        this.podProofs.update((list) => [proof, ...list]);
+        this.selectedPodFile.set(null);
+        const prev = this.podPreviewUrl();
+        if (prev) {
+          URL.revokeObjectURL(prev);
+        }
+        this.podPreviewUrl.set(null);
+        if (completeAfter) {
+          this.finalizeCompletion(target);
+        } else {
+          this.submitting.set(false);
+          this.successMessage.set('Photo du colis enregistrée avec succès.');
         }
       },
       error: (err) => {
+        this.submitting.set(false);
         this.errorMessage.set(
-          this.extractErrorMessage(err, 'Impossible de clôturer cette affectation.')
+          this.extractErrorMessage(err, "Échec de l'upload de la photo du colis (JPG/PNG/WEBP, max 5 Mo).")
         );
       }
     });
+  }
+
+  finalizeCompletion(target: Assignment): void {
+    this.submitting.set(true);
+    this.driverService.completeAssignment(target.id, true).subscribe({
+      next: () => {
+        this.submitting.set(false);
+        this.closePodModal();
+        this.successMessage.set(
+          `Livraison #${target.id} confirmée. Photo enregistrée.`
+        );
+        this.refreshCurrentView();
+      },
+      error: (err) => {
+        this.submitting.set(false);
+        this.errorMessage.set(
+          this.extractErrorMessage(err, 'Veuillez d’abord uploader une photo du colis avant de clôturer.')
+        );
+      }
+    });
+  }
+
+  proofFileUrl(proof: DeliveryProof): string {
+    return this.driverService.getProofFileUrl(proof.downloadUrl);
+  }
+
+  openProofsModal(assignment: Assignment): void {
+    this.clearMessages();
+    this.failingAssignment.set(null);
+    this.reassigningAssignment.set(null);
+    this.closePodModal();
+    this.inspectingAssignment.set(assignment);
+    this.inspectedProofs.set([]);
+    this.inspectedAttempts.set([]);
+    this.loadingInspection.set(true);
+    forkJoin({
+      proofs: this.driverService.getDeliveryProofs(assignment.id).pipe(catchError(() => of([]))),
+      attempts: this.driverService.getDeliveryAttempts(assignment.id).pipe(catchError(() => of([])))
+    }).subscribe(({ proofs, attempts }) => {
+      if (this.inspectingAssignment()?.id !== assignment.id) return;
+      this.inspectedProofs.set(proofs);
+      this.inspectedAttempts.set(attempts);
+      this.loadingInspection.set(false);
+    });
+  }
+
+  closeProofsModal(): void {
+    this.inspectingAssignment.set(null);
+    this.inspectedProofs.set([]);
+    this.inspectedAttempts.set([]);
+  }
+
+  openFailModal(assignment: Assignment): void {
+    this.clearMessages();
+    this.reassigningAssignment.set(null);
+    this.failPhotoFile.set(null);
+    this.failingAssignment.set(assignment);
+    this.failForm.reset({
+      failureReason: 'CUSTOMER_ABSENT',
+      failureNotes: '',
+      rescheduledDate: ''
+    });
+  }
+
+  submitFail(): void {
+    const target = this.failingAssignment();
+    if (!target || this.failForm.invalid) {
+      return;
+    }
+    this.submitting.set(true);
+    this.clearMessages();
+    const photo = this.failPhotoFile();
+    const finishFail = (evidencePhotoKey?: string) => {
+      const raw = this.failForm.getRawValue();
+      this.driverService
+        .failAssignment(target.id, {
+          failureReason: raw.failureReason,
+          failureNotes: raw.failureNotes?.trim() || undefined,
+          rescheduledDate: raw.rescheduledDate || null,
+          evidencePhotoKey: evidencePhotoKey ?? null
+        })
+        .subscribe({
+          next: (attempt) => {
+            this.submitting.set(false);
+            this.failPhotoFile.set(null);
+            this.failingAssignment.set(null);
+            this.successMessage.set(
+              `Échec enregistré (tentative ${attempt.attemptNumber}/${attempt.maxAttempts}) · ${attempt.nextAction === 'RETURN_TO_SENDER' ? 'Retour à l’expéditeur' : 'Nouvelle tentative le lendemain'}. Chauffeur et véhicule libérés.`
+            );
+            this.refreshCurrentView();
+          },
+          error: (err) => {
+            this.submitting.set(false);
+            this.errorMessage.set(
+              this.extractErrorMessage(err, "Impossible d'enregistrer l'échec de livraison.")
+            );
+          }
+        });
+    };
+
+    if (photo) {
+      this.driverService.uploadDeliveryProof(target.id, photo, undefined, 'PHOTO').subscribe({
+        next: (proof) => finishFail(proof.storageKey ?? proof.originalFilename),
+        error: () => finishFail(undefined)
+      });
+    } else {
+      finishFail(undefined);
+    }
+  }
+
+  openReassignModal(assignment: Assignment): void {
+    this.clearMessages();
+    this.failingAssignment.set(null);
+    this.reassigningAssignment.set(assignment);
+    this.reassignForm.reset({
+      newDriverId: String(assignment.driverId),
+      newVehicleId: String(assignment.vehicleId),
+      reason: ''
+    });
+    this.loadAssignmentReferences();
+  }
+
+  submitReassign(): void {
+    const target = this.reassigningAssignment();
+    if (!target || this.reassignForm.invalid) {
+      return;
+    }
+    this.submitting.set(true);
+    this.clearMessages();
+    const raw = this.reassignForm.getRawValue();
+    this.driverService
+      .reassignAssignment(target.id, {
+        newDriverId: Number(raw.newDriverId),
+        newVehicleId: Number(raw.newVehicleId),
+        reason: raw.reason?.trim() || undefined
+      })
+      .subscribe({
+        next: () => {
+          this.submitting.set(false);
+          this.reassigningAssignment.set(null);
+          this.successMessage.set(
+            `Mission #${target.id} réaffectée en urgence avec succès. Ancien binôme libéré.`
+          );
+          this.refreshCurrentView();
+        },
+        error: (err) => {
+          this.submitting.set(false);
+          this.errorMessage.set(
+            this.extractErrorMessage(err, 'Impossible de réaffecter cette mission.')
+          );
+        }
+      });
   }
 
   onSearch(event: Event): void {
@@ -379,9 +956,59 @@ export class DriversPageComponent implements OnInit {
   }
 
   vehicleLabel(vehicle: AvailableVehicle): string {
-    const plate = vehicle.plateNumber ?? vehicle.registrationNumber ?? `#${vehicle.id}`;
+    const plate = vehicle.licensePlate ?? vehicle.plateNumber ?? vehicle.registrationNumber ?? `#${vehicle.id}`;
     const desc = [vehicle.brand, vehicle.model, vehicle.type].filter(Boolean).join(' ');
     return desc ? `${plate} — ${desc}` : plate;
+  }
+
+  formatMinutes(minutes?: number): string {
+    const m = minutes ?? 540;
+    const h = Math.floor(m / 60);
+    const rem = m % 60;
+    return `${h}h${rem.toString().padStart(2, '0')}`;
+  }
+
+  driverInitials(name?: string): string {
+    if (!name) return 'DR';
+    return name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('');
+  }
+
+  hosPercent(driver: Driver): number {
+    const max = driver.maxDailyDrivingMinutes ?? 540;
+    const rem = driver.remainingDrivingMinutes ?? max;
+    if (max <= 0) return 0;
+    return Math.min(100, Math.max(0, Math.round((rem / max) * 100)));
+  }
+
+  driverStatusLabel(status: DriverStatus): string {
+    switch (status) {
+      case 'AVAILABLE':
+        return 'Disponible';
+      case 'ON_DELIVERY':
+        return 'En livraison';
+      case 'OFF_DUTY':
+        return 'Hors service';
+    }
+  }
+
+  assignmentStatusLabel(status: AssignmentStatus): string {
+    switch (status) {
+      case 'ACTIVE':
+        return 'En cours';
+      case 'COMPLETED':
+        return 'Livrée';
+      case 'FAILED':
+        return 'Échouée';
+      case 'RETURN_TO_SENDER':
+        return 'Retour expéditeur';
+      case 'CANCELLED':
+        return 'Annulée';
+    }
   }
 
   driverStatusBadgeClass(status: DriverStatus): string {
@@ -401,8 +1028,21 @@ export class DriversPageComponent implements OnInit {
         return 'bg-sky-50 text-sky-700 border-sky-200';
       case 'COMPLETED':
         return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      case 'FAILED':
+        return 'bg-amber-50 text-amber-800 border-amber-200';
+      case 'RETURN_TO_SENDER':
+        return 'bg-purple-50 text-purple-800 border-purple-200';
       case 'CANCELLED':
         return 'bg-rose-50 text-rose-700 border-rose-200';
+    }
+  }
+
+  private refreshCurrentView(): void {
+    if (this.activeTab() === 'missions') {
+      this.loadDriverMissions();
+    }
+    if (this.isAdmin()) {
+      this.loadAdminData();
     }
   }
 

@@ -2,7 +2,7 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin, finalize, interval, map, switchMap } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
@@ -26,7 +26,7 @@ export class TrackingSearchComponent {
   readonly authService = inject(AuthService);
   private readonly trackingService = inject(TrackingService);
   private readonly destroyRef = inject(DestroyRef);
-  trackingCode = '';
+  trackingCode = inject(ActivatedRoute).snapshot.queryParamMap.get('code') ?? '';
   readonly publicLink = signal('');
   readonly loading = signal(false);
   readonly error = signal('');
@@ -39,6 +39,10 @@ export class TrackingSearchComponent {
 
   constructor() {
     interval(5000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refresh());
+  }
+
+  ngOnInit(): void {
+    if (this.trackingCode) this.search();
   }
 
   search(): void {

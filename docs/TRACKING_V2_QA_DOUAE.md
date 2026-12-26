@@ -1,8 +1,8 @@
 # Tracking V2 — diagnostic QA Azure et intégration locale
 
-**Responsable Tracking : ZOUIZINE DOUAE**  
-**Date du contrôle : 26 décembre 2026**  
-**Branche : fix/tracking-v2-integration-douae**  
+**Responsable Tracking : ZOUIZINE DOUAE**
+**Date du contrôle : 26 décembre 2026**
+**Branche : fix/tracking-v2-integration-douae**
 Base : main, commit `9b60785`. La PR #8 est déjà fusionnée.
 
 ## Incident Azure : SL-C5DEB6B4
@@ -78,3 +78,9 @@ Le test CI utilise un serveur HTTP de contrat Shipment et une base H2 pour repro
 8. Passer le statut à DELIVERED dans Expéditions; la position publique disparaît et toute nouvelle télémétrie est refusée.
 
 Les captures et le journal de vérification réelle sont conservés localement sous `tracking-service/target/qa-evidence/`. Des données de démonstration distinctes ont été créées sur Azure (client id 1, expédition id 1, `SL-147D4C28`), sans modifier l'expédition de test du responsable `SL-C5DEB6B4`. Le scénario de cette expédition démo Azure a été interrompu au premier 503. Il doit être repris après rétablissement du service et déploiement des corrections.
+
+### Vérification navigateur locale complémentaire
+
+Chrome a créé une deuxième expédition de démonstration, SL-8F56235A, depuis le vrai formulaire Angular. Recherche Tracking, création de géofences, génération et copie du lien, six positions du simulateur, carte publique desktop et mobile, vérification des interfaces CLIENT et DRIVER, effacement et recherche vide ont réussi. Aucune exception JavaScript détectée. Le test local n'incluait pas de route Driver; la recherche d'affectation a donc renvoyé 404 et le bouton GPS réel est resté désactivé. La géolocalisation réelle d'un chauffeur affecté doit être vérifiée collectivement en HTTPS.
+
+Le main a évolué avec la fusion de Driver V2 (a8b0645). Le seul conflit de la PR concernait le composant Tracking Search. La navigation par paramètre code du module Driver a été conservée dans Tracking lors de la mise à jour de la branche.

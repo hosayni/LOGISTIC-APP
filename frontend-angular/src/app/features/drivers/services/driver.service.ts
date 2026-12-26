@@ -1,14 +1,20 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, catchError, map, of } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
   Assignment,
   AssignmentRequest,
   AvailableVehicle,
+  DeliveryAttempt,
+  DeliveryProof,
   Driver,
   DriverRequest,
   DriverStatus,
+  FailDeliveryRequest,
+  OtpStatusResponse,
+  ProofType,
+  ReassignRequest,
   ShipmentSummary
 } from '../models/driver.model';
 
@@ -58,12 +64,69 @@ export class DriverService {
     return this.http.get<Assignment[]>(`${this.assignmentsUrl}/driver/${driverId}`);
   }
 
-  createAssignment(payload: AssignmentRequest): Observable<Assignment> {
-    return this.http.post<Assignment>(this.assignmentsUrl, payload);
+  createAssignment(payload: AssignmentRequest, idempotencyKey?: string): Observable<Assignment> {
+    const key = idempotencyKey ?? (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : undefined);
+    const headers = key ? new HttpHeaders({ 'Idempotency-Key': key }) : undefined;
+    return this.http.post<Assignment>(this.assignmentsUrl, payload, { headers });
   }
 
-  completeAssignment(id: number): Observable<Assignment> {
-    return this.http.patch<Assignment>(`${this.assignmentsUrl}/${id}/complete`, {});
+  completeAssignment(id: number, podRequired = false): Observable<Assignment> {
+    return this.http.patch<Assignment>(
+      `${this.assignmentsUrl}/${id}/complete`,
+      {},
+      { params: { podRequired: String(podRequired) } }
+    );
+  }
+
+  uploadDeliveryProof(
+    assignmentId: number,
+    file: File,
+    recipientName?: string,
+    proofType: ProofType = 'PHOTO'
+  ): Observable<DeliveryProof> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('proofType', proofType);
+    if (recipientName?.trim()) {
+      formData.append('recipientName', recipientName.trim());
+    }
+    return this.http.post<DeliveryProof>(`${this.assignmentsUrl}/${assignmentId}/pod/upload`, formData);
+  }
+
+  sendDeliveryOtp(assignmentId: number, recipientEmail: string): Observable<OtpStatusResponse> {
+    return this.http.post<OtpStatusResponse>(
+      `${this.assignmentsUrl}/${assignmentId}/pod/send-otp`,
+      { recipientEmail }
+    );
+  }
+
+  verifyDeliveryOtp(assignmentId: number, code: string, recipientName?: string): Observable<OtpStatusResponse> {
+    return this.http.post<OtpStatusResponse>(
+      `${this.assignmentsUrl}/${assignmentId}/pod/verify-otp`,
+      { code, recipientName: recipientName?.trim() || undefined }
+    );
+  }
+
+  getDeliveryProofs(assignmentId: number): Observable<DeliveryProof[]> {
+    return this.http.get<DeliveryProof[]>(`${this.assignmentsUrl}/${assignmentId}/pod`);
+  }
+
+  getProofFileUrl(downloadUrl: string): string {
+    return downloadUrl.startsWith('http')
+      ? downloadUrl
+      : `${environment.apiUrl.replace(/\/api$/, '')}${downloadUrl}`;
+  }
+
+  failAssignment(id: number, payload: FailDeliveryRequest): Observable<DeliveryAttempt> {
+    return this.http.post<DeliveryAttempt>(`${this.assignmentsUrl}/${id}/fail`, payload);
+  }
+
+  getDeliveryAttempts(id: number): Observable<DeliveryAttempt[]> {
+    return this.http.get<DeliveryAttempt[]>(`${this.assignmentsUrl}/${id}/attempts`);
+  }
+
+  reassignAssignment(id: number, payload: ReassignRequest): Observable<Assignment> {
+    return this.http.post<Assignment>(`${this.assignmentsUrl}/${id}/reassign`, payload);
   }
 
   getAvailableVehicles(): Observable<AvailableVehicle[]> {

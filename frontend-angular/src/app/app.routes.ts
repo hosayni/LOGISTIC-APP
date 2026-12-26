@@ -40,7 +40,7 @@ export const routes: Routes = [
       },
       {
         path: 'vehicles',
-        canActivate: [roleGuard(['ADMIN', 'DRIVER'])],
+        canActivate: [roleGuard(['ADMIN'])],
         loadChildren: () =>
           import('./features/vehicles/vehicles.routes').then((m) => m.VEHICLES_ROUTES)
       },

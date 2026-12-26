@@ -1,5 +1,6 @@
 package com.smartlogistics.driver.client;
 
+import com.smartlogistics.driver.dto.VehicleComplianceDto;
 import com.smartlogistics.driver.dto.VehicleDto;
 import com.smartlogistics.driver.dto.VehicleStatusUpdateRequest;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -15,6 +16,9 @@ public interface VehicleFeignClient {
 
     @GetMapping("/{id}")
     VehicleDto getVehicleById(@PathVariable("id") Long id);
+
+    @GetMapping("/{id}/compliance-status")
+    VehicleComplianceDto getVehicleComplianceStatus(@PathVariable("id") Long id);
 
     @GetMapping("/available")
     List<VehicleDto> getAvailableVehicles();
