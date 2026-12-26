@@ -8,6 +8,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { TrackingService } from '../../services/tracking.service';
 import { TrackingMapComponent } from '../tracking-map/tracking-map.component';
+import { TrackingSimulationComponent } from '../tracking-simulation/tracking-simulation.component';
 import { TrackingOperationsComponent } from '../tracking-operations/tracking-operations.component';
 import {
   TrackingEvent,
@@ -18,7 +19,7 @@ import {
 @Component({
   selector: 'app-tracking-search',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TrackingMapComponent, TrackingOperationsComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TrackingMapComponent, TrackingOperationsComponent, TrackingSimulationComponent],
   templateUrl: './tracking-search.component.html',
   styleUrl: './tracking-search.component.css'
 })

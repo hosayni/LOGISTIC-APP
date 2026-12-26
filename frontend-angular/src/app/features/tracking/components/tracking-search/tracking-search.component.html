@@ -249,4 +249,7 @@
 
   }
 
+  @if (authService.hasRole(['ADMIN'])) {
+    <app-tracking-simulation />
+  }
 </div>
