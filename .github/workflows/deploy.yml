@@ -1,0 +1,52 @@
+name: Deploy to Production VM
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows:
+      - Docker Publish
+    types:
+      - completed
+    branches:
+      - main
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy via SSH
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && vars.ENABLE_AUTO_DEPLOY == 'true')
+    steps:
+      - name: Deploy SmartLogistics stack on remote VM
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          port: ${{ secrets.VM_PORT || 22 }}
+          script: |
+            set -euo pipefail
+            cd "${DEPLOY_PATH:-/opt/smartlogistics}"
+            git pull --ff-only origin main
+            docker compose -f docker-compose.prod.yml --env-file .env.prod pull
+            docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans
+
+            echo "Vérification de santé de api-gateway (http://localhost:8080/actuator/health)..."
+            for i in $(seq 1 20); do
+              if curl -fsS http://localhost:8080/actuator/health | grep -q '"status":"UP"'; then
+                echo "API Gateway est UP !"
+                docker image prune -f
+                exit 0
+              fi
+              echo "Tentative ${i}/20 : en attente de api-gateway..."
+              sleep 5
+            done
+
+            echo "ÉCHEC : api-gateway n'a pas répondu UP dans le délai imparti."
+            docker compose -f docker-compose.prod.yml ps
+            exit 1
