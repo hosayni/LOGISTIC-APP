@@ -27,6 +27,10 @@ export interface ShipmentTrackingSummary {
   lastLocation: string;
   lastUpdate: string;
   estimatedDelivery: string | null;
+  estimatedArrival?: string | null;
+  etaSource?: string | null;
+  lastGeofence?: string | null;
+  geofenceInside?: boolean | null;
   delayed: boolean;
 }
 

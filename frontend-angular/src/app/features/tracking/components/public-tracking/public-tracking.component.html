@@ -1,0 +1,27 @@
+<main class="tracking">
+  <header><strong>LOGISTIC-APP</strong><span>Suivi de livraison</span></header>
+  <h1>Votre colis, en temps réel</h1>
+  @if (error()) { <p class="notice" role="alert">{{ error() }}</p> }
+  @else if (view(); as shipment) {
+    <p role="status">{{ connected() ? "Connecté en direct" : "Connexion en cours…" }}</p>
+    <section class="summary">
+      <div><small>Statut actuel</small><h2>{{ labels[shipment.status] }}</h2></div>
+      <div><small>Livraison estimée</small><h2>{{ (shipment.estimatedArrival || shipment.estimatedDelivery) ? ((shipment.estimatedArrival || shipment.estimatedDelivery) | date:'medium') : 'À confirmer' }}</h2></div>
+      @if (shipment.etaSource) { <div><small>Calcul ETA</small><strong>{{ shipment.etaSource }}</strong></div> }
+      @if (shipment.delayed) { <p class="notice">Retard signalé</p> }
+    </section>
+  } @else { <p role="status">Chargement du suivi…</p> }
+  <div class="grid" [hidden]="!view()">
+    <section class="panel">
+      <h2>Position du véhicule</h2>
+      @if (view()?.latitude === null) { <p>Position indisponible.</p> }
+      <div #map class="map" aria-label="Carte de suivi"></div>
+    </section>
+    <section class="panel">
+      <h2>Historique</h2>
+      @for (event of view()?.events; track $index) {
+        <div class="event"><strong>{{ labels[event.status] }}</strong><small>{{ event.timestamp | date:'medium' }}</small></div>
+      }
+    </section>
+  </div>
+</main>

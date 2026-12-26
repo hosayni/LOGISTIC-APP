@@ -46,7 +46,7 @@ public class DelayProcessor
 
     @Override
     public void process(Record<String, String> record) {
-        checkDelays(System.currentTimeMillis());
+        checkDelays(context.currentSystemTimeMs());
     }
 
     private void checkDelays(long timestamp) {
@@ -74,7 +74,7 @@ public class DelayProcessor
 
                     boolean etaExceeded =
                             state.getEstimatedDelivery() != null
-                            && now.isAfter(state.getEstimatedDelivery());
+                            && (now.isAfter(state.getEstimatedDelivery()) || (state.getEstimatedArrival() != null && state.getEstimatedArrival().isAfter(state.getEstimatedDelivery())));
 
                     Instant stageStart = state.getStageStartedAt();
 
@@ -91,7 +91,8 @@ public class DelayProcessor
 
                         String alertKey = entry.key + ":" + status.name();
 
-                        if (dedupStore.get(alertKey) != null) {
+                        String last = dedupStore.get(alertKey);
+                        if (last != null && !last.equals("SENT") && now.isBefore(Instant.ofEpochMilli(Long.parseLong(last)).plus(Duration.ofMinutes(30)))) {
                             continue;
                         }
 
@@ -106,7 +107,7 @@ public class DelayProcessor
                             )
                         );
 
-                        dedupStore.put(alertKey, "SENT");
+                        dedupStore.put(alertKey, Long.toString(timestamp));
                     }
 
                 } catch (Exception e) {

@@ -48,6 +48,10 @@ export class TrackingService {
     );
   }
 
+  issuePublicToken(shipmentId: number): Observable<{ token: string }> {
+    return this.http.post<{ token: string }>(this.apiUrl + "/shipment/" + shipmentId + "/public-token", {});
+  }
+
   getDelays(): Observable<DelayAlert[]> {
     return this.http.get<DelayAlert[]>(
       `${this.apiUrl}/delays`

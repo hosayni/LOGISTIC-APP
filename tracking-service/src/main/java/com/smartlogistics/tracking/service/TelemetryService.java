@@ -1,0 +1,56 @@
+package com.smartlogistics.tracking.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smartlogistics.tracking.dto.TelemetryRequest;
+import com.smartlogistics.tracking.repository.ShipmentTrackingSummaryRepository;
+import jakarta.validation.Validator;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.KafkaHeaders;
+import org.springframework.messaging.handler.annotation.Header;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.concurrent.TimeUnit;
+
+@Service
+@RequiredArgsConstructor
+public class TelemetryService {
+    public static final String TOPIC = "tracking.vehicle.telemetry.v1";
+    private final KafkaTemplate<String, String> kafka;
+    private final ObjectMapper mapper;
+    private final ShipmentTrackingSummaryRepository summaries;
+    private final Validator validator;
+    private final GeofenceService geofences;
+
+    public void publish(TelemetryRequest request) {
+        if (!summaries.existsById(request.shipmentId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found");
+        }
+        try {
+            kafka.send(TOPIC, request.vehicleId().toString(), mapper.writeValueAsString(request))
+                    .get(10, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Telemetry publication interrupted");
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Telemetry unavailable");
+        }
+    }
+
+    @KafkaListener(topics = TOPIC, groupId = "tracking-telemetry-v1")
+    @Transactional(rollbackFor = Exception.class)
+    public void consume(String json, @Header(KafkaHeaders.RECEIVED_KEY) String key) throws Exception {
+        TelemetryRequest request = mapper.readValue(json, TelemetryRequest.class);
+        if (!validator.validate(request).isEmpty() || !request.vehicleId().toString().equals(key)) {
+            return;
+        }
+        if (summaries.updatePosition(request.shipmentId(), request.vehicleId(), request.lat(), request.lng(),
+                request.speedKmh(), request.recordedAt()) > 0) {
+            geofences.accept(request);
+        }
+    }
+}

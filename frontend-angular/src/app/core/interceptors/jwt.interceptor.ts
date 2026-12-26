@@ -14,7 +14,8 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
     req.url.includes('/auth/login') ||
     req.url.includes('/auth/register') ||
     req.url.includes('/auth/refresh') ||
-    req.url.includes('/auth/logout');
+    req.url.includes('/auth/logout') ||
+    req.url.includes('/tracking/public/');
 
   const token = isPublicAuthEndpoint ? null : authService.getToken();
   const outgoingRequest = token

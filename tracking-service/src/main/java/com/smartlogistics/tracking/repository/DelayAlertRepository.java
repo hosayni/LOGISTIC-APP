@@ -10,6 +10,8 @@ import java.util.List;
 public interface DelayAlertRepository
         extends JpaRepository<DelayAlert, Long> {
 
+    java.util.Optional<DelayAlert> findByShipmentIdAndStatus(Long shipmentId, TrackingStatus status);
+
     boolean existsByShipmentIdAndStatus(
         Long shipmentId,
         TrackingStatus status

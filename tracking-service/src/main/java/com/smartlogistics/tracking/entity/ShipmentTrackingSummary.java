@@ -5,6 +5,7 @@ import lombok.*;
 import java.time.Instant;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "shipment_tracking_summaries")
 @Getter
 @Setter
@@ -27,4 +28,14 @@ public class ShipmentTrackingSummary {
     private Instant lastUpdate;
     private Instant estimatedDelivery;
     private boolean delayed;
+    private Double latitude;
+    private Double longitude;
+    private Long vehicleId;
+    private Double speedKmh;
+    private Instant positionRecordedAt;
+    private Instant estimatedArrival;
+    private Instant etaUpdatedAt;
+    private String etaSource;
+    private String lastGeofence;
+    private Boolean geofenceInside;
 }
