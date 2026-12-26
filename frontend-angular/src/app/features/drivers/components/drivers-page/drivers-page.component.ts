@@ -75,6 +75,10 @@ export class DriversPageComponent implements OnInit, OnDestroy {
 
   readonly failingAssignment = signal<Assignment | null>(null);
   readonly reassigningAssignment = signal<Assignment | null>(null);
+  readonly inspectingAssignment = signal<Assignment | null>(null);
+  readonly inspectedProofs = signal<DeliveryProof[]>([]);
+  readonly inspectedAttempts = signal<DeliveryAttempt[]>([]);
+  readonly loadingInspection = signal(false);
   readonly podAssignment = signal<Assignment | null>(null);
   readonly podProofs = signal<DeliveryProof[]>([]);
   readonly selectedPodFile = signal<File | null>(null);
@@ -809,6 +813,32 @@ export class DriversPageComponent implements OnInit, OnDestroy {
 
   proofFileUrl(proof: DeliveryProof): string {
     return this.driverService.getProofFileUrl(proof.downloadUrl);
+  }
+
+  openProofsModal(assignment: Assignment): void {
+    this.clearMessages();
+    this.failingAssignment.set(null);
+    this.reassigningAssignment.set(null);
+    this.closePodModal();
+    this.inspectingAssignment.set(assignment);
+    this.inspectedProofs.set([]);
+    this.inspectedAttempts.set([]);
+    this.loadingInspection.set(true);
+    forkJoin({
+      proofs: this.driverService.getDeliveryProofs(assignment.id).pipe(catchError(() => of([]))),
+      attempts: this.driverService.getDeliveryAttempts(assignment.id).pipe(catchError(() => of([])))
+    }).subscribe(({ proofs, attempts }) => {
+      if (this.inspectingAssignment()?.id !== assignment.id) return;
+      this.inspectedProofs.set(proofs);
+      this.inspectedAttempts.set(attempts);
+      this.loadingInspection.set(false);
+    });
+  }
+
+  closeProofsModal(): void {
+    this.inspectingAssignment.set(null);
+    this.inspectedProofs.set([]);
+    this.inspectedAttempts.set([]);
   }
 
   openFailModal(assignment: Assignment): void {

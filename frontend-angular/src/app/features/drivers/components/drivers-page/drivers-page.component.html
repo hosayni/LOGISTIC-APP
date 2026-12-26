@@ -378,6 +378,10 @@
                       </span>
                     </td>
                     <td class="px-5 py-4 text-right space-x-1.5 whitespace-nowrap">
+                      <button type="button" (click)="openProofsModal(item)"
+                              class="px-2.5 py-1.5 rounded-lg border border-emsi/30 bg-emsi-soft/30 text-xs font-semibold text-emsi hover:bg-emsi-soft/60 cursor-pointer">
+                        Preuves
+                      </button>
                       @if (item.status === 'ACTIVE') {
                         <button type="button" (click)="openReassignModal(item)"
                                 class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
@@ -499,7 +503,7 @@
               </div>
               <p class="mt-1 text-xs text-slate-600">Mission #{{ m.id }} · {{ (m.completedAt || m.assignedAt) | date:'dd/MM/yyyy HH:mm' }}</p>
               @if (m.notes) { <p class="mt-2 whitespace-pre-line">{{ m.notes }}</p> }
-              @if (isDriver()) {
+              @if (isDriver() || isAdmin()) {
                 <button type="button" class="min-h-11 font-semibold text-emsi hover:underline"
                         [attr.aria-expanded]="historyDetail()?.id === m.id" (click)="toggleHistoryDetail(m.id)">
                   {{ historyDetail()?.id === m.id ? 'Masquer les détails' : 'Preuves et tentatives' }}
@@ -512,10 +516,16 @@
                       } @else {
                         @if (detail.proofs === null) { <p>Preuves indisponibles.</p> }
                         @for (proof of detail.proofs; track proof.id) {
-                          <a [href]="proofFileUrl(proof)" target="_blank" rel="noopener"
-                             class="block py-2 font-semibold text-emsi underline">
-                            Voir la preuve du {{ proof.capturedAt | date:'dd/MM/yyyy HH:mm' }}
-                          </a>
+                          @if (proof.contentType.startsWith('image/')) {
+                            <a [href]="proofFileUrl(proof)" target="_blank" rel="noopener"
+                               class="block py-2 font-semibold text-emsi underline">
+                              Voir la preuve ({{ proof.proofType }}) du {{ proof.capturedAt | date:'dd/MM/yyyy HH:mm' }}
+                            </a>
+                          } @else {
+                            <p class="py-1 text-xs font-semibold text-emerald-700">
+                              Preuve {{ proof.proofType }} vérifiée le {{ proof.capturedAt | date:'dd/MM/yyyy HH:mm' }}
+                            </p>
+                          }
                         }
                         @if (detail.attempts === null) { <p>Tentatives indisponibles.</p> }
                         @for (attempt of detail.attempts; track attempt.id) {
@@ -843,6 +853,89 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+}
+
+<!-- MODAL: Consulter les preuves (ePOD) et tentatives (ADMIN) -->
+@if (inspectingAssignment(); as target) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[92dvh] overflow-y-auto">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Preuves & tentatives · Mission #{{ target.id }}</h3>
+          <p class="text-xs text-slate-500">Colis #{{ target.shipmentId }} · {{ driverLabel(target.driverId) }}</p>
+        </div>
+        <button type="button" (click)="closeProofsModal()" aria-label="Fermer" class="size-11 shrink-0 text-slate-600 hover:text-slate-700 text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+
+      <div class="p-4 sm:p-6 space-y-5">
+        @if (loadingInspection()) {
+          <p class="text-sm text-slate-500 text-center py-6">Chargement…</p>
+        } @else {
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Preuves de livraison (ePOD)</h4>
+            @if (inspectedProofs().length === 0) {
+              <p class="text-xs text-slate-400">Aucune preuve enregistrée pour cette mission.</p>
+            } @else {
+              <div class="grid grid-cols-2 gap-3">
+                @for (proof of inspectedProofs(); track proof.id) {
+                  @if (proof.contentType.startsWith('image/')) {
+                    <a [href]="proofFileUrl(proof)" target="_blank" rel="noopener"
+                       class="block rounded-xl overflow-hidden border border-slate-200 hover:border-emsi transition">
+                      <img [src]="proofFileUrl(proof)" [alt]="proof.originalFilename" class="h-32 w-full object-cover bg-slate-50" />
+                      <div class="p-2 bg-white text-[11px] text-slate-600">
+                        <p class="font-semibold text-slate-800">{{ proof.proofType }}</p>
+                        @if (proof.recipientName) { <p>{{ proof.recipientName }}</p> }
+                        <p class="text-slate-400">{{ proof.capturedAt | date:'dd/MM/yyyy HH:mm' }}</p>
+                      </div>
+                    </a>
+                  } @else {
+                    <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 flex flex-col justify-center">
+                      <p class="text-xs font-bold text-emerald-800">{{ proof.proofType }} · Vérifié</p>
+                      @if (proof.recipientName) { <p class="text-xs text-emerald-700 mt-0.5">{{ proof.recipientName }}</p> }
+                      <p class="text-[11px] text-emerald-600 mt-1">{{ proof.capturedAt | date:'dd/MM/yyyy HH:mm' }}</p>
+                    </div>
+                  }
+                }
+              </div>
+            }
+          </div>
+
+          <div class="pt-3 border-t border-slate-100">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Tentatives & échecs</h4>
+            @if (inspectedAttempts().length === 0) {
+              <p class="text-xs text-slate-400">Aucun échec enregistré.</p>
+            } @else {
+              <ul class="space-y-2">
+                @for (attempt of inspectedAttempts(); track attempt.id) {
+                  <li class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1">
+                    <div class="flex items-center justify-between">
+                      <strong class="text-slate-800">Tentative {{ attempt.attemptNumber }} / {{ attempt.maxAttempts }}</strong>
+                      <span class="text-slate-500">{{ attempt.occurredAt | date:'dd/MM/yyyy HH:mm' }}</span>
+                    </div>
+                    @if (attempt.failureReason) {
+                      <p class="font-semibold text-amber-800">{{ reasonLabel(attempt.failureReason) }}</p>
+                    }
+                    @if (attempt.failureNotes) {
+                      <p class="text-slate-600">{{ attempt.failureNotes }}</p>
+                    }
+                    @if (attempt.evidencePhotoKey) {
+                      <p class="text-[11px] text-slate-500">Photo : {{ attempt.evidencePhotoKey }}</p>
+                    }
+                    @if (attempt.rescheduledDate) {
+                      <p class="text-slate-600">Report : {{ attempt.rescheduledDate | date:'dd/MM/yyyy' }}</p>
+                    }
+                    @if (attempt.nextAction === 'RETURN_TO_SENDER') {
+                      <p class="font-bold text-rose-700">Retour à l’expéditeur (RTS)</p>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+      </div>
     </div>
   </div>
 }
