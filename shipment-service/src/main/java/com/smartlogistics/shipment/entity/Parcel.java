@@ -37,7 +37,7 @@ public class Parcel {
     private BigDecimal heightCm;
 
     @Builder.Default
-    @Column(nullable = false)
+    @Column(name = "volumetric_divisor")
     private Integer volumetricDivisor = 5000;
 
     @Column(precision = 10, scale = 2)
@@ -49,4 +49,11 @@ public class Parcel {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "shipment_id", nullable = false)
     private Shipment shipment;
+
+    @PrePersist
+    protected void onCreate() {
+        if (this.volumetricDivisor == null) {
+            this.volumetricDivisor = 5000;
+        }
+    }
 }

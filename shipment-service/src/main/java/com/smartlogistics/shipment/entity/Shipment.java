@@ -54,7 +54,7 @@ public class Shipment {
 
     @Builder.Default
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(length = 20)
     private PaymentMode paymentMode = PaymentMode.PREPAID;
 
     @Column(precision = 12, scale = 2)
