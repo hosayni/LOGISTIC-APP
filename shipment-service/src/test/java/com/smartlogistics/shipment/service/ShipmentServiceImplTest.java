@@ -1,22 +1,15 @@
 package com.smartlogistics.shipment.service;
 
-import com.smartlogistics.shipment.client.ClientServiceClient;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.smartlogistics.shipment.client.ClientIntegrationService;
 import com.smartlogistics.shipment.config.RabbitMQConfig;
 import com.smartlogistics.shipment.dto.*;
-import com.smartlogistics.shipment.entity.Priority;
-import com.smartlogistics.shipment.entity.Shipment;
-import com.smartlogistics.shipment.entity.ShipmentStatus;
-import com.smartlogistics.shipment.exception.ClientValidationException;
-import com.smartlogistics.shipment.exception.InvalidStatusTransitionException;
-import com.smartlogistics.shipment.exception.ResourceNotFoundException;
-import com.smartlogistics.shipment.exception.ShipmentCancellationException;
+import com.smartlogistics.shipment.entity.*;
+import com.smartlogistics.shipment.exception.*;
 import com.smartlogistics.shipment.mapper.ShipmentMapper;
-import com.smartlogistics.shipment.messaging.ShipmentEventProducer;
-import com.smartlogistics.shipment.repository.NotificationLogRepository;
-import com.smartlogistics.shipment.repository.ShipmentRepository;
-import feign.FeignException;
-import feign.Request;
-import feign.RequestTemplate;
+import com.smartlogistics.shipment.repository.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,12 +18,13 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,13 +43,30 @@ class ShipmentServiceImplTest {
     private NotificationLogRepository notificationLogRepository;
 
     @Mock
-    private ClientServiceClient clientServiceClient;
+    private IdempotencyRecordRepository idempotencyRecordRepository;
 
     @Mock
-    private ShipmentEventProducer eventProducer;
+    private ShipmentStatusHistoryRepository statusHistoryRepository;
+
+    @Mock
+    private OutboxEventRepository outboxEventRepository;
+
+    @Mock
+    private ReturnRequestRepository returnRequestRepository;
+
+    @Mock
+    private ClientIntegrationService clientIntegrationService;
 
     @Spy
     private ShipmentMapper shipmentMapper = new ShipmentMapper();
+
+    @Spy
+    private VolumetricWeightService volumetricWeightService = new VolumetricWeightService();
+
+    @Spy
+    private ObjectMapper objectMapper = new ObjectMapper()
+            .registerModule(new JavaTimeModule())
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     @InjectMocks
     private ShipmentServiceImpl shipmentService;
@@ -75,8 +86,8 @@ class ShipmentServiceImplTest {
     }
 
     @Test
-    void createShipment_shouldSucceedAndPublishCreatedEvent() {
-        when(clientServiceClient.getClientById(1L))
+    void createShipment_shouldSucceedAndEnqueueOutboxAndStatusHistory() {
+        when(clientIntegrationService.getClientById(1L))
                 .thenReturn(new ClientDto(1L, "Sara Alaoui", "sara@test.com", "0600000000", true));
         when(shipmentRepository.existsByTrackingCode(anyString())).thenReturn(false);
         when(shipmentRepository.save(any(Shipment.class))).thenAnswer(invocation -> {
@@ -92,19 +103,79 @@ class ShipmentServiceImplTest {
         assertThat(response.trackingCode()).startsWith("SL-");
         assertThat(response.status()).isEqualTo(ShipmentStatus.CREATED);
         assertThat(response.parcels()).hasSize(1);
+        assertThat(response.totalBillableWeightKg()).isEqualByComparingTo("50.00");
 
-        ArgumentCaptor<ShipmentNotificationEvent> eventCaptor = ArgumentCaptor.forClass(ShipmentNotificationEvent.class);
-        verify(eventProducer).publishNotification(eventCaptor.capture());
-        assertThat(eventCaptor.getValue().routingKey()).isEqualTo(RabbitMQConfig.ROUTING_KEY_CREATED);
-        assertThat(eventCaptor.getValue().newStatus()).isEqualTo(ShipmentStatus.CREATED);
+        ArgumentCaptor<ShipmentStatusHistory> historyCaptor = ArgumentCaptor.forClass(ShipmentStatusHistory.class);
+        verify(statusHistoryRepository).save(historyCaptor.capture());
+        assertThat(historyCaptor.getValue().getNewStatus()).isEqualTo(ShipmentStatus.CREATED);
+
+        ArgumentCaptor<OutboxEvent> outboxCaptor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxEventRepository).save(outboxCaptor.capture());
+        assertThat(outboxCaptor.getValue().getRoutingKey()).isEqualTo(RabbitMQConfig.ROUTING_KEY_CREATED);
+        assertThat(outboxCaptor.getValue().getStatus()).isEqualTo(OutboxStatus.PENDING);
+    }
+
+    @Test
+    void createShipment_shouldReplayStoredResponseWhenIdempotencyKeyMatches() throws Exception {
+        ShipmentResponse cached = new ShipmentResponse(
+                42L, "SL-CACHED12", 1L, "Casa", "Rabat",
+                Priority.EXPRESS, ShipmentStatus.CREATED, LocalDate.now().plusDays(2),
+                new BigDecimal("12.00"), PaymentMode.PREPAID, null, BigDecimal.ZERO,
+                LocalDateTime.now(), List.of()
+        );
+        String requestJson = objectMapper.writeValueAsString(validRequest);
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        byte[] hashBytes = digest.digest(requestJson.getBytes(StandardCharsets.UTF_8));
+        StringBuilder hex = new StringBuilder();
+        for (byte b : hashBytes) {
+            hex.append(String.format("%02x", b));
+        }
+
+        IdempotencyRecord existing = IdempotencyRecord.builder()
+                .id(1L)
+                .idempotencyKey("idem-key-123")
+                .requestHash(hex.toString())
+                .httpStatus(201)
+                .responseBody(objectMapper.writeValueAsString(cached))
+                .status(IdempotencyStatus.COMPLETED)
+                .createdAt(LocalDateTime.now())
+                .expiresAt(LocalDateTime.now().plusHours(24))
+                .build();
+
+        when(idempotencyRecordRepository.findByIdempotencyKey("idem-key-123"))
+                .thenReturn(Optional.of(existing));
+
+        ShipmentResponse result = shipmentService.createShipment(validRequest, "idem-key-123");
+
+        assertThat(result.id()).isEqualTo(42L);
+        assertThat(result.trackingCode()).isEqualTo("SL-CACHED12");
+        verify(shipmentRepository, never()).save(any());
+        verify(clientIntegrationService, never()).getClientById(any());
+    }
+
+    @Test
+    void createShipment_shouldThrowConflictWhenIdempotencyKeyReusedWithDifferentPayload() {
+        IdempotencyRecord existing = IdempotencyRecord.builder()
+                .id(1L)
+                .idempotencyKey("idem-key-conflict")
+                .requestHash("different-hash-value")
+                .status(IdempotencyStatus.COMPLETED)
+                .createdAt(LocalDateTime.now())
+                .expiresAt(LocalDateTime.now().plusHours(24))
+                .build();
+
+        when(idempotencyRecordRepository.findByIdempotencyKey("idem-key-conflict"))
+                .thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> shipmentService.createShipment(validRequest, "idem-key-conflict"))
+                .isInstanceOf(IdempotencyConflictException.class);
+        verify(shipmentRepository, never()).save(any());
     }
 
     @Test
     void createShipment_shouldThrowWhenClientNotFound() {
-        Request dummyRequest = Request.create(
-                Request.HttpMethod.GET, "/api/clients/1", Map.of(), null, StandardCharsets.UTF_8, new RequestTemplate());
-        when(clientServiceClient.getClientById(1L))
-                .thenThrow(new FeignException.NotFound("Not Found", dummyRequest, null, null));
+        when(clientIntegrationService.getClientById(1L))
+                .thenThrow(new ClientValidationException("Client introuvable avec l'identifiant : 1"));
 
         assertThatThrownBy(() -> shipmentService.createShipment(validRequest))
                 .isInstanceOf(ClientValidationException.class);
@@ -113,7 +184,7 @@ class ShipmentServiceImplTest {
 
     @Test
     void createShipment_shouldThrowWhenClientInactive() {
-        when(clientServiceClient.getClientById(1L))
+        when(clientIntegrationService.getClientById(1L))
                 .thenReturn(new ClientDto(1L, "Inactive Client", "inactive@test.com", "0600000000", false));
 
         assertThatThrownBy(() -> shipmentService.createShipment(validRequest))
@@ -144,14 +215,16 @@ class ShipmentServiceImplTest {
                 .build();
 
         when(shipmentRepository.findById(5L)).thenReturn(Optional.of(shipment));
+        when(statusHistoryRepository.findTopByShipmentIdOrderByOccurredAtDesc(5L)).thenReturn(Optional.empty());
         when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> inv.getArgument(0));
 
         ShipmentResponse updated = shipmentService.updateStatus(5L, ShipmentStatus.DELIVERED);
 
         assertThat(updated.status()).isEqualTo(ShipmentStatus.DELIVERED);
-        ArgumentCaptor<ShipmentNotificationEvent> eventCaptor = ArgumentCaptor.forClass(ShipmentNotificationEvent.class);
-        verify(eventProducer).publishNotification(eventCaptor.capture());
-        assertThat(eventCaptor.getValue().routingKey()).isEqualTo(RabbitMQConfig.ROUTING_KEY_DELIVERED);
+        ArgumentCaptor<OutboxEvent> outboxCaptor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxEventRepository).save(outboxCaptor.capture());
+        assertThat(outboxCaptor.getValue().getRoutingKey()).isEqualTo(RabbitMQConfig.ROUTING_KEY_DELIVERED);
+        verify(statusHistoryRepository).save(any(ShipmentStatusHistory.class));
     }
 
     @Test
@@ -169,14 +242,51 @@ class ShipmentServiceImplTest {
                 .build();
 
         when(shipmentRepository.findById(6L)).thenReturn(Optional.of(shipment));
+        when(statusHistoryRepository.findTopByShipmentIdOrderByOccurredAtDesc(6L)).thenReturn(Optional.empty());
         when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> inv.getArgument(0));
 
         ShipmentResponse updated = shipmentService.updateStatus(6L, ShipmentStatus.DELAYED);
 
         assertThat(updated.status()).isEqualTo(ShipmentStatus.DELAYED);
-        ArgumentCaptor<ShipmentNotificationEvent> eventCaptor = ArgumentCaptor.forClass(ShipmentNotificationEvent.class);
-        verify(eventProducer).publishNotification(eventCaptor.capture());
-        assertThat(eventCaptor.getValue().routingKey()).isEqualTo(RabbitMQConfig.ROUTING_KEY_DELAYED);
+        ArgumentCaptor<OutboxEvent> outboxCaptor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxEventRepository).save(outboxCaptor.capture());
+        assertThat(outboxCaptor.getValue().getRoutingKey()).isEqualTo(RabbitMQConfig.ROUTING_KEY_DELAYED);
+    }
+
+    @Test
+    void updateStatus_shouldNotRegressStatusWhenOutOfOrderOccurredAt() {
+        LocalDateTime latestTime = LocalDateTime.now();
+        Shipment shipment = Shipment.builder()
+                .id(11L)
+                .trackingCode("SL-OUTORDER")
+                .clientId(1L)
+                .originAddress("Casa")
+                .destinationAddress("Oujda")
+                .priority(Priority.STANDARD)
+                .status(ShipmentStatus.OUT_FOR_DELIVERY)
+                .estimatedDelivery(LocalDate.now().plusDays(1))
+                .createdAt(latestTime.minusDays(1))
+                .build();
+
+        ShipmentStatusHistory latest = ShipmentStatusHistory.builder()
+                .shipmentId(11L)
+                .newStatus(ShipmentStatus.OUT_FOR_DELIVERY)
+                .occurredAt(latestTime)
+                .build();
+
+        when(shipmentRepository.findById(11L)).thenReturn(Optional.of(shipment));
+        when(statusHistoryRepository.findTopByShipmentIdOrderByOccurredAtDesc(11L))
+                .thenReturn(Optional.of(latest));
+
+        StatusUpdateRequest olderEvent = new StatusUpdateRequest(
+                ShipmentStatus.AT_HUB, "LATE_SCAN", "driver@test.com", latestTime.minusHours(2));
+
+        ShipmentResponse result = shipmentService.updateStatus(11L, olderEvent, null);
+
+        assertThat(result.status()).isEqualTo(ShipmentStatus.OUT_FOR_DELIVERY);
+        verify(shipmentRepository, never()).save(any());
+        verify(statusHistoryRepository).save(any(ShipmentStatusHistory.class));
+        verify(outboxEventRepository, never()).save(any());
     }
 
     @Test
@@ -188,6 +298,7 @@ class ShipmentServiceImplTest {
                 .build();
 
         when(shipmentRepository.findById(7L)).thenReturn(Optional.of(shipment));
+        when(statusHistoryRepository.findTopByShipmentIdOrderByOccurredAtDesc(7L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> shipmentService.updateStatus(7L, ShipmentStatus.DELIVERED))
                 .isInstanceOf(InvalidStatusTransitionException.class);
@@ -214,7 +325,8 @@ class ShipmentServiceImplTest {
         ShipmentResponse cancelled = shipmentService.cancelShipment(8L);
 
         assertThat(cancelled.status()).isEqualTo(ShipmentStatus.CANCELLED);
-        verify(eventProducer).publishNotification(any(ShipmentNotificationEvent.class));
+        verify(outboxEventRepository).save(any(OutboxEvent.class));
+        verify(statusHistoryRepository).save(any(ShipmentStatusHistory.class));
     }
 
     @Test
@@ -230,5 +342,86 @@ class ShipmentServiceImplTest {
         assertThatThrownBy(() -> shipmentService.cancelShipment(9L))
                 .isInstanceOf(ShipmentCancellationException.class);
         verify(shipmentRepository, never()).save(any());
+    }
+
+    @Test
+    void updateCodAmount_shouldRejectOncePickedUp() {
+        Shipment pickedUp = Shipment.builder()
+                .id(15L)
+                .trackingCode("SL-CODLOCK")
+                .status(ShipmentStatus.PICKED_UP)
+                .paymentMode(PaymentMode.COD)
+                .codAmount(new BigDecimal("250.00"))
+                .build();
+
+        when(shipmentRepository.findById(15L)).thenReturn(Optional.of(pickedUp));
+
+        assertThatThrownBy(() -> shipmentService.updateCodAmount(15L, new BigDecimal("500.00")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("PICKED_UP");
+    }
+
+    @Test
+    void createReturnRequest_shouldGenerateReverseShipmentAndRmaRecord() {
+        Shipment original = Shipment.builder()
+                .id(20L)
+                .trackingCode("SL-ORIG2026")
+                .clientId(1L)
+                .originAddress("Casablanca")
+                .destinationAddress("Marrakech")
+                .priority(Priority.EXPRESS)
+                .status(ShipmentStatus.DELIVERED)
+                .totalBillableWeightKg(new BigDecimal("5.00"))
+                .parcels(List.of(Parcel.builder().weightKg(5.0).volumeM3(0.02).billableWeightKg(new BigDecimal("5.00")).build()))
+                .build();
+
+        when(shipmentRepository.findById(20L)).thenReturn(Optional.of(original));
+        when(shipmentRepository.existsByTrackingCode(anyString())).thenReturn(false);
+        when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> {
+            Shipment s = inv.getArgument(0);
+            s.setId(21L);
+            return s;
+        });
+        when(returnRequestRepository.save(any(ReturnRequest.class))).thenAnswer(inv -> {
+            ReturnRequest r = inv.getArgument(0);
+            r.setId(301L);
+            r.setCreatedAt(LocalDateTime.now());
+            return r;
+        });
+
+        ReturnRequestResponse rma = shipmentService.createReturnRequest(20L, "Produit endommagé");
+
+        assertThat(rma.id()).isEqualTo(301L);
+        assertThat(rma.originalShipmentId()).isEqualTo(20L);
+        assertThat(rma.returnShipmentId()).isEqualTo(21L);
+        assertThat(rma.returnTrackingCode()).startsWith("SL-");
+        assertThat(rma.status()).isEqualTo(ReturnStatus.REQUESTED);
+    }
+
+    @Test
+    void bulkImportCsv_shouldCreateValidRowsAndReportErrors() {
+        String csv = "clientId,originAddress,destinationAddress,priority,weightKg,volumeM3\n"
+                + "1,Casa,Rabat,EXPRESS,3.5,0.02\n"
+                + "1,Casa,,STANDARD,-2,0.02\n";
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "shipments.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
+
+        when(clientIntegrationService.getClientById(1L))
+                .thenReturn(new ClientDto(1L, "Sara", "sara@test.com", "0600000000", true));
+        when(shipmentRepository.existsByTrackingCode(anyString())).thenReturn(false);
+        when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> {
+            Shipment s = inv.getArgument(0);
+            s.setId(77L);
+            s.setCreatedAt(LocalDateTime.now());
+            return s;
+        });
+
+        BulkImportReport report = shipmentService.bulkImportCsv(file);
+
+        assertThat(report.totalRows()).isEqualTo(2);
+        assertThat(report.createdCount()).isEqualTo(1);
+        assertThat(report.createdTrackingCodes()).hasSize(1);
+        assertThat(report.errors()).hasSize(1);
+        assertThat(report.errors().get(0).lineNumber()).isEqualTo(3);
     }
 }
