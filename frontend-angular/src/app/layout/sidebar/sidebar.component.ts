@@ -22,7 +22,8 @@ export class SidebarComponent {
 
   private readonly allItems: NavItem[] = [
     { label: 'Tableau de bord', route: '/dashboard', roles: ['ADMIN', 'CLIENT'] },
-    { label: 'Clients', route: '/clients', roles: ['ADMIN', 'CLIENT'] },
+    { label: 'Utilisateurs', route: '/users', roles: ['ADMIN'] },
+    { label: 'Clients', route: '/clients', roles: ['ADMIN'] },
     { label: 'Expéditions', route: '/shipments', roles: ['ADMIN', 'CLIENT'] },
     { label: 'Véhicules', route: '/vehicles', roles: ['ADMIN'] },
     { label: 'Chauffeurs', route: '/drivers', roles: ['ADMIN'] },

@@ -1,20 +1,22 @@
 package com.smartlogistics.gateway.controller;
 
 import com.smartlogistics.gateway.dto.AuthResponse;
+import com.smartlogistics.gateway.dto.ClientAuthUserResponse;
+import com.smartlogistics.gateway.dto.ClientCreateUserRequest;
 import com.smartlogistics.gateway.dto.GatewayErrorResponse;
 import com.smartlogistics.gateway.dto.LoginRequest;
 import com.smartlogistics.gateway.dto.LogoutRequest;
 import com.smartlogistics.gateway.dto.RefreshTokenRequest;
 import com.smartlogistics.gateway.dto.RegisterRequest;
-import com.smartlogistics.gateway.security.InMemoryUserStore;
 import com.smartlogistics.gateway.security.JwtService;
 import com.smartlogistics.gateway.security.Role;
 import com.smartlogistics.gateway.security.TokenSessionService;
 import com.smartlogistics.gateway.security.UserAccount;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,58 +24,105 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.util.UUID;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/auth")
-@RequiredArgsConstructor
 public class AuthController {
 
-    private final InMemoryUserStore userStore;
+    private static final String CLIENT_SERVICE_URL = "http://client-service";
+
+    private final WebClient webClient;
     private final JwtService jwtService;
     private final TokenSessionService tokenSessionService;
 
-    @PostMapping("/register")
-    public Mono<ResponseEntity<?>> register(@Valid @RequestBody RegisterRequest request) {
-        if (userStore.existsByEmail(request.email())) {
-            return Mono.just(ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(GatewayErrorResponse.of(
-                            HttpStatus.CONFLICT.value(),
-                            "Conflict",
-                            "Un compte existe déjà avec l'email : " + request.email()
-                    )));
-        }
+    public AuthController(
+            WebClient.Builder webClientBuilder,
+            JwtService jwtService,
+            TokenSessionService tokenSessionService
+    ) {
+        this.webClient = webClientBuilder.baseUrl(CLIENT_SERVICE_URL).build();
+        this.jwtService = jwtService;
+        this.tokenSessionService = tokenSessionService;
+    }
 
-        Role assignedRole = request.role() != null ? request.role() : Role.CLIENT;
-        UserAccount created = userStore.register(
+    @PostMapping("/register")
+    public Mono<ResponseEntity<Object>> register(@Valid @RequestBody RegisterRequest request) {
+        ClientCreateUserRequest createRequest = new ClientCreateUserRequest(
                 request.fullName(),
                 request.email(),
                 request.password(),
-                assignedRole
+                Role.CLIENT
         );
-        return issueTokenPair(created, HttpStatus.CREATED);
+
+        return webClient.post()
+                .uri("/api/users")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(createRequest)
+                .retrieve()
+                .bodyToMono(ClientAuthUserResponse.class)
+                .flatMap(created -> issueTokenPair(
+                        new UserAccount(created.id(), created.fullName(), created.email(), created.role()),
+                        HttpStatus.CREATED
+                ))
+                .onErrorResume(WebClientResponseException.Conflict.class, ex ->
+                        Mono.just(ResponseEntity.status(HttpStatus.CONFLICT)
+                                .body(GatewayErrorResponse.of(
+                                        HttpStatus.CONFLICT.value(),
+                                        "Conflict",
+                                        "Un compte existe déjà avec l'email : " + request.email()
+                                ))))
+                .onErrorResume(WebClientResponseException.BadRequest.class, ex ->
+                        Mono.just(ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                                .body(GatewayErrorResponse.of(
+                                        HttpStatus.BAD_REQUEST.value(),
+                                        "Bad Request",
+                                        "Données d'inscription invalides"
+                                ))))
+                .onErrorResume(ex -> {
+                    log.error("Erreur lors de l'inscription via client-service : {}", ex.getMessage());
+                    return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                            .body(GatewayErrorResponse.of(
+                                    HttpStatus.SERVICE_UNAVAILABLE.value(),
+                                    "Service Unavailable",
+                                    "Service d'authentification temporairement indisponible"
+                            )));
+                });
     }
 
     @PostMapping("/login")
-    public Mono<ResponseEntity<?>> login(@Valid @RequestBody LoginRequest request) {
-        UserAccount user = userStore.findByEmail(request.email()).orElse(null);
-        if (user == null || !userStore.matchesPassword(request.password(), user.passwordHash())) {
-            return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(GatewayErrorResponse.of(
-                            HttpStatus.UNAUTHORIZED.value(),
-                            "Unauthorized",
-                            "Email ou mot de passe incorrect"
-                    )));
-        }
-
-        return issueTokenPair(user, HttpStatus.OK);
+    public Mono<ResponseEntity<Object>> login(@Valid @RequestBody LoginRequest request) {
+        return webClient.post()
+                .uri("/api/users/authenticate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(request)
+                .retrieve()
+                .bodyToMono(ClientAuthUserResponse.class)
+                .flatMap(authUser -> issueTokenPair(
+                        new UserAccount(authUser.id(), authUser.fullName(), authUser.email(), authUser.role()),
+                        HttpStatus.OK
+                ))
+                .onErrorResume(WebClientResponseException.Unauthorized.class, ex ->
+                        Mono.just(unauthorized("Email ou mot de passe incorrect, ou compte désactivé")))
+                .onErrorResume(ex -> {
+                    log.error("Erreur lors de la connexion via client-service : {}", ex.getMessage());
+                    return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                            .body(GatewayErrorResponse.of(
+                                    HttpStatus.SERVICE_UNAVAILABLE.value(),
+                                    "Service Unavailable",
+                                    "Service d'authentification temporairement indisponible"
+                            )));
+                });
     }
 
     @PostMapping("/refresh")
-    public Mono<ResponseEntity<?>> refresh(@Valid @RequestBody RefreshTokenRequest request) {
+    public Mono<ResponseEntity<Object>> refresh(@Valid @RequestBody RefreshTokenRequest request) {
         String presentedRefresh = request.refreshToken();
         if (!jwtService.isRefreshTokenValid(presentedRefresh)) {
             return Mono.just(unauthorized("Refresh token invalide ou expiré"));
@@ -81,13 +130,19 @@ public class AuthController {
 
         String oldJti = jwtService.extractJti(presentedRefresh);
         String familyId = jwtService.extractFamilyId(presentedRefresh);
+        Long userId = jwtService.extractUserId(presentedRefresh);
         String email = jwtService.extractEmail(presentedRefresh);
+        String fullName = jwtService.extractFullName(presentedRefresh);
+        String roleName = jwtService.extractRole(presentedRefresh);
 
-        UserAccount user = userStore.findByEmail(email).orElse(null);
-        if (user == null) {
-            return Mono.just(unauthorized("Utilisateur introuvable"));
+        Role role;
+        try {
+            role = Role.valueOf(roleName);
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            return Mono.just(unauthorized("Rôle JWT invalide"));
         }
 
+        UserAccount user = new UserAccount(userId, fullName != null ? fullName : email, email, role);
         String newAccessToken = jwtService.generateToken(user);
         String newRefreshToken = jwtService.generateRefreshToken(user, familyId);
         String newRefreshJti = jwtService.extractJti(newRefreshToken);
@@ -95,14 +150,16 @@ public class AuthController {
 
         return tokenSessionService.rotateRefreshToken(oldJti, familyId, newRefreshJti, user.email(), refreshTtl)
                 .map(result -> switch (result) {
-                    case ROTATED -> ResponseEntity.ok(new AuthResponse(
-                            newAccessToken,
-                            newRefreshToken,
-                            jwtService.getExpirationMs() / 1000L,
-                            user.email(),
-                            user.fullName(),
-                            user.role()
-                    ));
+                    case ROTATED -> ResponseEntity.ok()
+                            .<Object>body(new AuthResponse(
+                                    newAccessToken,
+                                    newRefreshToken,
+                                    jwtService.getExpirationMs() / 1000L,
+                                    user.id(),
+                                    user.email(),
+                                    user.fullName(),
+                                    user.role()
+                            ));
                     case REUSE_DETECTED -> unauthorized(
                             "Réutilisation d'un refresh token révoqué détectée : session invalidée"
                     );
@@ -141,7 +198,7 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public Mono<ResponseEntity<?>> currentUser(
+    public Mono<ResponseEntity<Object>> currentUser(
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader
     ) {
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
@@ -159,23 +216,32 @@ public class AuthController {
                     if (Boolean.TRUE.equals(blacklisted)) {
                         return unauthorized("Token JWT révoqué");
                     }
+                    Long userId = jwtService.extractUserId(token);
                     String email = jwtService.extractEmail(token);
-                    UserAccount user = userStore.findByEmail(email).orElse(null);
-                    if (user == null) {
-                        return unauthorized("Utilisateur introuvable");
+                    String fullName = jwtService.extractFullName(token);
+                    String roleName = jwtService.extractRole(token);
+
+                    Role role;
+                    try {
+                        role = Role.valueOf(roleName);
+                    } catch (IllegalArgumentException | NullPointerException ex) {
+                        return unauthorized("Rôle JWT invalide");
                     }
-                    return ResponseEntity.ok(new AuthResponse(
-                            token,
-                            null,
-                            jwtService.getExpirationMs() / 1000L,
-                            user.email(),
-                            user.fullName(),
-                            user.role()
-                    ));
+
+                    return ResponseEntity.ok()
+                            .<Object>body(new AuthResponse(
+                                    token,
+                                    null,
+                                    jwtService.getExpirationMs() / 1000L,
+                                    userId,
+                                    email,
+                                    fullName != null ? fullName : email,
+                                    role
+                            ));
                 });
     }
 
-    private Mono<ResponseEntity<?>> issueTokenPair(UserAccount user, HttpStatus status) {
+    private Mono<ResponseEntity<Object>> issueTokenPair(UserAccount user, HttpStatus status) {
         String familyId = UUID.randomUUID().toString();
         String accessToken = jwtService.generateToken(user);
         String refreshToken = jwtService.generateRefreshToken(user, familyId);
@@ -184,17 +250,18 @@ public class AuthController {
 
         return tokenSessionService.storeRefreshToken(refreshJti, familyId, user.email(), refreshTtl)
                 .thenReturn(ResponseEntity.status(status)
-                        .body(new AuthResponse(
+                        .<Object>body(new AuthResponse(
                                 accessToken,
                                 refreshToken,
                                 jwtService.getExpirationMs() / 1000L,
+                                user.id(),
                                 user.email(),
                                 user.fullName(),
                                 user.role()
                         )));
     }
 
-    private ResponseEntity<GatewayErrorResponse> unauthorized(String message) {
+    private ResponseEntity<Object> unauthorized(String message) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(GatewayErrorResponse.of(HttpStatus.UNAUTHORIZED.value(), "Unauthorized", message));
     }
