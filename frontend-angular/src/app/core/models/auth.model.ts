@@ -12,8 +12,14 @@ export interface RegisterRequest {
   role: Role;
 }
 
+export interface RefreshTokenRequest {
+  refreshToken: string;
+}
+
 export interface AuthResponse {
   token: string;
+  refreshToken?: string;
+  expiresIn?: number;
   email: string;
   fullName: string;
   role: Role;

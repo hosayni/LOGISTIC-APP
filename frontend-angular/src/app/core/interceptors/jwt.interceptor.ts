@@ -1,15 +1,20 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, throwError } from 'rxjs';
+import { catchError, switchMap, throwError } from 'rxjs';
 import { AuthService } from '../services/auth.service';
+
+const RETRY_AFTER_REFRESH = new HttpContextToken<boolean>(() => false);
 
 export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
   const router = inject(Router);
 
   const isPublicAuthEndpoint =
-    req.url.includes('/auth/login') || req.url.includes('/auth/register');
+    req.url.includes('/auth/login') ||
+    req.url.includes('/auth/register') ||
+    req.url.includes('/auth/refresh') ||
+    req.url.includes('/auth/logout');
 
   const token = isPublicAuthEndpoint ? null : authService.getToken();
   const outgoingRequest = token
@@ -23,7 +28,25 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
   return next(outgoingRequest).pipe(
     catchError((error: unknown) => {
       if (error instanceof HttpErrorResponse) {
+        const alreadyRetried = req.context.get(RETRY_AFTER_REFRESH);
         if (error.status === 401 && !isPublicAuthEndpoint) {
+          if (!alreadyRetried && authService.getRefreshToken()) {
+            return authService.refreshAccessToken().pipe(
+              switchMap((newToken) => {
+                const retriedReq = req.clone({
+                  setHeaders: {
+                    Authorization: `Bearer ${newToken}`
+                  },
+                  context: req.context.set(RETRY_AFTER_REFRESH, true)
+                });
+                return next(retriedReq);
+              }),
+              catchError((refreshError) => {
+                authService.logout();
+                return throwError(() => refreshError);
+              })
+            );
+          }
           authService.logout();
         } else if (error.status === 403) {
           router.navigate(['/unauthorized']);
