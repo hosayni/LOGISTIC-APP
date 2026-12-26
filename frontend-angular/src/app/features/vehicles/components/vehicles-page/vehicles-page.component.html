@@ -206,7 +206,7 @@
                         [class]="statusBadgeClass(vehicle.status)"
                       >
                         @for (st of vehicleStatuses; track st) {
-                          <option [value]="st">{{ st }}</option>
+                          <option [value]="st" [selected]="st === vehicle.status">{{ st }}</option>
                         }
                       </select>
                     } @else {
