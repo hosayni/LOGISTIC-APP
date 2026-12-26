@@ -19,8 +19,20 @@ export interface DeliveryProof {
   originalFilename: string;
   contentType: string;
   fileSizeBytes: number;
+  storageKey?: string | null;
+  capturedLat?: number | null;
+  capturedLng?: number | null;
   downloadUrl: string;
   capturedAt: string;
+}
+
+export interface OtpStatusResponse {
+  assignmentId: number;
+  sent: boolean;
+  verified: boolean;
+  attemptsUsed: number;
+  maxAttempts: number;
+  message: string;
 }
 
 export interface Driver {
@@ -79,6 +91,7 @@ export interface FailDeliveryRequest {
   failureReason: FailureReason;
   failureNotes?: string;
   rescheduledDate?: string | null;
+  evidencePhotoKey?: string | null;
 }
 
 export interface DeliveryAttempt {
@@ -90,6 +103,7 @@ export interface DeliveryAttempt {
   outcome: string;
   failureReason?: FailureReason;
   failureNotes?: string;
+  evidencePhotoKey?: string | null;
   nextAction?: NextAction;
   rescheduledDate?: string | null;
   occurredAt: string;

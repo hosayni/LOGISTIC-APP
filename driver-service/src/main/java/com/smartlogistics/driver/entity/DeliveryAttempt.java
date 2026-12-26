@@ -44,6 +44,9 @@ public class DeliveryAttempt {
     @Column(name = "failure_notes", length = 500)
     private String failureNotes;
 
+    @Column(name = "evidence_photo_key", length = 255)
+    private String evidencePhotoKey;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "next_action", length = 40)
     private NextAction nextAction;

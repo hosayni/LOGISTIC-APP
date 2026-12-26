@@ -47,6 +47,15 @@ public class DeliveryProof {
     @Column(name = "storage_path", nullable = false, length = 500)
     private String storagePath;
 
+    @Column(name = "storage_key", length = 255)
+    private String storageKey;
+
+    @Column(name = "captured_lat")
+    private Double capturedLat;
+
+    @Column(name = "captured_lng")
+    private Double capturedLng;
+
     @Column(name = "captured_at", nullable = false, updatable = false)
     private Instant capturedAt;
 

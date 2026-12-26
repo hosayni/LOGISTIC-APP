@@ -10,6 +10,15 @@ spring:
       max-request-size: 6MB
   config:
     import: optional:configserver:${CONFIG_SERVER_URI:http://localhost:8888}
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties:
+      mail:
+        smtp:
+          auth: false
+          starttls:
+            enable: false
   datasource:
     url: ${DRIVER_DB_URL:jdbc:postgresql://localhost:5435/driver_db}
     username: ${DRIVER_DB_USER:smartlogistics}
@@ -101,3 +110,16 @@ resilience4j:
         baseConfig: default
       shipmentService:
         baseConfig: default
+
+minio:
+  enabled: ${MINIO_ENABLED:false}
+  url: ${MINIO_URL:http://localhost:9000}
+  access-key: ${MINIO_ROOT_USER:smartlogistics}
+  secret-key: ${MINIO_ROOT_PASSWORD:smartlogistics_pass}
+  bucket: ${MINIO_EPOD_BUCKET:epod}
+
+mail:
+  from: ${MAIL_FROM:no-reply@smartlogistics.local}
+
+osrm:
+  url: ${OSRM_URL:http://osrm:5000}

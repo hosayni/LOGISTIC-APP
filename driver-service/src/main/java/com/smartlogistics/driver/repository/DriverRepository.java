@@ -13,6 +13,8 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
 
     Optional<Driver> findByEmailIgnoreCase(String email);
 
+    Optional<Driver> findByUserId(Long userId);
+
     boolean existsByEmailIgnoreCase(String email);
 
     boolean existsByLicenseNumberIgnoreCase(String licenseNumber);

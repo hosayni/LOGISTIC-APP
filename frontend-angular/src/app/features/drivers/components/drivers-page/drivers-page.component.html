@@ -687,13 +687,62 @@
             <p class="text-xs font-semibold text-slate-500 mb-2">Photos déjà enregistrées</p>
             <div class="grid grid-cols-3 gap-2">
               @for (proof of podProofs(); track proof.id) {
-                <a [href]="proofFileUrl(proof)" target="_blank" rel="noopener" class="block rounded-lg overflow-hidden border border-slate-200">
-                  <img [src]="proofFileUrl(proof)" [alt]="proof.originalFilename" class="h-16 w-full object-cover" />
-                </a>
+                @if (proof.contentType.startsWith('image/')) {
+                  <a [href]="proofFileUrl(proof)" target="_blank" rel="noopener" class="block rounded-lg overflow-hidden border border-slate-200">
+                    <img [src]="proofFileUrl(proof)" [alt]="proof.originalFilename" class="h-16 w-full object-cover" />
+                  </a>
+                } @else {
+                  <div class="h-16 flex flex-col items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-center">
+                    <span class="text-[11px] font-bold text-emerald-800">{{ proof.proofType }}</span>
+                    <span class="text-[10px] text-emerald-700">Vérifié</span>
+                  </div>
+                }
               }
             </div>
           </div>
         }
+
+        <div class="pt-3 border-t border-slate-100 space-y-2">
+          <p class="text-xs font-semibold text-slate-700">Signature du destinataire (HTML5 Canvas)</p>
+          <canvas #signatureCanvas width="420" height="120"
+                  (pointerdown)="startSignature($event)"
+                  (pointermove)="drawSignature($event)"
+                  (pointerup)="endSignature()"
+                  (pointerleave)="endSignature()"
+                  class="w-full h-28 rounded-xl border border-slate-300 bg-slate-50 touch-none cursor-crosshair"></canvas>
+          <div class="flex gap-2">
+            <button type="button" (click)="clearSignature()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 cursor-pointer">
+              Effacer
+            </button>
+            <button type="button" (click)="uploadSignature()" [disabled]="submitting() || !hasSignature()"
+                    class="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer">
+              Enregistrer la signature
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 space-y-2">
+          <p class="text-xs font-semibold text-slate-700">Validation par code OTP (Mailpit)</p>
+          <div class="flex gap-2">
+            <input type="email" [value]="otpEmail()" (input)="onOtpEmailInput($event)" placeholder="Email destinataire"
+                   class="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs" />
+            <button type="button" (click)="sendOtp()" [disabled]="submitting()"
+                    class="px-3 py-1.5 rounded-xl bg-emsi text-white text-xs font-semibold cursor-pointer">
+              Envoyer OTP
+            </button>
+          </div>
+          <div class="flex gap-2">
+            <input type="text" maxlength="6" [value]="otpCode()" (input)="onOtpCodeInput($event)" placeholder="Code 6 chiffres"
+                   class="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs" />
+            <button type="button" (click)="verifyOtp()" [disabled]="submitting()"
+                    class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold cursor-pointer">
+              Vérifier
+            </button>
+          </div>
+          @if (otpMessage()) {
+            <p class="text-xs" [class.text-emerald-700]="otpVerified()" [class.text-slate-600]="!otpVerified()">{{ otpMessage() }}</p>
+          }
+        </div>
       </div>
     </div>
   </div>
@@ -731,6 +780,11 @@
           <label for="failureNotes" class="block text-xs font-semibold text-slate-700 mb-1.5">Commentaire</label>
           <textarea id="failureNotes" formControlName="failureNotes" rows="2" placeholder="Précisez la raison..."
                     class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"></textarea>
+        </div>
+        <div>
+          <label for="failPhoto" class="block text-xs font-semibold text-slate-700 mb-1.5">Photo preuve d'échec (optionnel)</label>
+          <input id="failPhoto" type="file" accept="image/jpeg,image/png,image/webp" (change)="onFailPhotoSelected($event)"
+                 class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 file:font-semibold" />
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" (click)="failingAssignment.set(null)" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 cursor-pointer">

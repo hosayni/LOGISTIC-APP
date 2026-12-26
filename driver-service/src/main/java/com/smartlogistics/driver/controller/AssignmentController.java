@@ -57,15 +57,35 @@ public class AssignmentController {
     }
 
     @PostMapping(value = "/{id}/pod/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Uploader la photo du colis (preuve de livraison ePOD, JPG/PNG/WEBP, max 5 Mo)")
+    @Operation(summary = "Uploader la photo/signature du colis (ePOD MinIO/local, JPG/PNG/WEBP, max 5 Mo)")
     public ResponseEntity<DeliveryProofResponse> uploadPod(
             @PathVariable Long id,
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "proofType", defaultValue = "PHOTO") ProofType proofType,
-            @RequestParam(value = "recipientName", required = false) String recipientName
+            @RequestParam(value = "recipientName", required = false) String recipientName,
+            @RequestParam(value = "capturedLat", required = false) Double capturedLat,
+            @RequestParam(value = "capturedLng", required = false) Double capturedLng
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(assignmentService.uploadDeliveryProof(id, file, proofType, recipientName));
+                .body(assignmentService.uploadDeliveryProof(id, file, proofType, recipientName, capturedLat, capturedLng));
+    }
+
+    @PostMapping("/{id}/pod/send-otp")
+    @Operation(summary = "Générer un code OTP 6 chiffres (hash BCrypt) et l'envoyer via Mailpit")
+    public ResponseEntity<OtpStatusResponse> sendOtp(
+            @PathVariable Long id,
+            @Valid @RequestBody SendOtpRequest request
+    ) {
+        return ResponseEntity.ok(assignmentService.sendDeliveryOtp(id, request));
+    }
+
+    @PostMapping("/{id}/pod/verify-otp")
+    @Operation(summary = "Vérifier le code OTP 6 chiffres et enregistrer la preuve OTP_PIN")
+    public ResponseEntity<OtpStatusResponse> verifyOtp(
+            @PathVariable Long id,
+            @Valid @RequestBody VerifyOtpRequest request
+    ) {
+        return ResponseEntity.ok(assignmentService.verifyDeliveryOtp(id, request));
     }
 
     @GetMapping("/{id}/pod")

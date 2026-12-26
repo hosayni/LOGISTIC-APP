@@ -83,6 +83,14 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   readonly loadingProofs = signal(false);
   readonly cameraActive = signal(false);
   readonly cameraError = signal<string | null>(null);
+  readonly otpEmail = signal('');
+  readonly otpCode = signal('');
+  readonly otpMessage = signal<string | null>(null);
+  readonly otpVerified = signal(false);
+  readonly hasSignature = signal(false);
+  readonly failPhotoFile = signal<File | null>(null);
+  private isSigning = false;
+  @ViewChild('signatureCanvas') signatureCanvas?: ElementRef<HTMLCanvasElement>;
 
   readonly driverStatuses: DriverStatus[] = ['AVAILABLE', 'ON_DELIVERY', 'OFF_DUTY'];
   readonly failureReasons: { value: FailureReason; label: string }[] = [
@@ -612,6 +620,139 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     this.podRecipientName.set((event.target as HTMLInputElement).value);
   }
 
+  onOtpEmailInput(event: Event): void {
+    this.otpEmail.set((event.target as HTMLInputElement).value);
+  }
+
+  onOtpCodeInput(event: Event): void {
+    this.otpCode.set((event.target as HTMLInputElement).value);
+  }
+
+  sendOtp(): void {
+    const target = this.podAssignment();
+    const email = this.otpEmail().trim();
+    if (!target || !email) {
+      this.errorMessage.set('Veuillez saisir l’email du destinataire pour envoyer le code OTP.');
+      return;
+    }
+    this.submitting.set(true);
+    this.otpMessage.set(null);
+    this.clearMessages();
+    this.driverService.sendDeliveryOtp(target.id, email).subscribe({
+      next: (res) => {
+        this.submitting.set(false);
+        this.otpMessage.set(res.message);
+      },
+      error: (err) => {
+        this.submitting.set(false);
+        this.errorMessage.set(this.extractErrorMessage(err, "Impossible d'envoyer le code OTP."));
+      }
+    });
+  }
+
+  verifyOtp(): void {
+    const target = this.podAssignment();
+    const code = this.otpCode().trim();
+    if (!target || !/^\d{6}$/.test(code)) {
+      this.errorMessage.set('Le code OTP doit contenir exactement 6 chiffres.');
+      return;
+    }
+    this.submitting.set(true);
+    this.otpMessage.set(null);
+    this.clearMessages();
+    this.driverService.verifyDeliveryOtp(target.id, code, this.podRecipientName()).subscribe({
+      next: (res) => {
+        this.submitting.set(false);
+        this.otpMessage.set(res.message);
+        this.otpVerified.set(res.verified);
+      },
+      error: (err) => {
+        this.submitting.set(false);
+        this.errorMessage.set(this.extractErrorMessage(err, 'Échec de vérification du code OTP.'));
+      }
+    });
+  }
+
+  startSignature(event: PointerEvent): void {
+    const canvas = this.signatureCanvas?.nativeElement;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const pos = this.getCanvasCoords(canvas, event);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pos.x, pos.y);
+    this.isSigning = true;
+    this.hasSignature.set(true);
+  }
+
+  drawSignature(event: PointerEvent): void {
+    if (!this.isSigning) return;
+    const canvas = this.signatureCanvas?.nativeElement;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const pos = this.getCanvasCoords(canvas, event);
+    ctx.lineTo(pos.x, pos.y);
+    ctx.stroke();
+  }
+
+  private getCanvasCoords(canvas: HTMLCanvasElement, event: PointerEvent): { x: number; y: number } {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width ? canvas.width / rect.width : 1;
+    const scaleY = rect.height ? canvas.height / rect.height : 1;
+    return {
+      x: (event.clientX - rect.left) * scaleX,
+      y: (event.clientY - rect.top) * scaleY
+    };
+  }
+
+  endSignature(): void {
+    this.isSigning = false;
+  }
+
+  clearSignature(): void {
+    const canvas = this.signatureCanvas?.nativeElement;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    this.hasSignature.set(false);
+  }
+
+  uploadSignature(): void {
+    const target = this.podAssignment();
+    const canvas = this.signatureCanvas?.nativeElement;
+    if (!target || !canvas || !this.hasSignature()) {
+      this.errorMessage.set('Veuillez d’abord signer dans le cadre.');
+      return;
+    }
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const file = new File([blob], `signature-${Date.now()}.png`, { type: 'image/png' });
+      this.submitting.set(true);
+      this.driverService.uploadDeliveryProof(target.id, file, this.podRecipientName(), 'SIGNATURE').subscribe({
+        next: (proof) => {
+          this.submitting.set(false);
+          this.podProofs.update((list) => [proof, ...list]);
+          this.successMessage.set('Signature enregistrée comme preuve ePOD.');
+          this.clearSignature();
+        },
+        error: (err) => {
+          this.submitting.set(false);
+          this.errorMessage.set(this.extractErrorMessage(err, "Échec de l'enregistrement de la signature."));
+        }
+      });
+    }, 'image/png');
+  }
+
+  onFailPhotoSelected(event: Event): void {
+    const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+    this.failPhotoFile.set(file);
+  }
+
   uploadPodPhoto(completeAfter = false): void {
     const target = this.podAssignment();
     const file = this.selectedPodFile();
@@ -673,6 +814,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   openFailModal(assignment: Assignment): void {
     this.clearMessages();
     this.reassigningAssignment.set(null);
+    this.failPhotoFile.set(null);
     this.failingAssignment.set(assignment);
     this.failForm.reset({
       failureReason: 'CUSTOMER_ABSENT',
@@ -688,29 +830,43 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     }
     this.submitting.set(true);
     this.clearMessages();
-    const raw = this.failForm.getRawValue();
-    this.driverService
-      .failAssignment(target.id, {
-        failureReason: raw.failureReason,
-        failureNotes: raw.failureNotes?.trim() || undefined,
-        rescheduledDate: raw.rescheduledDate || null
-      })
-      .subscribe({
-        next: (attempt) => {
-          this.submitting.set(false);
-          this.failingAssignment.set(null);
-          this.successMessage.set(
-            `Échec enregistré (tentative ${attempt.attemptNumber}/${attempt.maxAttempts}) · ${attempt.nextAction === 'RETURN_TO_SENDER' ? 'Retour à l’expéditeur' : 'Nouvelle tentative le lendemain'}. Chauffeur et véhicule libérés.`
-          );
-          this.refreshCurrentView();
-        },
-        error: (err) => {
-          this.submitting.set(false);
-          this.errorMessage.set(
-            this.extractErrorMessage(err, "Impossible d'enregistrer l'échec de livraison.")
-          );
-        }
+    const photo = this.failPhotoFile();
+    const finishFail = (evidencePhotoKey?: string) => {
+      const raw = this.failForm.getRawValue();
+      this.driverService
+        .failAssignment(target.id, {
+          failureReason: raw.failureReason,
+          failureNotes: raw.failureNotes?.trim() || undefined,
+          rescheduledDate: raw.rescheduledDate || null,
+          evidencePhotoKey: evidencePhotoKey ?? null
+        })
+        .subscribe({
+          next: (attempt) => {
+            this.submitting.set(false);
+            this.failPhotoFile.set(null);
+            this.failingAssignment.set(null);
+            this.successMessage.set(
+              `Échec enregistré (tentative ${attempt.attemptNumber}/${attempt.maxAttempts}) · ${attempt.nextAction === 'RETURN_TO_SENDER' ? 'Retour à l’expéditeur' : 'Nouvelle tentative le lendemain'}. Chauffeur et véhicule libérés.`
+            );
+            this.refreshCurrentView();
+          },
+          error: (err) => {
+            this.submitting.set(false);
+            this.errorMessage.set(
+              this.extractErrorMessage(err, "Impossible d'enregistrer l'échec de livraison.")
+            );
+          }
+        });
+    };
+
+    if (photo) {
+      this.driverService.uploadDeliveryProof(target.id, photo, undefined, 'PHOTO').subscribe({
+        next: (proof) => finishFail(proof.storageKey ?? proof.originalFilename),
+        error: () => finishFail(undefined)
       });
+    } else {
+      finishFail(undefined);
+    }
   }
 
   openReassignModal(assignment: Assignment): void {

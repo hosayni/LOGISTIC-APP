@@ -17,6 +17,8 @@ public interface AssignmentService {
 
     List<AssignmentResponse> getAssignmentsByDriver(Long driverId);
 
+    List<AssignmentResponse> getAssignmentsByUserId(Long userId);
+
     AssignmentResponse completeAssignment(Long id);
 
     AssignmentResponse completeAssignment(Long id, boolean podRequired);
@@ -33,6 +35,21 @@ public interface AssignmentService {
             ProofType proofType,
             String recipientName
     );
+
+    default DeliveryProofResponse uploadDeliveryProof(
+            Long assignmentId,
+            MultipartFile file,
+            ProofType proofType,
+            String recipientName,
+            Double capturedLat,
+            Double capturedLng
+    ) {
+        return uploadDeliveryProof(assignmentId, file, proofType, recipientName);
+    }
+
+    OtpStatusResponse sendDeliveryOtp(Long assignmentId, SendOtpRequest request);
+
+    OtpStatusResponse verifyDeliveryOtp(Long assignmentId, VerifyOtpRequest request);
 
     List<DeliveryProofResponse> getDeliveryProofs(Long assignmentId);
 

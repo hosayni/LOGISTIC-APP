@@ -12,6 +12,8 @@ import {
   DriverRequest,
   DriverStatus,
   FailDeliveryRequest,
+  OtpStatusResponse,
+  ProofType,
   ReassignRequest,
   ShipmentSummary
 } from '../models/driver.model';
@@ -76,14 +78,33 @@ export class DriverService {
     );
   }
 
-  uploadDeliveryProof(assignmentId: number, file: File, recipientName?: string): Observable<DeliveryProof> {
+  uploadDeliveryProof(
+    assignmentId: number,
+    file: File,
+    recipientName?: string,
+    proofType: ProofType = 'PHOTO'
+  ): Observable<DeliveryProof> {
     const formData = new FormData();
     formData.append('file', file);
-    formData.append('proofType', 'PHOTO');
+    formData.append('proofType', proofType);
     if (recipientName?.trim()) {
       formData.append('recipientName', recipientName.trim());
     }
     return this.http.post<DeliveryProof>(`${this.assignmentsUrl}/${assignmentId}/pod/upload`, formData);
+  }
+
+  sendDeliveryOtp(assignmentId: number, recipientEmail: string): Observable<OtpStatusResponse> {
+    return this.http.post<OtpStatusResponse>(
+      `${this.assignmentsUrl}/${assignmentId}/pod/send-otp`,
+      { recipientEmail }
+    );
+  }
+
+  verifyDeliveryOtp(assignmentId: number, code: string, recipientName?: string): Observable<OtpStatusResponse> {
+    return this.http.post<OtpStatusResponse>(
+      `${this.assignmentsUrl}/${assignmentId}/pod/verify-otp`,
+      { code, recipientName: recipientName?.trim() || undefined }
+    );
   }
 
   getDeliveryProofs(assignmentId: number): Observable<DeliveryProof[]> {

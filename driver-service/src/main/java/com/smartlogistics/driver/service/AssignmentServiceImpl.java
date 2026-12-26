@@ -13,8 +13,10 @@ import com.smartlogistics.driver.repository.DeliveryProofRepository;
 import com.smartlogistics.driver.repository.DriverRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -23,6 +25,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -37,6 +40,7 @@ import java.util.UUID;
 public class AssignmentServiceImpl implements AssignmentService {
 
     private static final long MAX_POD_FILE_SIZE_BYTES = 5L * 1024L * 1024L; // 5 Mo
+    private static final int MAX_OTP_ATTEMPTS = 5;
     private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of(
             "image/jpeg", "image/jpg", "image/png", "image/webp"
     );
@@ -48,6 +52,15 @@ public class AssignmentServiceImpl implements AssignmentService {
     private final VehicleIntegrationService vehicleIntegrationService;
     private final ShipmentIntegrationService shipmentIntegrationService;
     private final DriverMapper driverMapper;
+
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private final SecureRandom secureRandom = new SecureRandom();
+
+    @Autowired(required = false)
+    private PodStorageService podStorageService;
+
+    @Autowired(required = false)
+    private OtpMailService otpMailService;
 
     @Value("${pod.upload-dir:./uploads/epod}")
     private String podUploadDir = "./uploads/epod";
@@ -94,6 +107,15 @@ public class AssignmentServiceImpl implements AssignmentService {
             String currentStatus = vehicle != null ? vehicle.status() : "INCONNU";
             throw new BusinessRuleException(
                     "Le véhicule #" + request.vehicleId() + " n'est pas disponible (statut actuel : " + currentStatus + ")"
+            );
+        }
+
+        // 3b. Vérification conformité documentaire véhicule (si l'endpoint compliance-status répond)
+        VehicleComplianceDto compliance = vehicleIntegrationService.getVehicleComplianceStatus(request.vehicleId());
+        if (compliance != null && !compliance.compliant()) {
+            throw new BusinessRuleException(
+                    "Le véhicule #" + request.vehicleId() + " n'est pas conforme : "
+                            + (compliance.reason() != null ? compliance.reason() : "document expiré ou manquant")
             );
         }
 
@@ -169,6 +191,16 @@ public class AssignmentServiceImpl implements AssignmentService {
     }
 
     @Override
+    public List<AssignmentResponse> getAssignmentsByUserId(Long userId) {
+        Driver driver = driverRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Aucun chauffeur lié au compte utilisateur userId=" + userId));
+        return assignmentRepository.findByDriverIdOrderByAssignedAtDesc(driver.getId()).stream()
+                .map(driverMapper::toResponse)
+                .toList();
+    }
+
+    @Override
     @Transactional
     public AssignmentResponse completeAssignment(Long id) {
         return completeAssignment(id, false);
@@ -236,11 +268,16 @@ public class AssignmentServiceImpl implements AssignmentService {
                 .outcome("FAILED")
                 .failureReason(request.failureReason())
                 .failureNotes(request.failureNotes())
+                .evidencePhotoKey(request.evidencePhotoKey())
                 .nextAction(nextAction)
                 .rescheduledDate(rescheduledDate)
                 .occurredAt(Instant.now())
                 .build();
         DeliveryAttempt savedAttempt = deliveryAttemptRepository.save(attempt);
+
+        // Synchroniser le statut vers shipment-service (non bloquant en cas de fallback)
+        String shipmentStatus = forceRts ? "RETURNED" : "FAILED";
+        shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), shipmentStatus);
 
         // Libérer le véhicule et le chauffeur pour qu'ils ne restent pas bloqués
         compensateVehicleRelease(assignment.getVehicleId());
@@ -392,6 +429,19 @@ public class AssignmentServiceImpl implements AssignmentService {
             ProofType proofType,
             String recipientName
     ) {
+        return uploadDeliveryProof(assignmentId, file, proofType, recipientName, null, null);
+    }
+
+    @Override
+    @Transactional
+    public DeliveryProofResponse uploadDeliveryProof(
+            Long assignmentId,
+            MultipartFile file,
+            ProofType proofType,
+            String recipientName,
+            Double capturedLat,
+            Double capturedLng
+    ) {
         Assignment assignment = assignmentRepository.findById(assignmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Affectation introuvable avec l'id : " + assignmentId));
 
@@ -417,13 +467,22 @@ public class AssignmentServiceImpl implements AssignmentService {
         String storedFilename = "assignment-" + assignmentId + "-" + UUID.randomUUID() + ext;
 
         try {
-            Path dir = Paths.get(podUploadDir).toAbsolutePath().normalize();
-            Files.createDirectories(dir);
-            Path target = dir.resolve(storedFilename).normalize();
-            if (!target.startsWith(dir)) {
-                throw new BusinessRuleException("Chemin de stockage invalide.");
+            byte[] bytes = file.getBytes();
+            boolean storedInMinio = podStorageService != null
+                    && podStorageService.storeInMinio(storedFilename, bytes, contentType);
+            String storagePath;
+            if (storedInMinio) {
+                storagePath = "minio://" + storedFilename;
+            } else {
+                Path dir = Paths.get(podUploadDir).toAbsolutePath().normalize();
+                Files.createDirectories(dir);
+                Path target = dir.resolve(storedFilename).normalize();
+                if (!target.startsWith(dir)) {
+                    throw new BusinessRuleException("Chemin de stockage invalide.");
+                }
+                Files.write(target, bytes);
+                storagePath = target.toString();
             }
-            Files.write(target, file.getBytes());
 
             DeliveryProof proof = DeliveryProof.builder()
                     .assignmentId(assignment.getId())
@@ -434,16 +493,106 @@ public class AssignmentServiceImpl implements AssignmentService {
                     .originalFilename(originalName)
                     .contentType(contentType)
                     .fileSizeBytes(file.getSize())
-                    .storagePath(target.toString())
+                    .storagePath(storagePath)
+                    .storageKey(storedFilename)
+                    .capturedLat(capturedLat)
+                    .capturedLng(capturedLng)
                     .capturedAt(Instant.now())
                     .build();
 
             DeliveryProof saved = deliveryProofRepository.save(proof);
-            log.info("Preuve de livraison (ePOD #{}) enregistrée pour affectation #{}", saved.getId(), assignmentId);
+            log.info("Preuve de livraison (ePOD #{}) enregistrée pour affectation #{} (minio={})",
+                    saved.getId(), assignmentId, storedInMinio);
             return driverMapper.toResponse(saved);
         } catch (IOException ex) {
             throw new IllegalStateException("Impossible d'enregistrer la photo du colis sur le serveur.", ex);
         }
+    }
+
+    @Override
+    @Transactional
+    public OtpStatusResponse sendDeliveryOtp(Long assignmentId, SendOtpRequest request) {
+        Assignment assignment = assignmentRepository.findById(assignmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Affectation introuvable avec l'id : " + assignmentId));
+
+        if (assignment.getStatus() != AssignmentStatus.ACTIVE) {
+            throw new BusinessRuleException(
+                    "Impossible d'envoyer un OTP sur l'affectation #" + assignmentId
+                            + " (statut actuel : " + assignment.getStatus() + ")"
+            );
+        }
+
+        String code = String.format("%06d", secureRandom.nextInt(1_000_000));
+        assignment.setOtpHash(passwordEncoder.encode(code));
+        assignment.setOtpAttempts(0);
+        assignmentRepository.save(assignment);
+
+        boolean mailed = otpMailService != null
+                && otpMailService.sendDeliveryOtp(request.recipientEmail(), assignmentId, assignment.getShipmentId(), code);
+        String msg = mailed
+                ? "Code OTP 6 chiffres envoyé par email (Mailpit) à " + request.recipientEmail()
+                : "Code OTP généré (SMTP/Mailpit non joignable : vérifiez localhost:1025)";
+        return new OtpStatusResponse(assignmentId, mailed, false, 0, MAX_OTP_ATTEMPTS, msg);
+    }
+
+    @Override
+    @Transactional
+    public OtpStatusResponse verifyDeliveryOtp(Long assignmentId, VerifyOtpRequest request) {
+        Assignment assignment = assignmentRepository.findById(assignmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Affectation introuvable avec l'id : " + assignmentId));
+
+        if (assignment.getOtpHash() == null || assignment.getOtpHash().isBlank()) {
+            throw new BusinessRuleException("Aucun code OTP actif pour cette mission. Veuillez d'abord envoyer un code.");
+        }
+
+        int currentAttempts = assignment.getOtpAttempts() != null ? assignment.getOtpAttempts() : 0;
+        if (currentAttempts >= MAX_OTP_ATTEMPTS) {
+            throw new BusinessRuleException("Nombre maximal de tentatives OTP atteint (" + MAX_OTP_ATTEMPTS + "). Demandez un nouveau code.");
+        }
+
+        if (!passwordEncoder.matches(request.code(), assignment.getOtpHash())) {
+            int updatedAttempts = currentAttempts + 1;
+            assignment.setOtpAttempts(updatedAttempts);
+            assignmentRepository.save(assignment);
+            return new OtpStatusResponse(
+                    assignmentId,
+                    true,
+                    false,
+                    updatedAttempts,
+                    MAX_OTP_ATTEMPTS,
+                    "Code OTP invalide (" + updatedAttempts + "/" + MAX_OTP_ATTEMPTS + ")"
+            );
+        }
+
+        // OTP valide : on enregistre une preuve OTP_PIN et on efface le hash
+        assignment.setOtpHash(null);
+        assignment.setOtpAttempts(0);
+        assignmentRepository.save(assignment);
+
+        DeliveryProof otpProof = DeliveryProof.builder()
+                .assignmentId(assignment.getId())
+                .shipmentId(assignment.getShipmentId())
+                .driverId(assignment.getDriverId())
+                .proofType(ProofType.OTP_PIN)
+                .recipientName(request.recipientName() != null && !request.recipientName().isBlank()
+                        ? request.recipientName().trim() : null)
+                .originalFilename("otp-verified.txt")
+                .contentType("text/plain")
+                .fileSizeBytes(0L)
+                .storagePath("otp://verified")
+                .storageKey("otp-" + assignmentId + "-" + UUID.randomUUID())
+                .capturedAt(Instant.now())
+                .build();
+        deliveryProofRepository.save(otpProof);
+
+        return new OtpStatusResponse(
+                assignmentId,
+                true,
+                true,
+                currentAttempts,
+                MAX_OTP_ATTEMPTS,
+                "Code OTP validé. Preuve de livraison OTP_PIN enregistrée."
+        );
     }
 
     @Override
@@ -463,7 +612,14 @@ public class AssignmentServiceImpl implements AssignmentService {
                         "Preuve de livraison #" + proofId + " introuvable pour l'affectation #" + assignmentId
                 ));
         try {
-            byte[] bytes = Files.readAllBytes(Paths.get(proof.getStoragePath()));
+            byte[] bytes = null;
+            if (proof.getStoragePath() != null && proof.getStoragePath().startsWith("minio://")
+                    && podStorageService != null) {
+                bytes = podStorageService.loadFromMinio(proof.getStorageKey());
+            }
+            if (bytes == null) {
+                bytes = Files.readAllBytes(Paths.get(proof.getStoragePath()));
+            }
             return new ProofFilePayload(
                     new ByteArrayResource(bytes),
                     proof.getContentType(),

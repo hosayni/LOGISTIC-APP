@@ -15,6 +15,7 @@ public record DeliveryAttemptResponse(
         String outcome,
         FailureReason failureReason,
         String failureNotes,
+        String evidencePhotoKey,
         NextAction nextAction,
         LocalDate rescheduledDate,
         Instant occurredAt

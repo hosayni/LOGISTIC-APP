@@ -45,6 +45,13 @@ public class Assignment {
     @Builder.Default
     private Integer attemptCount = 0;
 
+    @Column(name = "otp_hash", length = 120)
+    private String otpHash;
+
+    @Column(name = "otp_attempts", nullable = false)
+    @Builder.Default
+    private Integer otpAttempts = 0;
+
     @Column(name = "assigned_at", nullable = false, updatable = false)
     private Instant assignedAt;
 
@@ -61,6 +68,9 @@ public class Assignment {
         }
         if (this.attemptCount == null) {
             this.attemptCount = 0;
+        }
+        if (this.otpAttempts == null) {
+            this.otpAttempts = 0;
         }
     }
 }

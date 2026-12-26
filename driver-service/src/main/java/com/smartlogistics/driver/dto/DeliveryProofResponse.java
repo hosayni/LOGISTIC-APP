@@ -14,6 +14,9 @@ public record DeliveryProofResponse(
         String originalFilename,
         String contentType,
         Long fileSizeBytes,
+        String storageKey,
+        Double capturedLat,
+        Double capturedLng,
         String downloadUrl,
         Instant capturedAt
 ) {

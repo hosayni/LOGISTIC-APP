@@ -1,5 +1,6 @@
 package com.smartlogistics.driver.client;
 
+import com.smartlogistics.driver.dto.VehicleComplianceDto;
 import com.smartlogistics.driver.dto.VehicleDto;
 import com.smartlogistics.driver.dto.VehicleStatusUpdateRequest;
 import com.smartlogistics.driver.exception.RemoteServiceUnavailableException;
@@ -28,6 +29,21 @@ public class VehicleIntegrationService {
         } catch (FeignException.NotFound ex) {
             throw new ResourceNotFoundException("Véhicule introuvable avec l'id : " + vehicleId);
         }
+    }
+
+    @CircuitBreaker(name = "vehicleService", fallbackMethod = "getVehicleComplianceStatusFallback")
+    @Retry(name = "vehicleService")
+    public VehicleComplianceDto getVehicleComplianceStatus(Long vehicleId) {
+        try {
+            return vehicleFeignClient.getVehicleComplianceStatus(vehicleId);
+        } catch (FeignException.NotFound ex) {
+            return null;
+        }
+    }
+
+    public VehicleComplianceDto getVehicleComplianceStatusFallback(Long vehicleId, Throwable cause) {
+        log.debug("Fallback compliance-status pour vehicleId={} : {}", vehicleId, cause.getMessage());
+        return null;
     }
 
     @CircuitBreaker(name = "vehicleService", fallbackMethod = "getAvailableVehiclesFallback")

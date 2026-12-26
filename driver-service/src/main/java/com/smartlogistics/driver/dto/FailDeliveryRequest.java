@@ -13,6 +13,12 @@ public record FailDeliveryRequest(
         @Size(max = 500, message = "Les notes ne doivent pas dépasser 500 caractères")
         String failureNotes,
 
-        LocalDate rescheduledDate
+        LocalDate rescheduledDate,
+
+        @Size(max = 255, message = "La clé photo ne doit pas dépasser 255 caractères")
+        String evidencePhotoKey
 ) {
+    public FailDeliveryRequest(FailureReason failureReason, String failureNotes, LocalDate rescheduledDate) {
+        this(failureReason, failureNotes, rescheduledDate, null);
+    }
 }

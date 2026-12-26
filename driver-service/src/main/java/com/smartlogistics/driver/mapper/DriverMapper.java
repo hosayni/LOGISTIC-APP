@@ -118,6 +118,7 @@ public class DriverMapper {
                 attempt.getOutcome(),
                 attempt.getFailureReason(),
                 attempt.getFailureNotes(),
+                attempt.getEvidencePhotoKey(),
                 attempt.getNextAction(),
                 attempt.getRescheduledDate(),
                 attempt.getOccurredAt()
@@ -135,6 +136,9 @@ public class DriverMapper {
                 proof.getOriginalFilename(),
                 proof.getContentType(),
                 proof.getFileSizeBytes(),
+                proof.getStorageKey(),
+                proof.getCapturedLat(),
+                proof.getCapturedLng(),
                 "/api/assignments/" + proof.getAssignmentId() + "/pod/" + proof.getId() + "/file",
                 proof.getCapturedAt()
         );
