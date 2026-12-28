@@ -7,11 +7,12 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { DriverService } from '../../../drivers/services/driver.service';
 import { GeofenceZone, ShipmentTrackingSummary, TelemetryRequest } from '../../models/tracking.model';
 import { TrackingService } from '../../services/tracking.service';
+import { TrackingIconComponent } from '../tracking-icon/tracking-icon.component';
 
 @Component({
   selector: 'app-tracking-operations',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TrackingIconComponent],
   templateUrl: './tracking-operations.component.html'
 })
 export class TrackingOperationsComponent implements OnChanges {
@@ -24,20 +25,16 @@ export class TrackingOperationsComponent implements OnChanges {
   readonly message = signal('');
   readonly error = signal('');
   readonly sharing = signal(false);
-  readonly simulating = signal(false);
   readonly sending = signal(false);
   readonly zones = signal<GeofenceZone[]>([]);
   readonly assignedVehicle = signal<number | null>(null);
   readonly secureGps = window.isSecureContext && !!navigator.geolocation;
-  vehicleId = 1;
-  demoConfirmed = false;
   zoneName = '';
   kind: 'WAREHOUSE' | 'DESTINATION' = 'WAREHOUSE';
   latitude = 33.5731;
   longitude = -7.5898;
   radiusMeters = 100;
   private watchId?: number;
-  private simulation?: ReturnType<typeof setInterval>;
   private previousShipment?: number;
   private lastSent = 0;
 
@@ -49,7 +46,6 @@ export class TrackingOperationsComponent implements OnChanges {
     if (this.previousShipment !== this.shipment.shipmentId) {
       this.stop();
       this.previousShipment = this.shipment.shipmentId;
-      this.demoConfirmed = false;
       this.assignedVehicle.set(null);
       this.message.set('');
       this.error.set('');
@@ -110,33 +106,10 @@ export class TrackingOperationsComponent implements OnChanges {
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
   }
 
-  startSimulation(): void {
-    if (!this.auth.hasRole(['ADMIN']) || !this.demoConfirmed || this.terminal || this.simulating()
-        || !Number.isInteger(this.vehicleId) || this.vehicleId < 1) return;
-    this.error.set('');
-    this.simulating.set(true);
-    const zone = this.zones().find(z => z.kind === 'WAREHOUSE') ?? this.zones()[0];
-    const lat = zone?.latitude ?? this.latitude;
-    const lng = zone?.longitude ?? this.longitude;
-    const outside = Math.min(0.5, ((zone?.radiusMeters ?? this.radiusMeters) * 2 + 20) / 111000);
-    const points = [outside, outside * 1.1, 0, 0.00001, outside, outside * 1.1];
-    let index = 0;
-    const tick = () => {
-      if (this.sending()) return;
-      if (index === points.length) { this.stop(); this.message.set('Simulation terminée.'); return; }
-      this.send(this.vehicleId, lat + points[index++], lng, 35, new Date(Date.now() - 1000).toISOString());
-    };
-    tick();
-    this.simulation = setInterval(tick, 4000);
-  }
-
   stop(): void {
     if (this.watchId !== undefined) navigator.geolocation?.clearWatch(this.watchId);
     this.watchId = undefined;
-    if (this.simulation !== undefined) clearInterval(this.simulation);
-    this.simulation = undefined;
     this.sharing.set(false);
-    this.simulating.set(false);
   }
 
   private send(vehicleId: number, lat: number, lng: number, speedKmh: number, recordedAt: string): void {

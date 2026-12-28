@@ -25,6 +25,7 @@ public class TelemetryService {
     private final ShipmentTrackingSummaryRepository summaries;
     private final Validator validator;
     private final GeofenceService geofences;
+    private final com.smartlogistics.tracking.repository.GpsPositionRepository positions;
 
     public void publish(TelemetryRequest request) {
         var summary = summaries.findById(request.shipmentId())
@@ -51,8 +52,13 @@ public class TelemetryService {
         if (!validator.validate(request).isEmpty() || !request.vehicleId().toString().equals(key)) {
             return;
         }
+        request = new TelemetryRequest(request.vehicleId(), request.shipmentId(), request.lat(), request.lng(), request.speedKmh(), request.recordedAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         if (summaries.updatePosition(request.shipmentId(), request.vehicleId(), request.lat(), request.lng(),
                 request.speedKmh(), request.recordedAt()) > 0) {
+            positions.save(com.smartlogistics.tracking.entity.GpsPosition.builder()
+                    .shipmentId(request.shipmentId()).vehicleId(request.vehicleId())
+                    .latitude(request.lat()).longitude(request.lng()).speedKmh(request.speedKmh())
+                    .recordedAt(request.recordedAt()).build());
             geofences.accept(request);
         }
     }

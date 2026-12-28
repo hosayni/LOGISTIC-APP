@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { TrackingIconComponent } from '../tracking-icon/tracking-icon.component';
 import { finalize } from 'rxjs';
 
 import { TrackingService } from '../../services/tracking.service';
@@ -12,8 +13,9 @@ import {
 @Component({
   selector: 'app-tracking-delays',
   standalone: true,
-  imports: [CommonModule, RouterLink],
-  templateUrl: './tracking-delays.component.html'
+  imports: [CommonModule, RouterLink, TrackingIconComponent],
+  templateUrl: './tracking-delays.component.html',
+  styleUrl: './tracking-delays.component.css'
 })
 export class TrackingDelaysComponent implements OnInit {
 
@@ -49,9 +51,9 @@ export class TrackingDelaysComponent implements OnInit {
           this.alerts.set([]);
 
           if (err.status === 403) {
-            this.error.set('Acces non autorise.');
+            this.error.set('Accès non autorisé.');
           } else if (err.status === 401) {
-            this.error.set('Session expiree. Veuillez vous reconnecter.');
+            this.error.set('Session expirée. Veuillez vous reconnecter.');
           } else {
             this.error.set('Impossible de charger les alertes.');
           }
@@ -62,9 +64,9 @@ export class TrackingDelaysComponent implements OnInit {
   reasonLabel(reason: string): string {
     switch (reason) {
       case 'Estimated delivery date exceeded':
-        return 'Date de livraison estimee depassee';
+        return 'Date de livraison estimée dépassée';
       case 'Maximum stage duration exceeded':
-        return 'Duree maximale de cette etape depassee';
+        return 'Durée maximale de cette étape dépassée';
       default:
         return reason;
     }

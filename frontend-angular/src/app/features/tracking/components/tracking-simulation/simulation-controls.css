@@ -1,0 +1,105 @@
+.journey {
+  padding:.9rem 1rem;
+}
+
+.journey-head {
+  margin-bottom:.8rem;
+}
+
+.journey-metrics {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:.45rem;
+}
+
+.journey-metrics>div {
+  background:#f7f9f7;
+  border:1px solid #e8eee8;
+  border-radius:.7rem;
+  padding:.65rem .65rem;
+  min-width:0;
+}
+
+.journey-metrics span {
+  display:flex;
+  align-items:center;
+  gap:.25rem;
+  font-size:.65rem;
+  color:#64766c;
+}
+
+.journey-metrics strong {
+  display:block;
+  font-size:1.35rem;
+  line-height:1.15;
+  letter-spacing:-.035em;
+  margin-top:.45rem;
+  font-weight:760;
+  white-space:nowrap;
+}
+
+.journey-metrics small {
+  font-size:.64rem;
+  font-weight:550;
+  color:#65766b;
+  letter-spacing:0;
+}
+
+.progress-heading {
+  font-size:.72rem;
+  color:#52665a;
+  margin:.8rem 0 .34rem;
+}
+
+.progress-heading strong {
+  color:var(--green);
+}
+
+.journey-endpoints {
+  font-size:.66rem;
+  color:#65766b;
+  margin:.36rem 0 .65rem;
+}
+
+.journey-endpoints span {
+  display:flex;
+  align-items:center;
+  gap:.3rem;
+}
+
+.endpoint-dot {
+  display:inline-block;
+  width:.42rem;
+  height:.42rem;
+  border-radius:50%;
+  background:#385623;
+}
+
+.endpoint-dot.destination {
+  background:#304c66;
+}
+
+.geofence-state {
+  background:#f4f8f3;
+  border:1px solid #e5eee2;
+  padding:.5rem .65rem;
+  border-radius:.6rem;
+  font-size:.73rem;
+  color:#486340;
+}
+
+.geofence-state span {
+  flex:1;
+}
+
+.geofence-state small {
+  color:#71836d;
+}
+
+.simulation-controls {
+  margin-top:.8rem;
+}
+
+.simulation-controls select {
+  min-width:4.25rem;
+}
