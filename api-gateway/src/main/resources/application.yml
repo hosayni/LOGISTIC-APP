@@ -95,7 +95,7 @@ spring:
         - id: driver-service
           uri: lb://driver-service
           predicates:
-            - Path=/api/drivers/**, /api/assignments/**
+            - Path=/api/drivers/**, /api/assignments/**, /api/route-plans/**
           filters:
             - name: RequestRateLimiter
               args:

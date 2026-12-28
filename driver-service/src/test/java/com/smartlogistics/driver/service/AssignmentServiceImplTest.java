@@ -471,4 +471,26 @@ class AssignmentServiceImplTest {
         assertThat(completed.status()).isEqualTo(AssignmentStatus.COMPLETED);
         assertThat(driver.getStatus()).isEqualTo(DriverStatus.AVAILABLE);
     }
+
+    @Test
+    void cancelAssignment_shouldCancelReleaseResourcesAndNotifyShipmentService() {
+        Assignment active = Assignment.builder()
+                .id(50L).driverId(1L).vehicleId(10L).shipmentId(100L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        Driver driver = Driver.builder().id(1L).fullName("Driver 1").status(DriverStatus.ON_DELIVERY).build();
+
+        when(assignmentRepository.findById(50L)).thenReturn(Optional.of(active));
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
+        when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AssignmentResponse cancelled = assignmentService.cancelAssignment(50L, "Annulation client");
+
+        assertThat(cancelled.status()).isEqualTo(AssignmentStatus.CANCELLED);
+        assertThat(cancelled.completedAt()).isNotNull();
+        assertThat(cancelled.notes()).contains("Annulation client");
+        assertThat(driver.getStatus()).isEqualTo(DriverStatus.AVAILABLE);
+        verify(vehicleIntegrationService).updateVehicleStatus(10L, "AVAILABLE");
+        verify(shipmentIntegrationService).updateShipmentStatus(100L, "CANCELLED");
+    }
 }
