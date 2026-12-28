@@ -29,6 +29,8 @@ public interface AssignmentService {
 
     AssignmentResponse reassignAssignment(Long id, ReassignRequest request);
 
+    AssignmentResponse cancelAssignment(Long id, String reason);
+
     DeliveryProofResponse uploadDeliveryProof(
             Long assignmentId,
             MultipartFile file,

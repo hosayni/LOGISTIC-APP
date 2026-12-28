@@ -130,4 +130,13 @@ public class AssignmentController {
     ) {
         return ResponseEntity.ok(assignmentService.reassignAssignment(id, request));
     }
+
+    @PatchMapping("/{id}/cancel")
+    @Operation(summary = "Annuler une affectation active et libérer automatiquement le chauffeur et le véhicule")
+    public ResponseEntity<AssignmentResponse> cancel(
+            @PathVariable Long id,
+            @RequestParam(required = false) String reason
+    ) {
+        return ResponseEntity.ok(assignmentService.cancelAssignment(id, reason));
+    }
 }

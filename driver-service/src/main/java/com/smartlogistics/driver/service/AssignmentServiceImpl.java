@@ -302,6 +302,41 @@ public class AssignmentServiceImpl implements AssignmentService {
     }
 
     @Override
+    @Transactional
+    public AssignmentResponse cancelAssignment(Long id, String reason) {
+        Assignment assignment = assignmentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Affectation introuvable avec l'id : " + id));
+
+        if (assignment.getStatus() != AssignmentStatus.ACTIVE) {
+            throw new BusinessRuleException(
+                    "Impossible d'annuler l'affectation #" + id + " (statut actuel : " + assignment.getStatus() + ")"
+            );
+        }
+
+        // Libérer le véhicule et le chauffeur
+        compensateVehicleRelease(assignment.getVehicleId());
+        driverRepository.findById(assignment.getDriverId()).ifPresent(driver -> {
+            driver.setStatus(DriverStatus.AVAILABLE);
+            driverRepository.save(driver);
+        });
+
+        // Synchroniser best-effort avec shipment-service (CANCELLED)
+        shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), "CANCELLED");
+
+        assignment.setStatus(AssignmentStatus.CANCELLED);
+        assignment.setCompletedAt(Instant.now());
+        String cancelNote = "Annulée" + (reason != null && !reason.isBlank() ? " : " + reason.trim() : "");
+        assignment.setNotes(assignment.getNotes() != null && !assignment.getNotes().isBlank()
+                ? assignment.getNotes() + " | " + cancelNote
+                : cancelNote);
+
+        Assignment saved = assignmentRepository.save(assignment);
+        log.info("Affectation #{} annulée — chauffeur #{} et véhicule #{} libérés",
+                saved.getId(), saved.getDriverId(), saved.getVehicleId());
+        return driverMapper.toResponse(saved);
+    }
+
+    @Override
     public List<DeliveryAttemptResponse> getDeliveryAttempts(Long assignmentId) {
         if (!assignmentRepository.existsById(assignmentId)) {
             throw new ResourceNotFoundException("Affectation introuvable avec l'id : " + assignmentId);
