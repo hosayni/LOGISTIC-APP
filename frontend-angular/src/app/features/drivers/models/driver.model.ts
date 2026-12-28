@@ -135,3 +135,46 @@ export interface ShipmentSummary {
   originCity?: string;
   destinationCity?: string;
 }
+
+export type RoutePlanStatus = 'PENDING' | 'SOLVING' | 'OPTIMIZED' | 'DISPATCHED';
+
+export interface RouteStopInput {
+  shipmentId: number;
+  lat: number;
+  lng: number;
+  weightKg?: number | null;
+}
+
+export interface RouteOptimizeRequest {
+  planDate?: string | null;
+  driverId?: number | null;
+  vehicleId?: number | null;
+  maxPayloadKg?: number | null;
+  depotLat?: number | null;
+  depotLng?: number | null;
+  stops: RouteStopInput[];
+}
+
+export interface RouteStopResponse {
+  id: number;
+  routePlanId: number;
+  driverId?: number | null;
+  vehicleId?: number | null;
+  shipmentId: number;
+  sequenceOrder: number;
+  lat: number;
+  lng: number;
+  weightKg?: number | null;
+  plannedArrival?: string | null;
+}
+
+export interface RoutePlanResponse {
+  planId: number;
+  planDate?: string | null;
+  status: RoutePlanStatus;
+  totalDistanceKm: number;
+  totalDurationMinutes: number;
+  distanceSource: string;
+  createdAt?: string | null;
+  stops: RouteStopResponse[];
+}

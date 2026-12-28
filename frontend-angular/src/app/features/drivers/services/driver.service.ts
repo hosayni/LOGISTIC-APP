@@ -15,6 +15,8 @@ import {
   OtpStatusResponse,
   ProofType,
   ReassignRequest,
+  RouteOptimizeRequest,
+  RoutePlanResponse,
   ShipmentSummary
 } from '../models/driver.model';
 
@@ -29,6 +31,7 @@ export class DriverService {
   private readonly http = inject(HttpClient);
   private readonly driversUrl = `${environment.apiUrl}/drivers`;
   private readonly assignmentsUrl = `${environment.apiUrl}/assignments`;
+  private readonly routePlansUrl = `${environment.apiUrl}/route-plans`;
   private readonly vehiclesUrl = `${environment.apiUrl}/vehicles`;
   private readonly shipmentsUrl = `${environment.apiUrl}/shipments`;
 
@@ -140,5 +143,13 @@ export class DriverService {
       map((res) => (Array.isArray(res) ? res : (res?.content ?? []))),
       catchError(() => of([]))
     );
+  }
+
+  optimizeRoutePlan(payload: RouteOptimizeRequest): Observable<RoutePlanResponse> {
+    return this.http.post<RoutePlanResponse>(`${this.routePlansUrl}/optimize`, payload);
+  }
+
+  getRoutePlan(planId: number): Observable<RoutePlanResponse> {
+    return this.http.get<RoutePlanResponse>(`${this.routePlansUrl}/${planId}`);
   }
 }

@@ -1,5 +1,5 @@
 import { forkJoin, catchError, of } from 'rxjs';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MissionShipmentComponent } from './mission-shipment.component';
 import { DatePipe } from '@angular/common';
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
@@ -14,16 +14,19 @@ import {
   Driver,
   DriverStatus,
   FailureReason,
+  RoutePlanResponse,
+  RoutePlanStatus,
+  RouteStopInput,
   ShipmentSummary
 } from '../../models/driver.model';
 import { DriverService } from '../../services/driver.service';
 
-type ActiveTab = 'drivers' | 'assignments' | 'missions';
+type ActiveTab = 'drivers' | 'assignments' | 'missions' | 'routes';
 
 @Component({
   selector: 'app-drivers-page',
   standalone: true,
-  imports: [ReactiveFormsModule, DatePipe, MissionShipmentComponent],
+  imports: [ReactiveFormsModule, DatePipe, RouterLink, MissionShipmentComponent],
   templateUrl: './drivers-page.component.html'
 })
 export class DriversPageComponent implements OnInit, OnDestroy {
@@ -136,6 +139,30 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     newVehicleId: ['', [Validators.required, Validators.min(1)]],
     reason: ['', [Validators.maxLength(300)]]
   });
+
+  readonly routeForm = this.fb.nonNullable.group({
+    planDate: [new Date().toISOString().slice(0, 10)],
+    driverId: [''],
+    vehicleId: [''],
+    maxPayloadKg: [3500],
+    depotLat: [33.5731],
+    depotLng: [-7.5898]
+  });
+
+  readonly stopForm = this.fb.nonNullable.group({
+    shipmentId: ['', [Validators.required, Validators.min(1)]],
+    lat: [33.5898, Validators.required],
+    lng: [-7.6038, Validators.required],
+    weightKg: [50]
+  });
+
+  readonly routeStopsInput = signal<RouteStopInput[]>([
+    { shipmentId: 101, lat: 33.5951, lng: -7.6187, weightKg: 120 },
+    { shipmentId: 102, lat: 33.5682, lng: -7.6324, weightKg: 85 }
+  ]);
+  readonly routePlan = signal<RoutePlanResponse | null>(null);
+  readonly routeLoading = signal(false);
+  readonly lookupPlanId = signal('');
 
   readonly availableDrivers = computed(() =>
     this.drivers().filter((d) => d.status === 'AVAILABLE')
@@ -1034,6 +1061,117 @@ export class DriversPageComponent implements OnInit, OnDestroy {
         return 'bg-purple-50 text-purple-800 border-purple-200';
       case 'CANCELLED':
         return 'bg-rose-50 text-rose-700 border-rose-200';
+    }
+  }
+
+  addRouteStop(): void {
+    if (this.stopForm.invalid) {
+      this.stopForm.markAllAsTouched();
+      return;
+    }
+    const raw = this.stopForm.getRawValue();
+    this.routeStopsInput.update((stops) => [
+      ...stops,
+      {
+        shipmentId: Number(raw.shipmentId),
+        lat: Number(raw.lat),
+        lng: Number(raw.lng),
+        weightKg: raw.weightKg !== null ? Number(raw.weightKg) : null
+      }
+    ]);
+    this.stopForm.patchValue({ shipmentId: '' });
+  }
+
+  removeRouteStop(index: number): void {
+    this.routeStopsInput.update((stops) => stops.filter((_, i) => i !== index));
+  }
+
+  optimizeRoute(): void {
+    const stops = this.routeStopsInput();
+    if (stops.length === 0) {
+      this.errorMessage.set('Ajoutez au moins un arrêt avant de lancer l’optimisation VRP.');
+      return;
+    }
+    this.routeLoading.set(true);
+    this.clearMessages();
+    const raw = this.routeForm.getRawValue();
+    this.driverService
+      .optimizeRoutePlan({
+        planDate: raw.planDate || null,
+        driverId: raw.driverId ? Number(raw.driverId) : null,
+        vehicleId: raw.vehicleId ? Number(raw.vehicleId) : null,
+        maxPayloadKg: raw.maxPayloadKg ? Number(raw.maxPayloadKg) : null,
+        depotLat: raw.depotLat !== null ? Number(raw.depotLat) : null,
+        depotLng: raw.depotLng !== null ? Number(raw.depotLng) : null,
+        stops
+      })
+      .subscribe({
+        next: (plan) => {
+          this.routeLoading.set(false);
+          this.routePlan.set(plan);
+          this.lookupPlanId.set(String(plan.planId));
+          this.successMessage.set(
+            `Tournée #${plan.planId} optimisée (${plan.totalDistanceKm.toFixed(1)} km · ${plan.totalDurationMinutes} min via ${plan.distanceSource}).`
+          );
+        },
+        error: (err) => {
+          this.routeLoading.set(false);
+          this.errorMessage.set(
+            this.extractErrorMessage(err, "Impossible d'optimiser la tournée VRP.")
+          );
+        }
+      });
+  }
+
+  fetchRoutePlanById(): void {
+    const id = Number(this.lookupPlanId());
+    if (!id || id < 1) {
+      return;
+    }
+    this.routeLoading.set(true);
+    this.clearMessages();
+    this.driverService.getRoutePlan(id).subscribe({
+      next: (plan) => {
+        this.routeLoading.set(false);
+        this.routePlan.set(plan);
+      },
+      error: (err) => {
+        this.routeLoading.set(false);
+        this.routePlan.set(null);
+        this.errorMessage.set(
+          this.extractErrorMessage(err, `Plan de tournée #${id} introuvable.`)
+        );
+      }
+    });
+  }
+
+  onLookupPlanInput(event: Event): void {
+    this.lookupPlanId.set((event.target as HTMLInputElement).value);
+  }
+
+  routePlanStatusLabel(status: RoutePlanStatus): string {
+    switch (status) {
+      case 'PENDING':
+        return 'En attente';
+      case 'SOLVING':
+        return 'Calcul en cours';
+      case 'OPTIMIZED':
+        return 'Optimisée';
+      case 'DISPATCHED':
+        return 'Affectée';
+    }
+  }
+
+  routePlanStatusBadgeClass(status: RoutePlanStatus): string {
+    switch (status) {
+      case 'OPTIMIZED':
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      case 'DISPATCHED':
+        return 'bg-sky-50 text-sky-700 border-sky-200';
+      case 'SOLVING':
+        return 'bg-amber-50 text-amber-800 border-amber-200';
+      case 'PENDING':
+        return 'bg-slate-100 text-slate-600 border-slate-200';
     }
   }
 
