@@ -34,6 +34,14 @@ jobs:
             cd "${DEPLOY_PATH:-/opt/smartlogistics}"
             git pull --ff-only origin main
             docker compose -f docker-compose.prod.yml --env-file .env.prod pull
+            docker compose -f docker-compose.prod.yml --env-file .env.prod up -d postgres
+            for i in $(seq 1 20); do
+              if docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T postgres sh -c 'pg_isready -U "${POSTGRES_USER:-smartlogistics}" -d postgres' >/dev/null 2>&1; then
+                break
+              fi
+              sleep 3
+            done
+            docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T postgres sh -c 'psql -U "${POSTGRES_USER:-smartlogistics}" -d postgres -tc "SELECT 1 FROM pg_database WHERE datname = '\''tracking_db'\''" | grep -q 1 || psql -U "${POSTGRES_USER:-smartlogistics}" -d postgres -c "CREATE DATABASE tracking_db"'
             docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans
 
             echo "Vérification de santé de api-gateway (http://localhost:8080/actuator/health)..."
