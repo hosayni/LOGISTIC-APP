@@ -91,7 +91,6 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   readonly loadingProofs = signal(false);
   readonly cameraActive = signal(false);
   readonly cameraError = signal<string | null>(null);
-  readonly otpEmail = signal('');
   readonly otpCode = signal('');
   readonly otpMessage = signal<string | null>(null);
   readonly otpVerified = signal(false);
@@ -560,7 +559,16 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     this.clearMessages();
     this.failingAssignment.set(null);
     this.reassigningAssignment.set(null);
+    this.otpCode.set('');
+    this.otpVerified.set(false);
+    this.otpMessage.set(null);
+    this.payment.set(null);
+    this.received.set('');
     this.podAssignment.set(assignment);
+    this.driverService.payment(assignment.shipmentId).subscribe({
+      next: p => { if (this.podAssignment()?.id === assignment.id) this.payment.set(p); },
+      error: () => this.errorMessage.set('Impossible de vérifier le paiement, rouvrez la mission.')
+    });
     this.selectedPodFile.set(null);
     this.podPreviewUrl.set(null);
     this.podRecipientName.set('');
@@ -701,25 +709,17 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     this.podRecipientName.set((event.target as HTMLInputElement).value);
   }
 
-  onOtpEmailInput(event: Event): void {
-    this.otpEmail.set((event.target as HTMLInputElement).value);
-  }
-
   onOtpCodeInput(event: Event): void {
     this.otpCode.set((event.target as HTMLInputElement).value);
   }
 
   sendOtp(): void {
     const target = this.podAssignment();
-    const email = this.otpEmail().trim();
-    if (!target || !email) {
-      this.errorMessage.set('Veuillez saisir l’email du destinataire pour envoyer le code OTP.');
-      return;
-    }
+    if (!target) return;
     this.submitting.set(true);
     this.otpMessage.set(null);
     this.clearMessages();
-    this.driverService.sendDeliveryOtp(target.id, email).subscribe({
+    this.driverService.sendDeliveryOtp(target.id).subscribe({
       next: (res) => {
         this.submitting.set(false);
         this.otpMessage.set(res.message);
@@ -868,9 +868,21 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     });
   }
 
+  readonly payment = signal<{paymentMode: string; codAmount?: number} | null>(null);
+  readonly hasDeliveryProof = computed(() => this.otpVerified() ||
+    this.podProofs().some(p => p.proofType !== 'FAILURE_EVIDENCE'));
+
+  readonly received = signal('');
+
   finalizeCompletion(target: Assignment): void {
+    const due = this.payment();
+    if (!target.destinationHub && (!due || (due.paymentMode === 'COD' && Number(this.received()) !== due.codAmount))) {
+      this.submitting.set(false);
+      this.errorMessage.set('Vérifiez le paiement et saisissez le montant encaissé.');
+      return;
+    }
     this.submitting.set(true);
-    this.driverService.completeAssignment(target.id).subscribe({
+    this.driverService.completeAssignment(target.id, !target.destinationHub && due?.paymentMode === "COD" ? Number(this.received()) : undefined).subscribe({
       next: () => {
         this.submitting.set(false);
         this.closePodModal();
@@ -1228,6 +1240,23 @@ export class DriversPageComponent implements OnInit, OnDestroy {
       case 'PENDING':
         return 'bg-slate-100 text-slate-600 border-slate-200';
     }
+  }
+
+  rescue(planId: number, driver: string, vehicle: string) {
+    if (!driver || !vehicle || this.submitting()) return;
+    this.submitting.set(true);
+    this.clearMessages();
+    this.driverService.rescue(planId, Number(driver), Number(vehicle)).subscribe({
+      next: () => {
+        this.submitting.set(false);
+        this.successMessage.set('Missions restantes transférées. Véhicule initial réservé pour maintenance.');
+        this.refreshCurrentView();
+      },
+      error: err => {
+        this.submitting.set(false);
+        this.errorMessage.set(this.extractErrorMessage(err, 'Transfert impossible. Vérifiez les scans et la disponibilité.'));
+      }
+    });
   }
 
   private refreshCurrentView(): void {

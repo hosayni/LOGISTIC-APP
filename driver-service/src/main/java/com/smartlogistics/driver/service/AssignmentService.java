@@ -21,6 +21,8 @@ public interface AssignmentService {
 
     AssignmentResponse completeAssignment(Long id);
 
+    AssignmentResponse completeAssignment(Long id, boolean podRequired, java.math.BigDecimal received);
+
     AssignmentResponse completeAssignment(Long id, boolean podRequired);
 
     DeliveryAttemptResponse failAssignment(Long id, FailDeliveryRequest request);

@@ -10,6 +10,7 @@ public enum TrackingStatus {
     DELIVERED,
     DELAYED,
     FAILED,
+    RETURN_IN_PROGRESS,
     RETURNED,
     CANCELLED
 }

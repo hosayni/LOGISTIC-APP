@@ -9,6 +9,7 @@ import java.util.Optional;
 public interface ClientRepository extends JpaRepository<Client, Long> {
 
     List<Client> findByActiveTrue();
+    Optional<Client> findByUserIdAndActiveTrue(Long userId);
 
     Optional<Client> findByIdAndActiveTrue(Long id);
 

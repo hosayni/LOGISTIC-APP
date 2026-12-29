@@ -112,7 +112,7 @@
         >
           <option value="">Tous les statuts</option>
           @for (s of allStatuses; track s) {
-            <option [value]="s">{{ s }}</option>
+            <option [value]="s">{{ statusLabel(s) }}</option>
           }
         </select>
         <select
@@ -229,6 +229,9 @@
                   }
                 </td>
                 <td class="px-4 py-3.5 text-xs text-slate-600">
+                  @for (p of shipment.parcels; track p.id) {
+                    @if (p.anomaly) { <div class="text-red-700">PCL-{{ p.id }} · {{ p.anomaly }}</div> }
+                  }
                   {{ shipment.parcels.length }} colis ({{ totalWeight(shipment) | number: '1.1-2' }} kg)
                 </td>
                 <td class="px-4 py-3.5">
@@ -236,7 +239,7 @@
                     class="rounded-full px-2.5 py-0.5 text-xs font-semibold"
                     [ngClass]="statusBadgeClass(shipment.status)"
                   >
-                    {{ shipment.status }}
+                    {{ statusLabel(shipment.status) }}
                   </span>
                 </td>
                 <td class="px-4 py-3.5 text-xs text-slate-600">
@@ -313,7 +316,7 @@
                     >
                       <option value="" disabled>Statut...</option>
                       @for (next of getAllowedNextStatuses(shipment.status); track next) {
-                        <option [value]="next">{{ next }}</option>
+                        <option [value]="next">{{ statusLabel(next) }}</option>
                       }
                     </select>
                   }
@@ -541,6 +544,12 @@
       }
 
       <div>
+        <fieldset class="mb-3"><legend>Colis à retourner</legend>
+          @for (parcel of target.parcels; track parcel.id) {
+            <label class="mr-3 inline-flex gap-1"><input type="checkbox" [checked]="rmaParcels().includes(parcel.id)"
+              (change)="toggleReturn(parcel.id, $any($event.target).checked)" /> PCL-{{ parcel.id }}</label>
+          }
+        </fieldset>
         <label class="mb-1 block text-xs font-semibold text-slate-700">Motif du retour *</label>
         <textarea
           rows="3"
@@ -561,7 +570,7 @@
         </button>
         <button
           type="button"
-          [disabled]="submittingRma()"
+          [disabled]="submittingRma() || !rmaParcels().length"
           (click)="submitRma()"
           class="rounded-lg bg-emsi px-4 py-2 text-xs font-semibold text-white hover:bg-emsi-dark disabled:opacity-50 cursor-pointer"
         >

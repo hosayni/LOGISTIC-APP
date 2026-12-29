@@ -25,14 +25,27 @@ public class ParcelOperations {
     public record Manifest(@NotNull Long routePlanId, Long driverUserId, @NotEmpty List<@Positive Long> shipmentIds,
                            @NotBlank String originHub, String destinationHub) {}
 
+    @GetMapping("/internal/{id}/recipient")
+    public String recipient(@PathVariable Long id) {
+        Shipment shipment = em.find(Shipment.class, id);
+        if (shipment == null || shipment.getStatus() != OUT_FOR_DELIVERY)
+            throw new BusinessRuleException("Livraison non démarrée");
+        return shipment.getRecipientEmail();
+    }
+
     @PostMapping("/internal/manifest")
     public void reserve(@Valid @RequestBody Manifest manifest) {
         for (Long id : manifest.shipmentIds().stream().sorted().toList()) {
             Shipment shipment = em.find(Shipment.class, id, LockModeType.PESSIMISTIC_WRITE);
+            if (shipment != null && manifest.routePlanId().equals(shipment.getRoutePlanId())
+                    && Objects.equals(manifest.driverUserId(), shipment.getDriverUserId())
+                    && shipment.getStatus() == ASSIGNED && manifest.originHub().equals(shipment.getOriginHub())
+                    && Objects.equals(manifest.destinationHub(), shipment.getDestinationHub())) continue;
             if (shipment == null || !Set.of(CREATED, FAILED, AT_HUB).contains(shipment.getStatus())
                     || shipment.getParcels().isEmpty())
                 throw new BusinessRuleException("Expedition indisponible #" + id);
             for (Parcel parcel : shipment.getParcels()) {
+                if (parcel.getAnomaly() != null) throw new BusinessRuleException("Écart non résolu sur PCL-" + parcel.getId());
                 if (parcel.getCurrentHub() != null && !manifest.originHub().equals(parcel.getCurrentHub()))
                     throw new BusinessRuleException("Mauvais centre pour PCL-" + parcel.getId());
                 if (shipment.getStatus() == FAILED) parcel.setLastOperation(null);
@@ -42,6 +55,26 @@ public class ParcelOperations {
             shipment.setOriginHub(manifest.originHub());
             shipment.setDestinationHub(manifest.destinationHub());
             shipments.updateStatus(id, ASSIGNED);
+        }
+    }
+
+    public record Rescue(@NotNull Long planId, @NotNull Long previousUser, @NotNull Long nextUser,
+                         @NotEmpty List<Long> shipments) {}
+
+    @PostMapping("/internal/rescue")
+    public void rescue(@RequestBody @Valid Rescue rescue) {
+        for (Long id : rescue.shipments().stream().sorted().toList()) {
+            Shipment sh = em.find(Shipment.class, id, LockModeType.PESSIMISTIC_WRITE);
+            if (sh == null || !rescue.planId().equals(sh.getRoutePlanId()))
+                throw new BusinessRuleException("Tournée incompatible");
+            if (rescue.nextUser().equals(sh.getDriverUserId())) continue;
+            if (!rescue.previousUser().equals(sh.getDriverUserId())
+                    || !Set.of(ASSIGNED, IN_TRANSIT, OUT_FOR_DELIVERY).contains(sh.getStatus())
+                    || sh.getParcels().isEmpty() || sh.getParcels().stream().anyMatch(p ->
+                    p.getAnomaly() != null || !rescue.previousUser().equals(p.getRescueScanDriver())))
+                throw new BusinessRuleException("Scannez tous les colis restants pour le transfert de garde");
+            sh.getParcels().forEach(p -> p.setRescueScanDriver(null));
+            sh.setDriverUserId(rescue.nextUser());
         }
     }
 
@@ -65,7 +98,7 @@ public class ParcelOperations {
         if (event != null) {
             if (id.equals(event.getParcelId()) && actor.equals(event.getOperatorId())
                     && input.operation().equals(event.getOperation()) && input.hub().equals(event.getHub())
-                    && Objects.equals(input.routePlanId(), event.getRoutePlanId())) return event;
+                    && ("RECEIVE".equals(input.operation()) || Objects.equals(input.routePlanId(), event.getRoutePlanId()))) return event;
             throw new BusinessRuleException("Identifiant de scan deja utilise");
         }
         Parcel parcel = em.find(Parcel.class, id);
@@ -75,24 +108,46 @@ public class ParcelOperations {
         boolean receive = op.equals("RECEIVE");
         if (!receive && (sh.getRoutePlanId() == null || !sh.getRoutePlanId().equals(input.routePlanId())))
             throw new BusinessRuleException("Mauvaise tournee");
-        String expected = op.equals("HUB_RECEIVE") ? sh.getDestinationHub() : sh.getOriginHub();
+        boolean incident = Set.of("MISSING", "DAMAGED", "LOST", "RESOLVED").contains(op);
+        String expected = op.equals("HUB_RECEIVE") || (incident && sh.getDestinationHub() != null && sh.getStatus() == IN_TRANSIT)
+                ? sh.getDestinationHub() : sh.getOriginHub();
         if (expected != null && !expected.equals(input.hub())) throw new BusinessRuleException("Mauvais centre");
-        boolean allowed = switch (op) {
-            case "RECEIVE" -> previous == null && (sh.getStatus() == CREATED || sh.getStatus() == ASSIGNED);
-            case "LOAD" -> sh.getStatus() == ASSIGNED && ("RECEIVE".equals(previous) || "HUB_RECEIVE".equals(previous));
-            case "HUB_RECEIVE" -> sh.getDestinationHub() != null && sh.getStatus() == IN_TRANSIT && "LOAD".equals(previous);
-            case "DELIVERY_SCAN" -> sh.getDestinationHub() == null && sh.getStatus() == IN_TRANSIT && "LOAD".equals(previous);
-            default -> false;
-        };
-        if (!allowed) throw new BusinessRuleException("Operation incompatible avec l'etape du colis");
-        parcel.setLastOperation(op);
-        parcel.setCurrentHub(input.hub());
-        if (sh.getParcels().stream().allMatch(p -> op.equals(p.getLastOperation()))) {
-            if (op.equals("LOAD")) {
-                shipments.updateStatus(shipmentId, PICKED_UP);
-                shipments.updateStatus(shipmentId, IN_TRANSIT);
-            } else if (op.equals("HUB_RECEIVE")) shipments.updateStatus(shipmentId, AT_HUB);
-            else if (op.equals("DELIVERY_SCAN")) shipments.updateStatus(shipmentId, OUT_FOR_DELIVERY);
+        if (incident) {
+            if (!Set.of(ASSIGNED, IN_TRANSIT, OUT_FOR_DELIVERY, AT_HUB, RETURN_IN_PROGRESS).contains(sh.getStatus()))
+                throw new BusinessRuleException("Écart impossible à cette étape");
+            if ("RESOLVED".equals(op) && parcel.getAnomaly() == null)
+                throw new BusinessRuleException("Aucun écart en cours");
+            parcel.setAnomaly("RESOLVED".equals(op) ? null : op);
+            parcel.setRescueScanDriver(null);
+        } else if ("RESCUE".equals(op)) {
+            if (sh.getDriverUserId() == null || !Set.of(ASSIGNED, IN_TRANSIT, OUT_FOR_DELIVERY).contains(sh.getStatus())
+                    || parcel.getAnomaly() != null)
+                throw new BusinessRuleException("Transfert de garde impossible");
+            parcel.setRescueScanDriver(sh.getDriverUserId());
+        } else {
+            if (sh.getParcels().stream().anyMatch(p -> p.getAnomaly() != null))
+                throw new BusinessRuleException("Résolvez les écarts avant de poursuivre");
+            parcel.setRescueScanDriver(null);
+            boolean allowed = switch (op) {
+                case "RECEIVE" -> previous == null && (sh.getStatus() == CREATED || sh.getStatus() == ASSIGNED);
+                case "RETURN_RECEIVE" -> sh.getStatus() == RETURN_IN_PROGRESS;
+                case "RETURN_HANDOVER" -> sh.getStatus() == RETURN_IN_PROGRESS && "RETURN_RECEIVE".equals(previous);
+                case "LOAD" -> sh.getStatus() == ASSIGNED && ("RECEIVE".equals(previous) || "HUB_RECEIVE".equals(previous));
+                case "HUB_RECEIVE" -> sh.getDestinationHub() != null && sh.getStatus() == IN_TRANSIT && "LOAD".equals(previous);
+                case "DELIVERY_SCAN" -> sh.getDestinationHub() == null && sh.getStatus() == IN_TRANSIT && "LOAD".equals(previous);
+                default -> false;
+            };
+            if (!allowed) throw new BusinessRuleException("Operation incompatible avec l'etape du colis");
+            parcel.setLastOperation(op);
+            parcel.setCurrentHub(input.hub());
+            if (sh.getParcels().stream().allMatch(p -> op.equals(p.getLastOperation()))) {
+                if (op.equals("LOAD")) {
+                    shipments.updateStatus(shipmentId, PICKED_UP);
+                    shipments.updateStatus(shipmentId, IN_TRANSIT);
+                } else if (op.equals("RETURN_HANDOVER")) shipments.updateStatus(shipmentId, RETURNED);
+                else if (op.equals("HUB_RECEIVE")) shipments.updateStatus(shipmentId, AT_HUB);
+                else if (op.equals("DELIVERY_SCAN")) shipments.updateStatus(shipmentId, OUT_FOR_DELIVERY);
+            }
         }
         event = new ScanEvent();
         event.setEventId(input.eventId());

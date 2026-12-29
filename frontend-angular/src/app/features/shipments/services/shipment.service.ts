@@ -92,8 +92,8 @@ export class ShipmentService {
     });
   }
 
-  createReturnRequest(id: number, reason: string): Observable<ReturnRequestResponse> {
-    return this.http.post<ReturnRequestResponse>(`${this.apiUrl}/${id}/return`, { reason });
+  createReturnRequest(id: number, reason: string, parcelIds: number[]): Observable<ReturnRequestResponse> {
+    return this.http.post<ReturnRequestResponse>(`${this.apiUrl}/${id}/return`, { reason, parcelIds });
   }
 
   getReturnRequests(id: number): Observable<ReturnRequestResponse[]> {

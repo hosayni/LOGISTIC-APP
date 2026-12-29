@@ -28,6 +28,25 @@ public class ClientController {
 
     private final ClientService clientService;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.smartlogistics.client.repository.ClientRepository profiles;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.smartlogistics.client.repository.UserAccountRepository accounts;
+
+    @PutMapping("/{id}/account")
+    @org.springframework.transaction.annotation.Transactional
+    public void link(@PathVariable Long id, @RequestHeader("X-User-Role") String role) {
+        if (!"ADMIN".equals(role)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        var profile = profiles.findByIdAndActiveTrue(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var account = accounts.findByEmailIgnoreCase(profile.getEmail())
+                .filter(u -> u.getRole() == com.smartlogistics.client.entity.Role.CLIENT && u.isActive())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Compte client actif introuvable"));
+        if (profile.getUserId() != null && !profile.getUserId().equals(account.getId())
+                || profiles.findByUserIdAndActiveTrue(account.getId()).filter(p -> !id.equals(p.getId())).isPresent())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Association déjà existante");
+        profile.setUserId(account.getId());
+    }
+
     @PostMapping
     @Operation(summary = "Créer un client")
     public ResponseEntity<ClientResponse> create(

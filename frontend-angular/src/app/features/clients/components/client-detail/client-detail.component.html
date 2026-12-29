@@ -8,7 +8,9 @@
     </a>
     @if (client(); as current) {
       <div class="flex flex-wrap items-center gap-2.5">
-        <button
+        <button type="button" class="rounded-xl border px-4 py-2 text-sm" (click)="linkAccount(current.id)">Associer le compte avec le même email</button>
+      <span role="status">{{ linkMessage() }}</span>
+      <button
           type="button"
           (click)="exportRgpdBundle()"
           class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"

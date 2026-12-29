@@ -47,6 +47,16 @@ public class RabbitMQConfig {
     }
 
     @Bean
+    public Queue billingReviewQueue() {
+        return QueueBuilder.durable("billing.shipment.review.v1").build();
+    }
+
+    @Bean
+    public Binding billingReviewBinding(Queue billingReviewQueue, DirectExchange deadLetterExchange) {
+        return BindingBuilder.bind(billingReviewQueue).to(deadLetterExchange).with(ROUTING_KEY_DELIVERED);
+    }
+
+    @Bean
     public MessageConverter jacksonMessageConverter() {
         return new Jackson2JsonMessageConverter();
     }

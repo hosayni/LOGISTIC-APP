@@ -20,9 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class ShipmentDeliveredBillingListener {
 
     private static final Logger log = LoggerFactory.getLogger(ShipmentDeliveredBillingListener.class);
-    private static final BigDecimal DEFAULT_STANDARD_FEE = new BigDecimal("25.00");
-    private static final BigDecimal EXPRESS_MULTIPLIER = new BigDecimal("1.50");
-
     private final InvoiceRepository invoices;
 
     public ShipmentDeliveredBillingListener(InvoiceRepository invoices) {
@@ -36,7 +33,7 @@ public class ShipmentDeliveredBillingListener {
             log.warn("Événement livraison ignoré (données incomplètes) : {}", event);
             return;
         }
-        if (event.newStatus() != null && !"DELIVERED".equalsIgnoreCase(event.newStatus())) {
+        if (!"DELIVERED".equalsIgnoreCase(event.newStatus())) {
             return;
         }
         if (invoices.existsByShipmentIdAndDocumentType(event.shipmentId(), Invoice.DocumentType.INVOICE)) {
@@ -44,9 +41,11 @@ public class ShipmentDeliveredBillingListener {
             return;
         }
 
-        BigDecimal baseAmount = "EXPRESS".equalsIgnoreCase(event.priority())
-                ? DEFAULT_STANDARD_FEE.multiply(EXPRESS_MULTIPLIER).setScale(2, RoundingMode.HALF_UP)
-                : DEFAULT_STANDARD_FEE;
+        BigDecimal baseAmount = event.shippingPrice();
+        if (baseAmount == null || baseAmount.signum() <= 0 || event.clientId() == null) {
+            throw new org.springframework.amqp.AmqpRejectAndDontRequeueException(
+                    "Tarification manuelle requise pour " + event.trackingCode());
+        }
 
         Invoice invoice = new Invoice();
         invoice.invoiceNumber = "AUTO-" + event.trackingCode();
@@ -72,6 +71,6 @@ public class ShipmentDeliveredBillingListener {
             String trackingCode,
             Long clientId,
             String newStatus,
-            String priority
+            String priority, BigDecimal shippingPrice
     ) {}
 }

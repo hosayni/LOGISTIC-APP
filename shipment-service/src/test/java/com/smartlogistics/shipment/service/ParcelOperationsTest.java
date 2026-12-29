@@ -36,6 +36,35 @@ class ParcelOperationsTest {
         verify(service).updateStatus(3L, IN_TRANSIT);
     }
 
+    @Test void rescueRequiresEveryRemainingParcelAndPreservesDeliveryProgress() {
+        var em = mock(EntityManager.class);
+        var operations = new ParcelOperations(em, mock(ShipmentService.class));
+        var parcel = Parcel.builder().id(1L).lastOperation("LOAD").build();
+        var shipment = Shipment.builder().id(3L).driverUserId(4L).status(IN_TRANSIT)
+                .routePlanId(7L).parcels(List.of(parcel)).build();
+        when(em.find(Shipment.class,3L,LockModeType.PESSIMISTIC_WRITE)).thenReturn(shipment);
+        var request = new ParcelOperations.Rescue(7L, 4L, 8L, List.of(3L));
+        assertThrows(BusinessRuleException.class, () -> operations.rescue(request));
+        parcel.setRescueScanDriver(4L);
+        operations.rescue(request);
+        operations.rescue(request);
+        assertEquals(8L, shipment.getDriverUserId());
+        assertEquals("LOAD", parcel.getLastOperation());
+        assertNull(parcel.getRescueScanDriver());
+    }
+
+    @Test void refusedAndMissingCannotEnterNormalDispatch() {
+        var em = mock(EntityManager.class);
+        var operations = new ParcelOperations(em, mock(ShipmentService.class));
+        var parcel = Parcel.builder().id(1L).anomaly("MISSING").build();
+        var shipment = Shipment.builder().id(3L).status(RETURN_IN_PROGRESS).parcels(List.of(parcel)).build();
+        when(em.find(Shipment.class,3L,LockModeType.PESSIMISTIC_WRITE)).thenReturn(shipment);
+        var manifest = new ParcelOperations.Manifest(7L, 4L, List.of(3L), "CASA", null);
+        assertThrows(BusinessRuleException.class, () -> operations.reserve(manifest));
+        shipment.setStatus(AT_HUB);
+        assertThrows(BusinessRuleException.class, () -> operations.reserve(manifest));
+    }
+
     private ParcelOperations.Scan load(long parcel, long route) {
         return new ParcelOperations.Scan(UUID.randomUUID(), "SLP:1:PCL-"+parcel, "LOAD", "CASA", route);
     }

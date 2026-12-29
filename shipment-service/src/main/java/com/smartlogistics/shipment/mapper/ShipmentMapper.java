@@ -50,7 +50,8 @@ public class ShipmentMapper {
                 parcel.getHeightCm(),
                 parcel.getVolumetricDivisor() != null ? parcel.getVolumetricDivisor() : 5000,
                 parcel.getVolumetricWeightKg(),
-                parcel.getBillableWeightKg()
+                parcel.getBillableWeightKg(),
+                parcel.getAnomaly()
         );
     }
 

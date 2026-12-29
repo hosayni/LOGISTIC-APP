@@ -10,6 +10,7 @@ public enum ShipmentStatus {
     DELIVERED,
     DELAYED,
     FAILED,
+    RETURN_IN_PROGRESS,
     RETURNED,
     CANCELLED
 }

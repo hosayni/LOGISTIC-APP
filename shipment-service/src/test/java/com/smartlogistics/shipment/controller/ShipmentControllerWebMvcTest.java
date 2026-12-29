@@ -46,6 +46,22 @@ class ShipmentControllerWebMvcTest {
     private LabelGenerationService labelGenerationService;
 
     @Test
+    void usesLinkedClientInsteadOfAccountForDocuments() throws Exception {
+        ShipmentResponse response = new ShipmentResponse(
+                10L, "SL-MVC001", 7L, "Casablanca", "Rabat",
+                Priority.EXPRESS, ShipmentStatus.CREATED, LocalDate.now(),
+                2.5, 0.06, BigDecimal.TEN, PaymentMode.COD,
+                BigDecimal.TEN, BigDecimal.TEN, LocalDateTime.now(), List.of());
+        when(shipmentService.getShipmentById(10L)).thenReturn(response);
+        mockMvc.perform(get("/api/shipments/10").header("X-User-Role", "CLIENT")
+                        .header("X-User-Id", "15").header("X-Client-Id", "7"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/shipments/10/labels/download").header("X-User-Role", "CLIENT")
+                        .header("X-User-Id", "7").header("X-Client-Id", "15"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void createShipment_shouldReturn201WithWeightFields() throws Exception {
         ShipmentRequest req = new ShipmentRequest(
                 1L, "Casablanca", "Rabat", Priority.EXPRESS, LocalDate.now().plusDays(2),

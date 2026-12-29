@@ -17,6 +17,7 @@ export class ShipmentFormComponent {
   private readonly fb = inject(FormBuilder);
   private readonly shipmentService = inject(ShipmentService);
   private readonly authService = inject(AuthService);
+  readonly ownAccount = this.authService.currentUser()?.role === 'CLIENT';
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 
@@ -29,6 +30,7 @@ export class ShipmentFormComponent {
   readonly form = this.fb.nonNullable.group({
     clientId: [this.authService.currentUser()?.userId ?? 1, [Validators.required, Validators.min(1)]],
     originAddress: ['', [Validators.required, Validators.minLength(3)]],
+    recipientEmail: ['', [Validators.email, Validators.maxLength(254)]],
     destinationAddress: ['', [Validators.required, Validators.minLength(3)]],
     priority: ['STANDARD' as Priority, [Validators.required]],
     paymentMode: ['PREPAID' as PaymentMode, [Validators.required]],
@@ -171,6 +173,7 @@ export class ShipmentFormComponent {
           clientId: Number(raw.clientId),
           originAddress: raw.originAddress,
           destinationAddress: raw.destinationAddress,
+          recipientEmail: raw.recipientEmail?.trim() || undefined,
           priority: raw.priority,
           paymentMode: raw.paymentMode,
           codAmount: raw.paymentMode === 'COD' ? Number(raw.codAmount) : null,

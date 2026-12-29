@@ -15,6 +15,9 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
 
     Optional<Assignment> findByIdempotencyKey(String idempotencyKey);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    List<Assignment> findByRoutePlanIdAndStatusOrderById(Long routePlanId, AssignmentStatus status);
+
     long countByRoutePlanIdAndStatus(Long routePlanId, AssignmentStatus status);
 
     boolean existsByDriverIdAndStatus(Long driverId, AssignmentStatus status);

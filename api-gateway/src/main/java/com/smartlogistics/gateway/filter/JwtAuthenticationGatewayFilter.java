@@ -34,6 +34,9 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
     private static final Set<HttpMethod> CLIENT_WRITE_METHODS =
             Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.PATCH);
 
+    @Autowired
+    private org.springframework.web.reactive.function.client.WebClient.Builder clientBuilder;
+
     private final JwtService jwtService;
     private final ObjectMapper objectMapper;
     private final TokenSessionService tokenSessionService;
@@ -70,6 +73,7 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
                 || (method == HttpMethod.GET && path.matches("/api/tracking/public/[A-Za-z0-9_-]{43}(/stream)?"))) {
             ServerHttpRequest sanitized = request.mutate()
                     .headers(headers -> {
+                        headers.remove("X-Client-Id");
                         headers.remove(HEADER_USER_ID);
                         headers.remove(HEADER_USER_EMAIL);
                         headers.remove(HEADER_USER_ROLE);
@@ -138,6 +142,19 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
                     })
                     .build();
 
+            if (role == Role.CLIENT && (path.startsWith("/api/shipments") || path.startsWith("/api/invoices"))) {
+                if (userId == null) return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, "Compte non lié");
+                return clientBuilder.clone().build().get().uri("http://client-service/api/clients/internal/user/{id}", userId)
+                        .retrieve().bodyToMono(Long.class).timeout(java.time.Duration.ofSeconds(4))
+                        .defaultIfEmpty(0L)
+                        .onErrorReturn(org.springframework.web.reactive.function.client.WebClientResponseException.NotFound.class, 0L)
+                        .flatMap(clientId -> {
+                            if (clientId <= 0) return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, "Profil client absent");
+                            ServerHttpRequest scoped = mutatedRequest.mutate()
+                                    .headers(h -> h.set("X-Client-Id", clientId.toString())).build();
+                            return chain.filter(exchange.mutate().request(scoped).build());
+                        });
+            }
             return chain.filter(exchange.mutate().request(mutatedRequest).build());
         });
     }
@@ -147,7 +164,8 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
     }
 
     private boolean isInternalOnlyPath(String path) {
-        if (path.startsWith("/api/shipments/internal/")) return true;
+        if (path.startsWith("/api/billing/internal/") || path.startsWith("/api/shipments/internal/") || path.startsWith("/api/clients/internal/")
+                || path.startsWith("/api/billing/cod/internal/")) return true;
         return path.equals("/api/users/authenticate") || path.startsWith("/api/users/authenticate/");
     }
 
@@ -158,7 +176,11 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         if (role == Role.ADMIN) {
             return true;
         }
-        if (path.startsWith("/api/shipments/") && path.endsWith("/status")) return false;
+        if (path.startsWith("/api/shipments/") && (path.endsWith("/status")
+                || path.endsWith("/cod") || path.endsWith("/cancel") || path.contains("/returns/")
+                || path.endsWith("/bulk-import"))) return false;
+        if (role == Role.DRIVER && path.startsWith("/api/shipments")
+                && method != HttpMethod.GET && !path.equals("/api/shipments/scans")) return false;
         if (path.startsWith("/api/assignments") && (path.equals("/api/assignments")
                 || path.endsWith("/reassign") || path.endsWith("/cancel"))) return false;
         if (path.startsWith("/api/clients")) {
@@ -188,8 +210,7 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
                 || path.startsWith("/api/billing/cod/remittances")) {
             return false;
         }
-        if (path.startsWith("/api/billing/cod/collect")
-                || path.startsWith("/api/billing/cod/handover")) {
+        if (path.startsWith("/api/billing/cod/handover")) {
             return role == Role.DRIVER;
         }
         if (path.startsWith("/api/billing/cod/")) {

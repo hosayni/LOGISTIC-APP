@@ -17,6 +17,15 @@ class CodLedgerServiceTest {
     private final MerchantRemittanceItemRepository items=mock(MerchantRemittanceItemRepository.class);
     private final CodLedgerService service=new CodLedgerService(custody, batches, items);
 
+    @Test void replayMustMatchOriginalReceipt() {
+        var prior = new CodCustodyEntry("TRK-001", 31L, "RECIPIENT", "DRIVER:8", BigDecimal.TEN, CodCustodyEntry.Status.COLLECTED);
+        when(custody.findByTrackingNumberOrderById("TRK-001")).thenReturn(List.of(prior));
+        service.confirmReceipt(new CodCollectRequest("TRK-001", 31L, 8L, BigDecimal.TEN));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> service.confirmReceipt(new CodCollectRequest("TRK-001", 31L, 8L, BigDecimal.ONE)));
+        verify(custody, never()).save(any());
+    }
+
     @Test void collectionCreatesRecipientToDriverLedgerEntry() {
         CodCollectRequest request=new CodCollectRequest("TRK-001", 31L, 8L, new BigDecimal("125.50"));
         when(custody.save(any())).thenAnswer(call -> call.getArgument(0));

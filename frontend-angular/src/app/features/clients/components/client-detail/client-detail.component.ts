@@ -32,6 +32,13 @@ export class ClientDetailComponent implements OnInit {
   readonly savingAddress = signal(false);
   readonly validatingAddress = signal(false);
   readonly validationResult = signal<AddressValidationResponse | null>(null);
+  readonly linkMessage = signal('');
+  linkAccount(id: number) {
+    this.clientService.linkAccount(id).subscribe({
+      next: () => this.linkMessage.set('Compte associé au client.'),
+      error: () => this.linkMessage.set('Vérifiez le compte CLIENT actif, son email et les associations existantes.')
+    });
+  }
   readonly errorMessage = signal<string | null>(null);
   readonly addressTypes: AddressType[] = ['SHIPPING', 'BILLING'];
 

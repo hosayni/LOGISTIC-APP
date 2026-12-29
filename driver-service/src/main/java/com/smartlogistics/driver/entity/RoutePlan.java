@@ -22,6 +22,9 @@ public class RoutePlan {
     private Long vehicleId;
     private String originHub;
     private String destinationHub;
+    private Long vehicleAwaitingMaintenance;
+    private Boolean manifestPending;
+    private Long rescuePreviousUser;
 
     @Column(name = "plan_date", nullable = false)
     private LocalDate planDate;

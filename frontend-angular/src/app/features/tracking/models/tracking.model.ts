@@ -7,6 +7,9 @@ export type TrackingStatus =
   | 'OUT_FOR_DELIVERY'
   | 'DELIVERED'
   | 'DELAYED'
+  | 'FAILED'
+  | 'RETURN_IN_PROGRESS'
+  | 'RETURNED'
   | 'CANCELLED';
 
 export interface TrackingEvent {
@@ -67,6 +70,9 @@ export const TRACKING_STATUS_LABELS: Record<TrackingStatus, string> = {
   OUT_FOR_DELIVERY: 'En cours de livraison',
   DELIVERED: 'Livré',
   DELAYED: 'En retard',
+  FAILED: 'Échec de livraison',
+  RETURN_IN_PROGRESS: 'Retour en cours',
+  RETURNED: 'Retourné',
   CANCELLED: 'Annulé'
 };
 

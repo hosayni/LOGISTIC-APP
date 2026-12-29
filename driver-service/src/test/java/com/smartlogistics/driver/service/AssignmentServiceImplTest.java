@@ -273,6 +273,19 @@ class AssignmentServiceImplTest {
     }
 
     @Test
+    void codRequiresExactReceiptEvenWithProof() {
+        Assignment active = Assignment.builder().id(50L).shipmentId(100L).driverId(1L).status(AssignmentStatus.ACTIVE).build();
+        when(assignmentRepository.findById(50L)).thenReturn(Optional.of(active));
+        when(deliveryProofRepository.existsByAssignmentIdAndProofTypeNot(50L, ProofType.FAILURE_EVIDENCE)).thenReturn(true);
+        when(shipmentIntegrationService.getShipmentById(100L)).thenReturn(
+                new ShipmentDto(100L, "SL-100", "OUT_FOR_DELIVERY", 1d, 1d, "COD", new java.math.BigDecimal("1500")));
+        assertThatThrownBy(() -> assignmentService.completeAssignment(50L, true)).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> assignmentService.completeAssignment(50L, true, java.math.BigDecimal.TEN))
+                .isInstanceOf(BusinessRuleException.class);
+        verify(shipmentIntegrationService, never()).updateShipmentStatus(100L, "DELIVERED");
+    }
+
+    @Test
     void completeAssignment_shouldReleaseDriverAndVehicle() {
         Assignment active = Assignment.builder()
                 .id(50L).driverId(1L).vehicleId(10L).shipmentId(100L)
@@ -287,6 +300,8 @@ class AssignmentServiceImplTest {
         when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
         when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> inv.getArgument(0));
 
+        when(shipmentIntegrationService.getShipmentById(100L)).thenReturn(new ShipmentDto(100L, "SL-100", "OUT_FOR_DELIVERY", 1d, 1d));
+        when(shipmentIntegrationService.updateShipmentStatus(100L, "DELIVERED")).thenReturn(new ShipmentDto(100L, "SL-100", "DELIVERED", 1d, 1d));
         AssignmentResponse completed = assignmentService.completeAssignment(50L);
 
         assertThat(completed.status()).isEqualTo(AssignmentStatus.COMPLETED);
@@ -357,6 +372,7 @@ class AssignmentServiceImplTest {
                 50L, new FailDeliveryRequest(FailureReason.REFUSED, "Colis refusé par le destinataire", null)
         );
 
+        verify(shipmentIntegrationService).updateShipmentStatus(100L, "RETURN_IN_PROGRESS");
         assertThat(result.attemptNumber()).isEqualTo(3);
         assertThat(result.nextAction()).isEqualTo(NextAction.RETURN_TO_SENDER);
         assertThat(active.getStatus()).isEqualTo(AssignmentStatus.RETURN_TO_SENDER);
@@ -447,7 +463,7 @@ class AssignmentServiceImplTest {
 
         assertThatThrownBy(() -> assignmentService.completeAssignment(50L, true))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("Photo du colis obligatoire");
+                .hasMessageContaining("Preuve de remise obligatoire");
         verifyNoInteractions(vehicleIntegrationService);
     }
 
@@ -466,6 +482,8 @@ class AssignmentServiceImplTest {
         when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
         when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> inv.getArgument(0));
 
+        when(shipmentIntegrationService.getShipmentById(100L)).thenReturn(new ShipmentDto(100L, "SL-100", "OUT_FOR_DELIVERY", 1d, 1d));
+        when(shipmentIntegrationService.updateShipmentStatus(100L, "DELIVERED")).thenReturn(new ShipmentDto(100L, "SL-100", "DELIVERED", 1d, 1d));
         AssignmentResponse completed = assignmentService.completeAssignment(50L, true);
 
         assertThat(completed.status()).isEqualTo(AssignmentStatus.COMPLETED);

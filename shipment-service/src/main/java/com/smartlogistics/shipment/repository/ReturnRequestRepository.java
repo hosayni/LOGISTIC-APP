@@ -9,5 +9,7 @@ import java.util.List;
 @Repository
 public interface ReturnRequestRepository extends JpaRepository<ReturnRequest, Long> {
 
+    boolean existsByReturnShipmentIdAndStatus(Long returnShipmentId, com.smartlogistics.shipment.entity.ReturnStatus status);
+
     List<ReturnRequest> findByOriginalShipmentIdOrderByCreatedAtDesc(Long originalShipmentId);
 }

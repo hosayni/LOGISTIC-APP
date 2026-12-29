@@ -42,6 +42,13 @@ public class AssignmentServiceImpl implements AssignmentService {
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager em;
 
+    private RoutePlan readyPlan(Assignment assignment) {
+        var plan = em.find(RoutePlan.class, assignment.getRoutePlanId());
+        if (Boolean.TRUE.equals(plan.getManifestPending()) || plan.getRescuePreviousUser() != null)
+            throw new BusinessRuleException("Synchronisation de la tournée en cours");
+        return plan;
+    }
+
     private boolean lastMission(Assignment mission) {
         if (mission.getRoutePlanId() == null) return true;
         RoutePlan plan = em.find(RoutePlan.class, mission.getRoutePlanId(), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
@@ -69,6 +76,9 @@ public class AssignmentServiceImpl implements AssignmentService {
 
     @Autowired(required = false)
     private PodStorageService podStorageService;
+
+    @Autowired
+    private com.smartlogistics.driver.client.BillingClient billing;
 
     @Autowired(required = false)
     private OtpMailService otpMailService;
@@ -194,6 +204,12 @@ public class AssignmentServiceImpl implements AssignmentService {
     @Override
     @Transactional
     public AssignmentResponse completeAssignment(Long id, boolean podRequired) {
+        return completeAssignment(id, podRequired, null);
+    }
+
+    @Override
+    @Transactional
+    public AssignmentResponse completeAssignment(Long id, boolean podRequired, java.math.BigDecimal received) {
         Assignment assignment = assignmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Affectation introuvable avec l'id : " + id));
 
@@ -204,21 +220,37 @@ public class AssignmentServiceImpl implements AssignmentService {
         }
 
         boolean transfer = false;
+        ShipmentDto delivery = null;
         if (assignment.getRoutePlanId() != null) {
-            RoutePlan plan = em.find(RoutePlan.class, assignment.getRoutePlanId());
+            RoutePlan plan = readyPlan(assignment);
             transfer = plan.getDestinationHub() != null;
             ShipmentDto shipment = shipmentIntegrationService.getShipmentById(assignment.getShipmentId());
-            if (!(transfer ? "AT_HUB" : "OUT_FOR_DELIVERY").equals(shipment.status()))
+            delivery = shipment;
+            if (!(transfer ? "AT_HUB" : "OUT_FOR_DELIVERY").equals(shipment.status())
+                    && !(!transfer && "DELIVERED".equals(shipment.status())))
                 throw new BusinessRuleException("Scannez tous les colis avant la cloture");
         }
         if (!transfer && podRequired
                 && !deliveryProofRepository.existsByAssignmentIdAndProofTypeNot(id, ProofType.FAILURE_EVIDENCE)) {
             throw new BusinessRuleException(
-                    "Photo du colis obligatoire avant de clôturer la livraison #" + id + ". Veuillez uploader une preuve (ePOD)."
+                    "Preuve de remise obligatoire avant de clôturer la livraison #" + id + ". Veuillez uploader une preuve (ePOD)."
             );
         }
 
-        if (!transfer && assignment.getRoutePlanId() != null
+        if (!transfer && delivery == null) {
+            delivery = shipmentIntegrationService.getShipmentById(assignment.getShipmentId());
+            if (delivery == null || !Set.of("OUT_FOR_DELIVERY", "DELIVERED").contains(delivery.status()))
+                throw new BusinessRuleException("Mise en livraison requise avant clôture");
+        }
+        if (!transfer && !"PREPAID".equals(delivery.paymentMode()) && !"COD".equals(delivery.paymentMode()))
+            throw new BusinessRuleException("Mode de paiement inconnu");
+        if (!transfer && "COD".equals(delivery.paymentMode())) {
+            if (received == null || delivery.codAmount() == null || delivery.codAmount().compareTo(received) != 0)
+                throw new BusinessRuleException("Confirmez le montant exact encaissé avant livraison");
+            billing.confirm(new com.smartlogistics.driver.client.BillingClient.Receipt(
+                    delivery.trackingCode(), delivery.id(), assignment.getDriverId(), delivery.codAmount()));
+        }
+        if (!transfer && delivery != null && !"DELIVERED".equals(delivery.status())
                 && shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), "DELIVERED") == null)
             throw new BusinessRuleException("Synchronisation de livraison impossible");
         if (lastMission(assignment)) {
@@ -250,6 +282,12 @@ public class AssignmentServiceImpl implements AssignmentService {
             );
         }
 
+        if (assignment.getRoutePlanId() != null) {
+            readyPlan(assignment);
+            var current = shipmentIntegrationService.getShipmentById(assignment.getShipmentId());
+            if (assignment.getDestinationHub() != null || current == null || !"OUT_FOR_DELIVERY".equals(current.status()))
+                throw new BusinessRuleException("Un échec requiert une présentation au destinataire. Signalez un incident de transport.");
+        }
         int attemptNumber = deliveryAttemptRepository.countByShipmentId(assignment.getShipmentId()) + 1;
         boolean forceRts = request.failureReason() == FailureReason.REFUSED
                 || attemptNumber >= DeliveryAttempt.DEFAULT_MAX_ATTEMPTS;
@@ -275,7 +313,7 @@ public class AssignmentServiceImpl implements AssignmentService {
 
         // Synchroniser le statut vers shipment-service : ne jamais marquer RETURNED
         // avant le retour physique du colis au dépôt / à l'expéditeur
-        String shipmentStatus = "FAILED";
+        String shipmentStatus = forceRts ? "RETURN_IN_PROGRESS" : "FAILED";
         if (shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), shipmentStatus) == null
                 && assignment.getRoutePlanId() != null)
             throw new BusinessRuleException("Echec non synchronise avec le service expeditions");
@@ -316,6 +354,7 @@ public class AssignmentServiceImpl implements AssignmentService {
             );
         }
 
+        if (assignment.getRoutePlanId() != null) readyPlan(assignment);
         if (shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), "CANCELLED") == null
                 && assignment.getRoutePlanId() != null)
             throw new BusinessRuleException("Annulation impossible pour cette etape");
@@ -516,6 +555,10 @@ public class AssignmentServiceImpl implements AssignmentService {
         Assignment assignment = assignmentRepository.findById(assignmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Affectation introuvable avec l'id : " + assignmentId));
 
+        if (assignment.getStatus() != AssignmentStatus.ACTIVE)
+            throw new BusinessRuleException("Mission inactive");
+        if (proofType == ProofType.OTP_PIN)
+            throw new BusinessRuleException("La preuve OTP exige une validation du code");
         if (file == null || file.isEmpty()) {
             throw new BusinessRuleException("Le fichier image du colis est obligatoire.");
         }
@@ -593,6 +636,12 @@ public class AssignmentServiceImpl implements AssignmentService {
             );
         }
 
+        Instant now = Instant.now();
+        if (assignment.getOtpExpiresAt() != null && assignment.getOtpExpiresAt().isAfter(now.plusSeconds(840)))
+            throw new BusinessRuleException("Attendez une minute avant un nouvel envoi");
+        String recipient = shipmentIntegrationService.recipient(assignment.getShipmentId());
+        if (recipient == null || recipient.isBlank())
+            throw new BusinessRuleException("Aucun contact destinataire enregistré. Utilisez une autre preuve.");
         String code = String.format("%06d", secureRandom.nextInt(1_000_000));
         assignment.setOtpHash(passwordEncoder.encode(code));
         assignment.setOtpAttempts(0);
@@ -600,11 +649,9 @@ public class AssignmentServiceImpl implements AssignmentService {
         assignmentRepository.save(assignment);
 
         boolean mailed = otpMailService != null
-                && otpMailService.sendDeliveryOtp(request.recipientEmail(), assignmentId, assignment.getShipmentId(), code);
-        String msg = mailed
-                ? "Code OTP 6 chiffres envoyé par email (Mailpit) à " + request.recipientEmail()
-                : "Code OTP généré (SMTP/Mailpit non joignable : vérifiez localhost:1025)";
-        return new OtpStatusResponse(assignmentId, mailed, false, 0, MAX_OTP_ATTEMPTS, msg);
+                && otpMailService.sendDeliveryOtp(recipient, assignmentId, assignment.getShipmentId(), code);
+        if (!mailed) throw new BusinessRuleException("Envoi impossible, aucun nouveau code activé");
+        return new OtpStatusResponse(assignmentId, true, false, 0, MAX_OTP_ATTEMPTS, "Code envoyé au destinataire enregistré");
     }
 
     @Override
@@ -613,10 +660,11 @@ public class AssignmentServiceImpl implements AssignmentService {
         Assignment assignment = assignmentRepository.findById(assignmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Affectation introuvable avec l'id : " + assignmentId));
 
+        if (assignment.getStatus() != AssignmentStatus.ACTIVE) throw new BusinessRuleException("Mission inactive");
         if (assignment.getOtpHash() == null || assignment.getOtpHash().isBlank()) {
             throw new BusinessRuleException("Aucun code OTP actif pour cette mission. Veuillez d'abord envoyer un code.");
         }
-        if (assignment.getOtpExpiresAt() != null && Instant.now().isAfter(assignment.getOtpExpiresAt())) {
+        if (assignment.getOtpExpiresAt() == null || !Instant.now().isBefore(assignment.getOtpExpiresAt())) {
             assignment.setOtpHash(null);
             assignment.setOtpAttempts(0);
             assignment.setOtpExpiresAt(null);

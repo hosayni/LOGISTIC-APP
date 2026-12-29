@@ -8,6 +8,11 @@ public record ShipmentDto(
         String trackingCode,
         String status,
         Double totalWeightKg,
-        Double totalVolumeM3
+        Double totalVolumeM3,
+        String paymentMode,
+        java.math.BigDecimal codAmount
 ) {
+    public ShipmentDto(Long id, String trackingCode, String status, Double weight, Double volume) {
+        this(id, trackingCode, status, weight, volume, "PREPAID", null);
+    }
 }

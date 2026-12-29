@@ -11,10 +11,18 @@ import org.springframework.web.bind.annotation.RequestBody;
 @FeignClient(name = "shipment-service", path = "/api/shipments")
 public interface ShipmentFeignClient {
 
+    record Rescue(Long planId, Long previousUser, Long nextUser, java.util.List<Long> shipments) {}
+
+    @org.springframework.web.bind.annotation.PostMapping("/internal/rescue")
+    void rescue(@RequestBody Rescue rescue);
+
     record Manifest(Long routePlanId, Long driverUserId, java.util.List<Long> shipmentIds, String originHub, String destinationHub) {}
 
     @org.springframework.web.bind.annotation.PostMapping("/internal/manifest")
     void reserve(@RequestBody Manifest manifest);
+
+    @GetMapping("/internal/{id}/recipient")
+    String recipient(@PathVariable("id") Long id);
 
     @GetMapping("/{id}")
     ShipmentDto getShipmentById(@PathVariable("id") Long id);

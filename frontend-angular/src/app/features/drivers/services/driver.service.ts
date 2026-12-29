@@ -96,8 +96,16 @@ export class DriverService {
     return this.http.post<{id: number}>(this.routePlansUrl + '/dispatch', payload);
   }
 
-  completeAssignment(id: number): Observable<Assignment> {
-    return this.http.patch<Assignment>(this.assignmentsUrl + '/' + id + '/complete', {});
+  rescue(planId: number, driverId: number, vehicleId: number) {
+    return this.http.post(this.routePlansUrl + '/' + planId + '/rescue', {driverId, vehicleId});
+  }
+
+  payment(id: number) {
+    return this.http.get<{paymentMode: string; codAmount?: number}>(this.shipmentsUrl + '/' + id);
+  }
+
+  completeAssignment(id: number, received?: number): Observable<Assignment> {
+    return this.http.patch<Assignment>(this.assignmentsUrl + '/' + id + '/complete', {}, { params: received == null ? {} : { received } });
   }
 
   uploadDeliveryProof(
@@ -115,10 +123,10 @@ export class DriverService {
     return this.http.post<DeliveryProof>(`${this.assignmentsUrl}/${assignmentId}/pod/upload`, formData);
   }
 
-  sendDeliveryOtp(assignmentId: number, recipientEmail: string): Observable<OtpStatusResponse> {
+  sendDeliveryOtp(assignmentId: number): Observable<OtpStatusResponse> {
     return this.http.post<OtpStatusResponse>(
       `${this.assignmentsUrl}/${assignmentId}/pod/send-otp`,
-      { recipientEmail }
+      {}
     );
   }
 

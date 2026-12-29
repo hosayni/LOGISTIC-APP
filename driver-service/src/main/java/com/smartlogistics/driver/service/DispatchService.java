@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.*;
 
+@lombok.extern.slf4j.Slf4j
 @Service
 @RequiredArgsConstructor
 public class DispatchService {
@@ -53,12 +54,102 @@ public class DispatchService {
         em.flush();
         vehicles.updateVehicleStatus(vehicle.id(), "IN_USE");
         try {
-            shipments.reserve(new ShipmentFeignClient.Manifest(plan.getId(), driver.getUserId(), ids, plan.getOriginHub(), destination));
-        } catch (RuntimeException failure) {
-            vehicles.updateVehicleStatus(vehicle.id(), "AVAILABLE");
-            throw failure;
+            syncManifest(plan, driver, ids);
+        } catch (feign.FeignException failure) {
+            if (failure.status() >= 400 && failure.status() < 500) {
+                vehicles.updateVehicleStatus(vehicle.id(), "AVAILABLE");
+                throw failure;
+            }
+            // A timeout may follow a committed manifest. Keep resources reserved until replay.
+            plan.setManifestPending(true);
+            log.warn("Réservation à réconcilier, tournée {}", plan.getId());
         }
         return new Result(plan.getId(), load.weightKg(), load.volumeM3());
+    }
+
+    private void syncManifest(RoutePlan plan, Driver driver, List<Long> ids) {
+        shipments.reserve(new ShipmentFeignClient.Manifest(plan.getId(), driver.getUserId(), ids,
+                plan.getOriginHub(), plan.getDestinationHub()));
+        plan.setManifestPending(false);
+    }
+
+    @Transactional
+    public Result rescue(Long planId, Rescue request) {
+        RoutePlan plan = em.find(RoutePlan.class, planId, LockModeType.PESSIMISTIC_WRITE);
+        if (plan == null || plan.getStatus() != RoutePlanStatus.DISPATCHED || Boolean.TRUE.equals(plan.getManifestPending())
+                || plan.getVehicleAwaitingMaintenance() != null)
+            throw new BusinessRuleException("Tournée indisponible pour un transfert");
+        var remaining = assignments.findByRoutePlanIdAndStatusOrderById(planId, AssignmentStatus.ACTIVE);
+        if (remaining.isEmpty()) throw new BusinessRuleException("Aucune mission active");
+        Driver old = em.find(Driver.class, plan.getDriverId(), LockModeType.PESSIMISTIC_WRITE);
+        Driver next = em.find(Driver.class, request.driverId(), LockModeType.PESSIMISTIC_WRITE);
+        if (next == null || next.getUserId() == null || old.getUserId() == null || old.getUserId().equals(next.getUserId()))
+            throw new BusinessRuleException("Deux chauffeurs distincts avec comptes liés sont nécessaires");
+        eligibility.validateDriverEligibility(next, null);
+        if (assignments.existsByDriverIdAndStatus(next.getId(), AssignmentStatus.ACTIVE)
+                || assignments.existsByVehicleIdAndStatus(request.vehicleId(), AssignmentStatus.ACTIVE))
+            throw new BusinessRuleException("Ressource déjà occupée");
+        var vehicle = eligibility.eligibleVehicle(next, request.vehicleId());
+        var ids = remaining.stream().map(Assignment::getShipmentId).toList();
+        var load = capacity(vehicle, ids.stream().map(shipments::getShipmentById).toList());
+        for (Assignment mission : remaining) {
+            if (em.createQuery("select count(p) from DeliveryProof p where p.assignmentId=:id", Long.class)
+                    .setParameter("id", mission.getId()).getSingleResult() > 0)
+                throw new BusinessRuleException("Vérifiez la preuve existante de la mission " + mission.getId());
+            mission.setDriverId(next.getId());
+            mission.setVehicleId(vehicle.id());
+            mission.setOtpHash(null);
+            mission.setOtpExpiresAt(null);
+            mission.setOtpAttempts(0);
+        }
+        old.setStatus(DriverStatus.AVAILABLE);
+        next.setStatus(DriverStatus.ON_DELIVERY);
+        plan.setVehicleAwaitingMaintenance(plan.getVehicleId());
+        plan.setDriverId(next.getId());
+        plan.setVehicleId(vehicle.id());
+        em.flush();
+        vehicles.updateVehicleStatus(vehicle.id(), "IN_USE");
+        try {
+            shipments.rescue(new ShipmentFeignClient.Rescue(planId, old.getUserId(), next.getUserId(), ids));
+        } catch (RuntimeException failure) {
+            if (failure instanceof feign.FeignException ex && (ex.status() < 0 || ex.status() >= 500)) {
+                plan.setRescuePreviousUser(old.getUserId());
+                log.warn("Transfert à réconcilier, tournée {}", planId);
+            } else {
+                vehicles.updateVehicleStatus(vehicle.id(), "AVAILABLE");
+                throw failure;
+            }
+        }
+        return new Result(planId, load.weightKg(), load.volumeM3());
+    }
+
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 30000)
+    @Transactional
+    public void reconcile() {
+        var pending = em.createQuery("from RoutePlan where manifestPending=true or vehicleAwaitingMaintenance is not null", RoutePlan.class)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).setMaxResults(20).getResultList();
+        for (RoutePlan plan : pending) {
+            try {
+                if (Boolean.TRUE.equals(plan.getManifestPending())) {
+                    var ids = assignments.findByRoutePlanIdAndStatusOrderById(plan.getId(), AssignmentStatus.ACTIVE)
+                            .stream().map(Assignment::getShipmentId).toList();
+                    if (!ids.isEmpty()) syncManifest(plan, em.find(Driver.class, plan.getDriverId()), ids);
+                }
+                if (plan.getRescuePreviousUser() != null) {
+                    var ids = assignments.findByRoutePlanIdAndStatusOrderById(plan.getId(), AssignmentStatus.ACTIVE)
+                            .stream().map(Assignment::getShipmentId).toList();
+                    shipments.rescue(new ShipmentFeignClient.Rescue(plan.getId(), plan.getRescuePreviousUser(),
+                            em.find(Driver.class, plan.getDriverId()).getUserId(), ids));
+                    plan.setRescuePreviousUser(null);
+                }
+                if (plan.getVehicleAwaitingMaintenance() != null) {
+                    vehicles.updateVehicleStatus(plan.getVehicleAwaitingMaintenance(), "MAINTENANCE");
+                    plan.setVehicleAwaitingMaintenance(null);
+                }
+            } catch (RuntimeException failure) {
+                log.warn("Synchronisation à reprendre pour la tournée {}", plan.getId(), failure);
+            }
+        }
     }
 
     static Result capacity(VehicleDto vehicle, List<ShipmentDto> shipments) {

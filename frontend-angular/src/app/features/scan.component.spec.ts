@@ -29,7 +29,12 @@ describe('Hub parcel scan', () => {
     const request = http.expectOne(value => value.url.endsWith('/shipments/scans'));
     expect(request.request.body.routePlanId).toBe(42);
     expect(request.request.body.operation).toBe('HUB_RECEIVE');
-    request.flush({parcelId: 123, eventId: 'qa', operation: 'HUB_RECEIVE', hub: 'RABAT-01'});
+    request.error(new ProgressEvent('error'));
+    expect(component.code).toBe('PCL-123');
+    component.submit();
+    const replay = http.expectOne(value => value.url.endsWith('/shipments/scans'));
+    expect(replay.request.body.eventId).toBe(request.request.body.eventId);
+    replay.flush({parcelId: 123, eventId: 'qa', operation: 'HUB_RECEIVE', hub: 'RABAT-01'});
     http.verify();
   });
 });

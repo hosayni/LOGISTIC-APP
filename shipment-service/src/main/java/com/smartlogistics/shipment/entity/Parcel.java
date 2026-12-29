@@ -19,6 +19,10 @@ public class Parcel {
     private Long id;
     private String lastOperation;
     private String currentHub;
+    private String anomaly;
+    @Column(unique = true)
+    private Long returnedFromParcelId;
+    private Long rescueScanDriver;
 
     @Column(nullable = false)
     private Double weightKg;

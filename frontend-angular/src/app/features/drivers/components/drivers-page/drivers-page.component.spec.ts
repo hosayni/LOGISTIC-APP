@@ -26,6 +26,7 @@ describe('Driver missions', () => {
         { provide: AuthService, useValue: { isAuthenticated: () => true, hasRole: () => true, userRole: () => 'DRIVER', currentUser: () => user } },
         { provide: DriverService, useValue: {
           getDriverByEmail: () => of(user),
+          payment: () => of({paymentMode: 'PREPAID'}),
           getAssignmentsByDriver,
           getDeliveryProofs: () => of([]),
           getDeliveryAttempts: () => of([{ id: 1, attemptNumber: 1, failureReason: 'CUSTOMER_ABSENT' }]),

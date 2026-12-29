@@ -29,6 +29,9 @@ public class Shipment {
     private Long driverUserId;
     private String originHub;
     private String destinationHub;
+    private String recipientEmail;
+    @Column(precision = 12, scale = 2)
+    private BigDecimal shippingPrice;
 
     @Column(nullable = false, unique = true, length = 32)
     private String trackingCode;

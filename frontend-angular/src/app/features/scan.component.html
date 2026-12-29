@@ -28,6 +28,13 @@
         <select id="scan-operation" name="op" [(ngModel)]="operation">
           @if (!driver) {
             <option value="RECEIVE">Réception au dépôt</option>
+            <option value="RESCUE">Transfert de garde · véhicule de secours</option>
+            <option value="MISSING">Signaler un colis manquant</option>
+            <option value="DAMAGED">Signaler un dommage</option>
+            <option value="LOST">Déclarer une perte après enquête</option>
+            <option value="RESOLVED">Régulariser un colis vérifié</option>
+            <option value="RETURN_RECEIVE">Retour au dépôt</option>
+            <option value="RETURN_HANDOVER">Restitution à l’expéditeur</option>
             <option value="LOAD">Chargement</option>
             <option value="HUB_RECEIVE">Arrivée au hub</option>
           }

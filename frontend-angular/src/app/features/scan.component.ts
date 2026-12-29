@@ -28,6 +28,7 @@ export class ScanComponent implements OnDestroy {
   operation = this.driver ? 'DELIVERY_SCAN' : this.params.get('operation') || 'RECEIVE';
   hub = this.params.get('hub') || '';
   route = Number(this.params.get('route')) || undefined;
+  private pending?: {key: string; id: string};
   code = '';
   busy = false;
   camera?: MediaStream;
@@ -42,14 +43,21 @@ export class ScanComponent implements OnDestroy {
       this.message.set('Completez les champs avant le scan.');
       return;
     }
-    const eventId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
+    const key = JSON.stringify([this.code.trim(), this.operation, this.hub.trim(), this.route]);
+    if (this.pending?.key !== key) {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 15) | 64;
+      bytes[8] = (bytes[8] & 63) | 128;
+      const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+      this.pending = {key, id: [hex.slice(0,8), hex.slice(8,12), hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join('-')};
+    }
+    const eventId = this.pending.id;
     this.busy = true;
     this.http.post<ParcelEvent>(this.url, {eventId, parcelCode: this.code.trim(),
       operation: this.operation, hub: this.hub.trim(), routePlanId: needsRoute ? this.route : null})
       .subscribe({
         next: row => {
+          this.pending = undefined;
           this.error.set(false);
           this.message.set('PCL-' + row.parcelId + ' valide');
           this.events.update(rows => [row, ...rows].slice(0,20));
@@ -58,7 +66,7 @@ export class ScanComponent implements OnDestroy {
         error: e => {
           this.error.set(true);
           this.message.set(e.error?.message ?? 'Scan refuse ou serveur indisponible');
-          this.reset();
+          this.busy = false;
         }
       });
   }

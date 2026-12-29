@@ -47,7 +47,8 @@ public class PublicTrackingService {
         if (deliveredAt != null && !Instant.now().isBefore(deliveredAt.plus(14, ChronoUnit.DAYS))) {
             throw unavailable();
         }
-        boolean hidePosition = deliveredAt != null || summary.getCurrentStatus() == TrackingStatus.CANCELLED
+        boolean hidePosition = summary.getCurrentStatus() == TrackingStatus.RETURNED
+                || summary.getCurrentStatus() == TrackingStatus.RETURN_IN_PROGRESS || deliveredAt != null || summary.getCurrentStatus() == TrackingStatus.CANCELLED
                 || summary.getCurrentStatus() == TrackingStatus.DELIVERED;
         return new PublicView(summary.getCurrentStatus(), summary.getEstimatedDelivery(),
                 summary.getLastUpdate(), summary.getEstimatedArrival(), summary.getEtaSource(), summary.isDelayed(), hidePosition ? null : summary.getLatitude(),

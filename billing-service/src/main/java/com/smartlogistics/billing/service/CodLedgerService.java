@@ -19,6 +19,20 @@ public class CodLedgerService {
             MerchantRemittanceItemRepository items) { this.custody=custody; this.batches=batches; this.items=items; }
 
     @Transactional
+    public void confirmReceipt(CodCollectRequest request) {
+        var receipt = custody.findByTrackingNumberOrderById(request.trackingNumber()).stream()
+                .filter(e -> e.status == CodCustodyEntry.Status.COLLECTED).findFirst();
+        if (receipt.isEmpty()) {
+            collect(request);
+            return;
+        }
+        var existing = receipt.get();
+        if (!request.shipmentId().equals(existing.shipmentId) || existing.amount.compareTo(request.amount()) != 0
+                || !existing.toAccount.equals("DRIVER:" + request.driverId()))
+            throw new IllegalStateException("Encaissement incompatible avec la mission");
+    }
+
+    @Transactional
     public CodCustodyEntry collect(CodCollectRequest request) {
         validateTracking(request.trackingNumber());
         if (request.amount().signum() <= 0) throw new IllegalArgumentException("COD amount must be positive");

@@ -12,6 +12,7 @@ public record ParcelResponse(
         BigDecimal heightCm,
         Integer volumetricDivisor,
         BigDecimal volumetricWeightKg,
-        BigDecimal billableWeightKg
+        BigDecimal billableWeightKg,
+        String anomaly
 ) {
 }

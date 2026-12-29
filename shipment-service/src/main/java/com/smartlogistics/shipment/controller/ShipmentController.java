@@ -33,14 +33,26 @@ public class ShipmentController {
     private final ShipmentService shipmentService;
     private final LabelGenerationService labelGenerationService;
 
+    @ModelAttribute
+    public void guardClientResource(@RequestHeader(value = "X-User-Role", required = false) String role,
+            @RequestHeader(value = "X-Client-Id", required = false) Long accountClientId,
+            @PathVariable java.util.Map<String, String> path) {
+        if (!"CLIENT".equals(role)) return;
+        if (accountClientId == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (path.containsKey("id"))
+            assertShipmentOwner(shipmentService.getShipmentById(Long.valueOf(path.get("id"))).clientId(), role, accountClientId);
+    }
+
     @PostMapping
     @Operation(summary = "Créer une expédition et ses colis (avec support Idempotency-Key)")
     public ResponseEntity<ShipmentResponse> create(
             @Valid @RequestBody ShipmentRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestHeader(value = "X-User-Email", required = false) String userEmail,
-            @RequestHeader(value = "X-User-Role", required = false) String userRole
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-Client-Id", required = false) Long accountClientId
     ) {
+        if ("CLIENT".equals(userRole)) request = request.forClient(accountClientId);
         log.info("Création expédition demandée par {} [{}] (idempotencyKey={})", userEmail, userRole, idempotencyKey);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(shipmentService.createShipment(request, idempotencyKey));
@@ -63,10 +75,10 @@ public class ShipmentController {
     public ResponseEntity<ShipmentResponse> getById(
             @PathVariable Long id,
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
-            @RequestHeader(value = "X-User-Id", required = false) Long userId
+            @RequestHeader(value = "X-Client-Id", required = false) Long accountClientId
     ) {
         ShipmentResponse response = shipmentService.getShipmentById(id);
-        assertShipmentOwner(response.clientId(), userRole, userId);
+        assertShipmentOwner(response.clientId(), userRole, accountClientId);
         return ResponseEntity.ok(response);
     }
 
@@ -75,10 +87,10 @@ public class ShipmentController {
     public ResponseEntity<List<StatusHistoryResponse>> getHistory(
             @PathVariable Long id,
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
-            @RequestHeader(value = "X-User-Id", required = false) Long userId
+            @RequestHeader(value = "X-Client-Id", required = false) Long accountClientId
     ) {
         if ("CLIENT".equals(userRole)) {
-            assertShipmentOwner(shipmentService.getShipmentById(id).clientId(), userRole, userId);
+            assertShipmentOwner(shipmentService.getShipmentById(id).clientId(), userRole, accountClientId);
         }
         return ResponseEntity.ok(shipmentService.getStatusHistory(id));
     }
@@ -111,10 +123,10 @@ public class ShipmentController {
     public ResponseEntity<ShipmentResponse> getByTrackingCode(
             @PathVariable String trackingCode,
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
-            @RequestHeader(value = "X-User-Id", required = false) Long userId
+            @RequestHeader(value = "X-Client-Id", required = false) Long accountClientId
     ) {
         ShipmentResponse response = shipmentService.getShipmentByTrackingCode(trackingCode);
-        assertShipmentOwner(response.clientId(), userRole, userId);
+        assertShipmentOwner(response.clientId(), userRole, accountClientId);
         return ResponseEntity.ok(response);
     }
 
@@ -127,21 +139,21 @@ public class ShipmentController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
-            @RequestHeader(value = "X-User-Id", required = false) Long userId
+            @RequestHeader(value = "X-Client-Id", required = false) Long accountClientId
     ) {
         Long effectiveClientId = clientId;
         if ("CLIENT".equals(userRole)) {
-            if (userId == null) {
+            if (accountClientId == null) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé");
             }
-            effectiveClientId = userId;
+            effectiveClientId = accountClientId;
         }
         Pageable pageable = PageRequest.of(page, size);
         return ResponseEntity.ok(shipmentService.getShipments(status, effectiveClientId, trackingCode, pageable));
     }
 
-    private void assertShipmentOwner(Long ownerClientId, String userRole, Long userId) {
-        if ("CLIENT".equals(userRole) && (userId == null || !userId.equals(ownerClientId))) {
+    private void assertShipmentOwner(Long ownerClientId, String userRole, Long accountClientId) {
+        if ("CLIENT".equals(userRole) && (accountClientId == null || !accountClientId.equals(ownerClientId))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès interdit à cette expédition");
         }
     }
@@ -153,6 +165,8 @@ public class ShipmentController {
             @Valid @RequestBody StatusUpdateRequest request,
             @RequestHeader(value = "X-User-Email", required = false) String userEmail
     ) {
+        if (userEmail != null && (request.status() == ShipmentStatus.DELIVERED || request.status() == ShipmentStatus.RETURNED))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Utilisez la clôture de mission ou la restitution scannée");
         return ResponseEntity.ok(shipmentService.updateStatus(id, request, userEmail));
     }
 
@@ -178,7 +192,7 @@ public class ShipmentController {
             @Valid @RequestBody RmaCreateRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(shipmentService.createReturnRequest(id, request.reason()));
+                .body(shipmentService.createReturnRequest(id, request.reason(), request.parcelIds()));
     }
 
     @GetMapping("/{id}/returns")
@@ -202,8 +216,10 @@ public class ShipmentController {
     @GetMapping("/notifications")
     @Operation(summary = "Consulter l'historique des notifications RabbitMQ")
     public ResponseEntity<List<NotificationLogResponse>> notifications(
-            @RequestParam(required = false) Long clientId
+            @RequestParam(required = false) Long clientId,
+            @RequestHeader(value = "X-Client-Id", required = false) Long accountClientId
     ) {
+        if (accountClientId != null) clientId = accountClientId;
         return ResponseEntity.ok(shipmentService.getNotifications(clientId));
     }
 }

@@ -18,13 +18,14 @@ import {
 
 const NEXT_STATUSES: Record<ExtendedShipmentStatus, ExtendedShipmentStatus[]> = {
   CREATED: ['ASSIGNED', 'CANCELLED'],
-  ASSIGNED: ['PICKED_UP', 'FAILED', 'RETURNED', 'CANCELLED'],
-  PICKED_UP: ['IN_TRANSIT', 'DELAYED', 'FAILED', 'RETURNED'],
-  IN_TRANSIT: ['AT_HUB', 'OUT_FOR_DELIVERY', 'DELAYED', 'FAILED', 'RETURNED'],
-  AT_HUB: ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELAYED', 'FAILED', 'RETURNED'],
-  OUT_FOR_DELIVERY: ['DELIVERED', 'DELAYED', 'FAILED', 'RETURNED'],
-  DELAYED: ['IN_TRANSIT', 'AT_HUB', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED', 'RETURNED'],
-  FAILED: ['ASSIGNED', 'OUT_FOR_DELIVERY', 'RETURNED', 'CANCELLED'],
+  ASSIGNED: ['PICKED_UP', 'FAILED', 'RETURN_IN_PROGRESS', 'CANCELLED'],
+  PICKED_UP: ['IN_TRANSIT', 'DELAYED', 'FAILED', 'RETURN_IN_PROGRESS'],
+  IN_TRANSIT: ['AT_HUB', 'OUT_FOR_DELIVERY', 'DELAYED', 'FAILED', 'RETURN_IN_PROGRESS'],
+  AT_HUB: ['ASSIGNED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELAYED', 'FAILED', 'RETURN_IN_PROGRESS'],
+  OUT_FOR_DELIVERY: ['DELAYED', 'FAILED', 'RETURN_IN_PROGRESS'],
+  DELAYED: ['IN_TRANSIT', 'AT_HUB', 'OUT_FOR_DELIVERY', 'FAILED', 'RETURN_IN_PROGRESS'],
+  FAILED: ['ASSIGNED', 'OUT_FOR_DELIVERY', 'RETURN_IN_PROGRESS', 'CANCELLED'],
+  RETURN_IN_PROGRESS: [],
   RETURNED: [],
   DELIVERED: [],
   CANCELLED: []
@@ -105,6 +106,10 @@ export class ShipmentListComponent implements OnInit {
 
   // Modale Retour RMA
   readonly rmaTarget = signal<ShipmentResponse | null>(null);
+  readonly rmaParcels = signal<number[]>([]);
+  toggleReturn(id: number, selected: boolean) {
+    this.rmaParcels.update(ids => selected ? [...ids, id] : ids.filter(p => p !== id));
+  }
   readonly rmaReason = signal('');
   readonly existingReturns = signal<ReturnRequestResponse[]>([]);
   readonly loadingReturns = signal(false);
@@ -130,6 +135,7 @@ export class ShipmentListComponent implements OnInit {
     'DELIVERED',
     'DELAYED',
     'FAILED',
+    'RETURN_IN_PROGRESS',
     'RETURNED',
     'CANCELLED'
   ];
@@ -463,6 +469,7 @@ export class ShipmentListComponent implements OnInit {
 
   openRmaModal(shipment: ShipmentResponse): void {
     this.rmaTarget.set(shipment);
+    this.rmaParcels.set(shipment.parcels.map(p => p.id));
     this.rmaReason.set('');
     this.existingReturns.set([]);
     this.loadingReturns.set(true);
@@ -486,7 +493,7 @@ export class ShipmentListComponent implements OnInit {
     }
 
     this.submittingRma.set(true);
-    this.shipmentService.createReturnRequest(target.id, reason).subscribe({
+    this.shipmentService.createReturnRequest(target.id, reason, this.rmaParcels()).subscribe({
       next: (rma) => {
         this.submittingRma.set(false);
         this.rmaTarget.set(null);
@@ -554,6 +561,15 @@ export class ShipmentListComponent implements OnInit {
     return shipment.parcels.reduce((acc, p) => acc + p.weightKg, 0);
   }
 
+  statusLabel(status: ExtendedShipmentStatus) {
+    return ({
+      CREATED: 'Créée', ASSIGNED: 'Affectée', PICKED_UP: 'Collectée', IN_TRANSIT: 'En transit',
+      AT_HUB: 'Au hub', OUT_FOR_DELIVERY: 'En livraison', DELIVERED: 'Livrée',
+      DELAYED: 'En retard', FAILED: 'Échec de livraison', RETURN_IN_PROGRESS: 'Retour en cours',
+      RETURNED: 'Retournée', CANCELLED: 'Annulée'
+    } as const)[status] ?? status;
+  }
+
   statusBadgeClass(status: ExtendedShipmentStatus): string {
     switch (status) {
       case 'CREATED':
@@ -571,6 +587,7 @@ export class ShipmentListComponent implements OnInit {
         return 'bg-orange-100 text-orange-800';
       case 'FAILED':
         return 'bg-rose-100 text-rose-800';
+      case 'RETURN_IN_PROGRESS':
       case 'RETURNED':
         return 'bg-amber-100 text-amber-900';
       case 'CANCELLED':

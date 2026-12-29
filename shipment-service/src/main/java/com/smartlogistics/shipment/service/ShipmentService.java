@@ -33,6 +33,8 @@ public interface ShipmentService {
 
     ReturnRequestResponse createReturnRequest(Long originalShipmentId, String reason);
 
+    ReturnRequestResponse createReturnRequest(Long originalShipmentId, String reason, List<Long> parcelIds);
+
     ReturnRequestResponse approveReturnRequest(Long returnId);
 
     ReturnRequestResponse completeReturnRequest(Long returnId);

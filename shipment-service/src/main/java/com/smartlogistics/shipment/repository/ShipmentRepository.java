@@ -14,6 +14,10 @@ import java.util.Optional;
 @Repository
 public interface ShipmentRepository extends JpaRepository<Shipment, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Shipment s where s.id=:id")
+    Optional<Shipment> lockShipment(@Param("id") Long id);
+
     Optional<Shipment> findByTrackingCode(String trackingCode);
 
     boolean existsByTrackingCode(String trackingCode);

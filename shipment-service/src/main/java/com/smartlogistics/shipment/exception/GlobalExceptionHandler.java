@@ -62,6 +62,12 @@ public class GlobalExceptionHandler {
         return buildError(HttpStatus.CONFLICT, "Conflit de données ou clé d'idempotence déjà utilisée", request.getRequestURI(), null);
     }
 
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public org.springframework.http.ResponseEntity<org.springframework.http.ProblemDetail> status(
+            org.springframework.web.server.ResponseStatusException ex) {
+        return org.springframework.http.ResponseEntity.status(ex.getStatusCode()).body(ex.getBody());
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneric(Exception ex, HttpServletRequest request) {
         log.error("Erreur interne non gérée dans shipment-service sur {}", request.getRequestURI(), ex);

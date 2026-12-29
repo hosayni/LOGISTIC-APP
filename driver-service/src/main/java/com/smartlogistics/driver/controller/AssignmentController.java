@@ -92,9 +92,9 @@ public class AssignmentController {
     @PatchMapping("/{id}/complete")
     @Operation(summary = "Clôturer une affectation et libérer automatiquement le chauffeur et le véhicule")
     public ResponseEntity<AssignmentResponse> complete(
-            @PathVariable Long id
+            @PathVariable Long id, @RequestParam(required = false) java.math.BigDecimal received
     ) {
-        return ResponseEntity.ok(assignmentService.completeAssignment(id, true));
+        return ResponseEntity.ok(assignmentService.completeAssignment(id, true, received));
     }
 
     @PostMapping(value = "/{id}/pod/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

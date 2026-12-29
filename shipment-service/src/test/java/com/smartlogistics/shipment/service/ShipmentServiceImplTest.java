@@ -374,13 +374,16 @@ class ShipmentServiceImplTest {
                 .priority(Priority.EXPRESS)
                 .status(ShipmentStatus.DELIVERED)
                 .totalBillableWeightKg(new BigDecimal("5.00"))
-                .parcels(List.of(Parcel.builder().weightKg(5.0).volumeM3(0.02).billableWeightKg(new BigDecimal("5.00")).build()))
+                .parcels(List.of(Parcel.builder().id(11L).weightKg(5.0).volumeM3(0.02).billableWeightKg(new BigDecimal("5.00")).build(),
+                        Parcel.builder().id(12L).weightKg(2.0).volumeM3(0.01).build()))
                 .build();
 
-        when(shipmentRepository.findById(20L)).thenReturn(Optional.of(original));
+        when(shipmentRepository.lockShipment(20L)).thenReturn(Optional.of(original));
         when(shipmentRepository.existsByTrackingCode(anyString())).thenReturn(false);
         when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> {
             Shipment s = inv.getArgument(0);
+            assertThat(s.getParcels()).hasSize(1);
+            assertThat(s.getParcels().get(0).getReturnedFromParcelId()).isEqualTo(11L);
             s.setId(21L);
             return s;
         });
@@ -391,13 +394,20 @@ class ShipmentServiceImplTest {
             return r;
         });
 
-        ReturnRequestResponse rma = shipmentService.createReturnRequest(20L, "Produit endommagé");
+        ReturnRequestResponse rma = shipmentService.createReturnRequest(20L, "Produit endommagé", List.of(11L));
 
         assertThat(rma.id()).isEqualTo(301L);
         assertThat(rma.originalShipmentId()).isEqualTo(20L);
         assertThat(rma.returnShipmentId()).isEqualTo(21L);
         assertThat(rma.returnTrackingCode()).startsWith("SL-");
         assertThat(rma.status()).isEqualTo(ReturnStatus.REQUESTED);
+    }
+
+    @Test
+    void returnRequiresDeliveredShipment() {
+        when(shipmentRepository.lockShipment(42L)).thenReturn(Optional.of(Shipment.builder().status(ShipmentStatus.CREATED).build()));
+        org.junit.jupiter.api.Assertions.assertThrows(com.smartlogistics.shipment.exception.BusinessRuleException.class,
+                () -> shipmentService.createReturnRequest(42L, "Trop tôt"));
     }
 
     @Test
@@ -448,6 +458,9 @@ class ShipmentServiceImplTest {
         ShipmentResponse failed = shipmentService.updateStatus(30L, ShipmentStatus.FAILED);
         assertThat(failed.status()).isEqualTo(ShipmentStatus.FAILED);
 
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> shipmentService.updateStatus(30L, ShipmentStatus.RETURNED));
+        shipmentService.updateStatus(30L, ShipmentStatus.RETURN_IN_PROGRESS);
         ShipmentResponse returned = shipmentService.updateStatus(30L, ShipmentStatus.RETURNED);
         assertThat(returned.status()).isEqualTo(ShipmentStatus.RETURNED);
     }

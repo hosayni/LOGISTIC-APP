@@ -22,6 +22,10 @@ import {
 export class ClientService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/clients`;
+  linkAccount(id: number) {
+    return this.http.put<void>(this.baseUrl + '/' + id + '/account', {});
+  }
+
   private readonly companiesUrl = `${environment.apiUrl}/companies`;
 
   getAll(): Observable<Client[]> {

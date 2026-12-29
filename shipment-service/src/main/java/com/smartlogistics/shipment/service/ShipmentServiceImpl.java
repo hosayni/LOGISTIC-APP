@@ -48,6 +48,8 @@ public class ShipmentServiceImpl implements ShipmentService {
     private final ShipmentMapper shipmentMapper;
     private final VolumetricWeightService volumetricWeightService;
     private final ObjectMapper objectMapper;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.smartlogistics.shipment.client.ShipmentPriceClient prices;
 
     @Override
     @Transactional
@@ -114,6 +116,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         Shipment shipment = Shipment.builder()
                 .trackingCode(trackingCode)
                 .clientId(request.clientId())
+                .recipientEmail(request.recipientEmail())
                 .originAddress(request.originAddress().trim())
                 .destinationAddress(request.destinationAddress().trim())
                 .priority(request.priority())
@@ -142,6 +145,17 @@ public class ShipmentServiceImpl implements ShipmentService {
             totalBillableWeight = totalBillableWeight.add(weights.billableWeightKg());
         }
         shipment.setTotalBillableWeightKg(totalBillableWeight);
+        if (prices != null) {
+            BigDecimal volume = shipment.getParcels().stream().map(Parcel::getVolumeM3)
+                    .filter(java.util.Objects::nonNull).map(BigDecimal::valueOf).reduce(BigDecimal.ZERO, BigDecimal::add);
+            try {
+                BigDecimal price = prices.price(new com.smartlogistics.shipment.client.ShipmentPriceClient.Metrics(
+                        totalBillableWeight, volume, BigDecimal.ZERO, request.priority().name()));
+                if (price != null && price.signum() > 0) shipment.setShippingPrice(price.add(codFeeAmount));
+            } catch (feign.FeignException unavailable) {
+                log.warn("Tarification indisponible, contrôle manuel requis pour {}", trackingCode);
+            }
+        }
 
         Shipment saved = shipmentRepository.save(shipment);
         log.info("Expédition créée [id={}, trackingCode={}, clientId={}, paymentMode={}, billableWeightKg={}]",
@@ -214,6 +228,9 @@ public class ShipmentServiceImpl implements ShipmentService {
             throw new BusinessRuleException("Utilisez le scan ou la cloture de mission pour cette tournee");
         ShipmentStatus currentStatus = shipment.getStatus();
         ShipmentStatus newStatus = request.status();
+        if (currentStatus == ShipmentStatus.CREATED && newStatus == ShipmentStatus.ASSIGNED
+                && returnRequestRepository.existsByReturnShipmentIdAndStatus(id, ReturnStatus.REQUESTED))
+            throw new BusinessRuleException("Retour en attente d'approbation");
         LocalDateTime occurredAt = request.occurredAt() != null ? request.occurredAt() : LocalDateTime.now();
         String effectiveActor = (request.actorId() != null && !request.actorId().isBlank())
                 ? request.actorId()
@@ -228,6 +245,12 @@ public class ShipmentServiceImpl implements ShipmentService {
             return shipmentMapper.toResponse(shipment);
         }
 
+        if (newStatus == ShipmentStatus.DELIVERED && shipment.getParcels().stream().anyMatch(p -> p.getAnomaly() != null))
+            throw new BusinessRuleException("Un litige colis reste ouvert");
+        if (currentStatus == newStatus && shipment.getRoutePlanId() != null && actorId == null
+                && (newStatus == ShipmentStatus.DELIVERED || newStatus == ShipmentStatus.FAILED
+                    || newStatus == ShipmentStatus.RETURN_IN_PROGRESS))
+            return shipmentMapper.toResponse(shipment);
         if (currentStatus == newStatus) {
             throw new InvalidStatusTransitionException(
                     "L'expédition est déjà au statut : " + currentStatus);
@@ -269,7 +292,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         BigDecimal normalized = codAmount.setScale(2, RoundingMode.HALF_UP);
         shipment.setPaymentMode(PaymentMode.COD);
         shipment.setCodAmount(normalized);
-        shipment.setCodFeeAmount(computeCodFee(normalized));
+        BigDecimal newFee = computeCodFee(normalized);
+        if (shipment.getShippingPrice() != null)
+            shipment.setShippingPrice(shipment.getShippingPrice().subtract(shipment.getCodFeeAmount()).add(newFee));
+        shipment.setCodFeeAmount(newFee);
         Shipment saved = shipmentRepository.save(shipment);
         return shipmentMapper.toResponse(saved);
     }
@@ -309,9 +335,26 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional
     public ReturnRequestResponse createReturnRequest(Long originalShipmentId, String reason) {
-        Shipment original = findShipmentOrThrow(originalShipmentId);
-        if (original.getStatus() == ShipmentStatus.CANCELLED) {
-            throw new BusinessRuleException("Impossible de créer un retour RMA pour une expédition annulée.");
+        return createReturnRequest(originalShipmentId, reason, null);
+    }
+
+    @Override
+    @Transactional
+    public ReturnRequestResponse createReturnRequest(Long originalShipmentId, String reason, List<Long> parcelIds) {
+        Shipment original = shipmentRepository.lockShipment(originalShipmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Expédition introuvable"));
+        if (original.getStatus() != ShipmentStatus.DELIVERED)
+            throw new BusinessRuleException("Retour client possible uniquement après livraison");
+        var selected = original.getParcels().stream()
+                .filter(p -> parcelIds == null || parcelIds.contains(p.getId())).toList();
+        if (selected.isEmpty() || (parcelIds != null && selected.size() != parcelIds.size()))
+            throw new BusinessRuleException("Sélection de colis invalide");
+        var previous = returnRequestRepository.findByOriginalShipmentIdOrderByCreatedAtDesc(originalShipmentId);
+        for (ReturnRequest prior : previous) {
+            for (Parcel p : findShipmentOrThrow(prior.getReturnShipmentId()).getParcels()) {
+                if (p.getReturnedFromParcelId() == null || selected.stream().anyMatch(s -> p.getReturnedFromParcelId().equals(s.getId())))
+                    throw new BusinessRuleException("Retour déjà demandé pour ce colis");
+            }
         }
 
         String returnCode = generateUniqueTrackingCode();
@@ -325,11 +368,13 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .estimatedDelivery(LocalDate.now().plusDays(original.getPriority() == Priority.EXPRESS ? 2 : 5))
                 .paymentMode(PaymentMode.PREPAID)
                 .codFeeAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
-                .totalBillableWeightKg(original.getTotalBillableWeightKg())
+                .totalBillableWeightKg(selected.stream().map(p -> p.getBillableWeightKg() != null
+                        ? p.getBillableWeightKg() : BigDecimal.valueOf(p.getWeightKg())).reduce(BigDecimal.ZERO, BigDecimal::add))
                 .build();
 
-        for (Parcel origParcel : original.getParcels()) {
+        for (Parcel origParcel : selected) {
             Parcel copy = Parcel.builder()
+                    .returnedFromParcelId(origParcel.getId())
                     .weightKg(origParcel.getWeightKg())
                     .volumeM3(origParcel.getVolumeM3())
                     .fragile(origParcel.isFragile())
@@ -389,6 +434,8 @@ public class ShipmentServiceImpl implements ShipmentService {
             throw new BusinessRuleException(
                     "Transition RMA invalide : " + rma.getStatus() + " -> " + target + " (attendu : " + expected + ")");
         }
+        if (target == ReturnStatus.COMPLETED && findShipmentOrThrow(rma.getReturnShipmentId()).getStatus() != ShipmentStatus.DELIVERED)
+            throw new BusinessRuleException("La restitution doit être confirmée avant la clôture du retour");
         rma.setStatus(target);
         ReturnRequest saved = returnRequestRepository.save(rma);
         String returnCode = shipmentRepository.findById(saved.getReturnShipmentId())
@@ -581,7 +628,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 shipment.getPriority(),
                 routingKey,
                 message,
-                LocalDateTime.now()
+                LocalDateTime.now(), shipment.getShippingPrice()
         );
         OutboxEvent outbox = OutboxEvent.builder()
                 .aggregateId(shipment.getId())
@@ -650,22 +697,23 @@ public class ShipmentServiceImpl implements ShipmentService {
         Map<ShipmentStatus, Set<ShipmentStatus>> map = new EnumMap<>(ShipmentStatus.class);
         map.put(ShipmentStatus.CREATED, EnumSet.of(ShipmentStatus.ASSIGNED, ShipmentStatus.CANCELLED));
         map.put(ShipmentStatus.ASSIGNED, EnumSet.of(
-                ShipmentStatus.PICKED_UP, ShipmentStatus.FAILED, ShipmentStatus.RETURNED, ShipmentStatus.CANCELLED));
+                ShipmentStatus.PICKED_UP, ShipmentStatus.FAILED, ShipmentStatus.RETURN_IN_PROGRESS, ShipmentStatus.CANCELLED));
         map.put(ShipmentStatus.PICKED_UP, EnumSet.of(
-                ShipmentStatus.IN_TRANSIT, ShipmentStatus.DELAYED, ShipmentStatus.FAILED, ShipmentStatus.RETURNED));
+                ShipmentStatus.IN_TRANSIT, ShipmentStatus.DELAYED, ShipmentStatus.FAILED, ShipmentStatus.RETURN_IN_PROGRESS));
         map.put(ShipmentStatus.IN_TRANSIT, EnumSet.of(
                 ShipmentStatus.AT_HUB, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELAYED,
-                ShipmentStatus.FAILED, ShipmentStatus.RETURNED));
+                ShipmentStatus.FAILED, ShipmentStatus.RETURN_IN_PROGRESS));
         map.put(ShipmentStatus.AT_HUB, EnumSet.of(ShipmentStatus.ASSIGNED,
                 ShipmentStatus.IN_TRANSIT, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELAYED,
-                ShipmentStatus.FAILED, ShipmentStatus.RETURNED));
+                ShipmentStatus.FAILED, ShipmentStatus.RETURN_IN_PROGRESS));
         map.put(ShipmentStatus.OUT_FOR_DELIVERY, EnumSet.of(
-                ShipmentStatus.DELIVERED, ShipmentStatus.DELAYED, ShipmentStatus.FAILED, ShipmentStatus.RETURNED));
+                ShipmentStatus.DELIVERED, ShipmentStatus.DELAYED, ShipmentStatus.FAILED, ShipmentStatus.RETURN_IN_PROGRESS));
         map.put(ShipmentStatus.DELAYED, EnumSet.of(
                 ShipmentStatus.IN_TRANSIT, ShipmentStatus.AT_HUB, ShipmentStatus.OUT_FOR_DELIVERY,
-                ShipmentStatus.DELIVERED, ShipmentStatus.FAILED, ShipmentStatus.RETURNED));
+                ShipmentStatus.DELIVERED, ShipmentStatus.FAILED, ShipmentStatus.RETURN_IN_PROGRESS));
         map.put(ShipmentStatus.FAILED, EnumSet.of(
-                ShipmentStatus.ASSIGNED, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.RETURNED, ShipmentStatus.CANCELLED));
+                ShipmentStatus.ASSIGNED, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.RETURN_IN_PROGRESS, ShipmentStatus.CANCELLED));
+        map.put(ShipmentStatus.RETURN_IN_PROGRESS, EnumSet.of(ShipmentStatus.RETURNED));
         map.put(ShipmentStatus.RETURNED, EnumSet.noneOf(ShipmentStatus.class));
         map.put(ShipmentStatus.DELIVERED, EnumSet.noneOf(ShipmentStatus.class));
         map.put(ShipmentStatus.CANCELLED, EnumSet.noneOf(ShipmentStatus.class));

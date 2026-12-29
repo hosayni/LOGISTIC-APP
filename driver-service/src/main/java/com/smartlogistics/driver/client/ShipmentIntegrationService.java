@@ -18,6 +18,8 @@ public class ShipmentIntegrationService {
 
     private final ShipmentFeignClient shipmentFeignClient;
 
+    public String recipient(Long id) { return shipmentFeignClient.recipient(id); }
+
     @CircuitBreaker(name = "shipmentService", fallbackMethod = "getShipmentByIdFallback")
     @Retry(name = "shipmentService")
     public ShipmentDto getShipmentById(Long shipmentId) {

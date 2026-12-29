@@ -32,8 +32,16 @@ public record ShipmentRequest(
 
         PaymentMode paymentMode,
 
-        BigDecimal codAmount
+        BigDecimal codAmount,
+        @jakarta.validation.constraints.Email @jakarta.validation.constraints.Size(max = 254) String recipientEmail
 ) {
+    public ShipmentRequest(Long clientId, String originAddress, String destinationAddress, Priority priority,
+                           LocalDate estimatedDelivery, List<ParcelRequest> parcels, PaymentMode paymentMode, BigDecimal codAmount) {
+        this(clientId, originAddress, destinationAddress, priority, estimatedDelivery, parcels, paymentMode, codAmount, null);
+    }
+    public ShipmentRequest forClient(Long id) {
+        return new ShipmentRequest(id, originAddress, destinationAddress, priority, estimatedDelivery, parcels, paymentMode, codAmount, recipientEmail);
+    }
     public ShipmentRequest(
             Long clientId,
             String originAddress,

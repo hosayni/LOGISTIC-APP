@@ -12,7 +12,7 @@ export type ShipmentStatus =
   | 'DELAYED'
   | 'CANCELLED';
 
-export type ExtendedShipmentStatus = ShipmentStatus | 'FAILED' | 'RETURNED';
+export type ExtendedShipmentStatus = ShipmentStatus | 'FAILED' | 'RETURN_IN_PROGRESS' | 'RETURNED';
 
 export interface ParcelRequest {
   weightKg: number;
@@ -25,6 +25,7 @@ export interface ParcelRequest {
 }
 
 export interface ParcelResponse {
+  anomaly?: string;
   id: number;
   weightKg: number;
   volumeM3: number;
@@ -41,6 +42,7 @@ export interface ShipmentRequest {
   clientId: number;
   originAddress: string;
   destinationAddress: string;
+  recipientEmail?: string;
   priority: Priority;
   estimatedDelivery?: string | null;
   parcels: ParcelRequest[];

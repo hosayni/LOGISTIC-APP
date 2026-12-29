@@ -14,6 +14,11 @@ public record ShipmentNotificationEvent(
         Priority priority,
         String routingKey,
         String message,
-        LocalDateTime timestamp
+        LocalDateTime timestamp,
+        java.math.BigDecimal shippingPrice
 ) {
+    public ShipmentNotificationEvent(Long id, String code, Long client, ShipmentStatus previous, ShipmentStatus status,
+                                     Priority priority, String key, String message, LocalDateTime time) {
+        this(id, code, client, previous, status, priority, key, message, time, null);
+    }
 }
