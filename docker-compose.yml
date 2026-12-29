@@ -443,9 +443,16 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-smartlogistics}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-smartlogistics_pass}
       MINIO_BUCKET: invoices
+      BILLING_RABBITMQ_ENABLED: "true"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
       SANDBOX_PAYMENT_WEBHOOK_SECRET: ${SANDBOX_PAYMENT_WEBHOOK_SECRET:-local-sandbox-secret}
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       config-server:
         condition: service_healthy
