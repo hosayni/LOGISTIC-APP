@@ -67,7 +67,7 @@ class VehicleSmartUnlockTest {
                 .id(10L).vehicleId(1L).docType(VehicleDocumentType.INSURANCE)
                 .expiryDate(LocalDate.now().minusDays(5)).build();
 
-        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
+        when(vehicleRepository.lockForStatusChange(1L)).thenReturn(Optional.of(vehicle));
         when(vehicleDocumentRepository.findByVehicleIdOrderByExpiryDateAsc(1L))
                 .thenReturn(List.of(expiredInsurance));
 
@@ -89,7 +89,7 @@ class VehicleSmartUnlockTest {
                 .id(11L).vehicleId(1L).docType(VehicleDocumentType.INSURANCE)
                 .expiryDate(LocalDate.now().plusYears(1)).build();
 
-        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
+        when(vehicleRepository.lockForStatusChange(1L)).thenReturn(Optional.of(vehicle));
         when(vehicleDocumentRepository.findByVehicleIdOrderByExpiryDateAsc(1L))
                 .thenReturn(List.of(oldExpired, renewed));
         when(inspectionDefectRepository.existsByInspectionReportVehicleIdAndSeverityAndResolvedFalse(1L, DefectSeverity.CRITICAL))
@@ -107,7 +107,7 @@ class VehicleSmartUnlockTest {
                 .id(2L).licensePlate("222-B-2").type(VehicleType.VAN)
                 .maxWeightKg(3500.0).maxVolumeM3(12.0).status(VehicleStatus.MAINTENANCE).build();
 
-        when(vehicleRepository.findById(2L)).thenReturn(Optional.of(vehicle));
+        when(vehicleRepository.lockForStatusChange(2L)).thenReturn(Optional.of(vehicle));
         when(vehicleDocumentRepository.findByVehicleIdOrderByExpiryDateAsc(2L)).thenReturn(List.of());
         when(inspectionDefectRepository.existsByInspectionReportVehicleIdAndSeverityAndResolvedFalse(2L, DefectSeverity.CRITICAL))
                 .thenReturn(true);

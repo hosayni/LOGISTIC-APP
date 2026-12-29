@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ShipmentFormComponent } from './shipment-form.component';
 import { ShipmentService } from '../../services/shipment.service';
+import { AuthService } from '../../../../core/services/auth.service';
 import { ToastService } from '../../../../core/services/toast.service';
 
 describe('ShipmentFormComponent', () => {
@@ -16,6 +17,7 @@ describe('ShipmentFormComponent', () => {
       ),
       createShipment: vi.fn()
     };
+    const mockAuth = { currentUser: () => ({ userId: 1 }) };
     const mockToast = { info: vi.fn(), success: vi.fn(), error: vi.fn() };
 
     const injector = Injector.create({
@@ -23,6 +25,7 @@ describe('ShipmentFormComponent', () => {
         { provide: FormBuilder, useValue: new FormBuilder() },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: ShipmentService, useValue: mockService },
+        { provide: AuthService, useValue: mockAuth },
         { provide: ToastService, useValue: mockToast }
       ]
     });
