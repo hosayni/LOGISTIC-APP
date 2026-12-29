@@ -43,3 +43,8 @@ management:
 app:
   reports:
     output-dir: ${REPORTS_OUTPUT_DIR:./reports-output}
+billing:
+  seller:
+    ice: ${BILLING_SELLER_ICE:001234567000089}
+    if: ${BILLING_SELLER_IF:12345678}
+    rc: ${BILLING_SELLER_RC:RC-CASA-2026-001}

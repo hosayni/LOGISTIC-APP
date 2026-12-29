@@ -514,6 +514,9 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-smartlogistics}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD est requis dans .env.prod}
       REPORTS_OUTPUT_DIR: /tmp/reports-output
+      BILLING_SELLER_ICE: ${BILLING_SELLER_ICE:-001234567000089}
+      BILLING_SELLER_IF: ${BILLING_SELLER_IF:-12345678}
+      BILLING_SELLER_RC: ${BILLING_SELLER_RC:-RC-CASA-2026-001}
     depends_on:
       postgres:
         condition: service_healthy
