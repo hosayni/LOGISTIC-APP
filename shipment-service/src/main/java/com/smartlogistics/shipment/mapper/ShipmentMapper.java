@@ -35,7 +35,8 @@ public class ShipmentMapper {
                 shipment.getCodAmount(),
                 shipment.getCodFeeAmount(),
                 shipment.getCreatedAt(),
-                parcelResponses
+                parcelResponses,
+                shipment.getShippingPrice()
         );
     }
 

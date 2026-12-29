@@ -25,6 +25,29 @@ public record ShipmentResponse(
         BigDecimal codAmount,
         BigDecimal codFeeAmount,
         LocalDateTime createdAt,
-        List<ParcelResponse> parcels
+        List<ParcelResponse> parcels,
+        BigDecimal shippingPrice
 ) {
+    public ShipmentResponse(
+            Long id,
+            String trackingCode,
+            Long clientId,
+            String originAddress,
+            String destinationAddress,
+            Priority priority,
+            ShipmentStatus status,
+            LocalDate estimatedDelivery,
+            Double totalWeightKg,
+            Double totalVolumeM3,
+            BigDecimal totalBillableWeightKg,
+            PaymentMode paymentMode,
+            BigDecimal codAmount,
+            BigDecimal codFeeAmount,
+            LocalDateTime createdAt,
+            List<ParcelResponse> parcels
+    ) {
+        this(id, trackingCode, clientId, originAddress, destinationAddress, priority, status,
+                estimatedDelivery, totalWeightKg, totalVolumeM3, totalBillableWeightKg,
+                paymentMode, codAmount, codFeeAmount, createdAt, parcels, null);
+    }
 }

@@ -84,7 +84,7 @@ spring:
         - id: vehicle-service
           uri: lb://vehicle-service
           predicates:
-            - Path=/api/vehicles/**
+            - Path=/api/vehicles/**, /api/maintenance-schedules/**, /api/work-orders/**
           filters:
             - name: RequestRateLimiter
               args:
