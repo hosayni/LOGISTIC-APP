@@ -29,7 +29,7 @@
   font-size:clamp(2rem,3.5vw,3rem);
   font-weight:500;
   line-height:1.2;
-  letter-spacing:-.055em;
+  letter-spacing:-.015em;
 }
 
 .page-heading p,.search-label p,.history-heading p,.subtext  {

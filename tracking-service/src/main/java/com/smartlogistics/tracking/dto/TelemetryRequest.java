@@ -9,4 +9,4 @@ public record TelemetryRequest(
         @NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,
         @NotNull @DecimalMin("-180") @DecimalMax("180") Double lng,
         @NotNull @DecimalMin("0") @DecimalMax("250") Double speedKmh,
-        @NotNull @PastOrPresent Instant recordedAt) {}
+        @NotNull Instant recordedAt) {}

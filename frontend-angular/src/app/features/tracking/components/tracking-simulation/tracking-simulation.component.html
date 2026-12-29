@@ -107,7 +107,7 @@
   @if (demo()) {
     <div class="records-grid">
       <section class="timeline-panel surface">
-        <div class="section-heading"><span class="metric-icon green"><app-tracking-icon name="history" /></span><div><h3>Journal de livraison</h3><p>{{ timeline().length }} événements enregistrés</p></div></div>
+        <div class="section-heading"><span class="metric-icon green"><app-tracking-icon name="history" /></span><div><h3>Journal de livraison</h3><p>{{ timeline().length }} {{ timeline().length > 1 ? 'événements enregistrés' : 'événement enregistré' }}</p></div></div>
         <ol class="delivery-timeline">
           @for (event of timeline(); track event.id; let last = $last) {
             <li [class.current]="last"><span class="timeline-icon"><app-tracking-icon [name]="event.status === 'DELIVERED' ? 'check' : 'truck'" /></span><div><strong>{{ labels[event.status] }}</strong><p>{{ event.location }}</p><time>{{ event.timestamp | date:'dd MMM · HH:mm:ss' }}</time></div></li>

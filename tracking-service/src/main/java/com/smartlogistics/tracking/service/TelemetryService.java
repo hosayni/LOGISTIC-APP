@@ -29,6 +29,10 @@ public class TelemetryService {
     private final TransactionTemplate transactionTemplate;
 
     public void publish(TelemetryRequest request) {
+        if (request.recordedAt() != null
+                && request.recordedAt().isAfter(java.time.Instant.now().plusSeconds(120))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "recordedAt cannot be more than 2 minutes in the future");
+        }
         var summary = summaries.findById(request.shipmentId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found"));
         if (summary.getCurrentStatus() == com.smartlogistics.tracking.entity.TrackingStatus.DELIVERED

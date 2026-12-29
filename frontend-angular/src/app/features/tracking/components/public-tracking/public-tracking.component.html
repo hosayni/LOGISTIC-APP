@@ -20,7 +20,7 @@
       @if (view()?.latitude === null) { <div class="map-message"><span class="metric-icon"><app-tracking-icon name="pin" /></span><div><strong>Position indisponible.</strong><small>{{ view()?.status === 'DELIVERED' ? 'Votre colis a été livré.' : 'En attente de position GPS.' }}</small></div></div> }</div>
     </section>
     <section class="panel history">
-      <div class="panel-title"><span class="metric-icon"><app-tracking-icon name="history" /></span><div><h2>Historique de livraison</h2><small>{{ view()?.events?.length ?? 0 }} événements</small></div></div>
+      <div class="panel-title"><span class="metric-icon"><app-tracking-icon name="history" /></span><div><h2>Historique de livraison</h2><small>{{ view()?.events?.length ?? 0 }} {{ (view()?.events?.length ?? 0) > 1 ? 'événements' : 'événement' }}</small></div></div>
       <ol class="timeline">
         @for (event of view()?.events; track $index; let last = $last) {
           <li [class.current]="last"><span class="timeline-icon"><app-tracking-icon [name]="event.status === 'DELIVERED' ? 'check' : 'truck'" /></span><div><strong>{{ labels[event.status] }}</strong><time>{{ event.timestamp | date:'dd/MM/yyyy HH:mm' }}</time></div></li>

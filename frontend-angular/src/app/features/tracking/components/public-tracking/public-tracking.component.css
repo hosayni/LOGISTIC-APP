@@ -77,7 +77,7 @@
 .hero h1 {
   font-size:clamp(1.55rem,3vw,2.3rem);
   font-weight:740;
-  letter-spacing:-.045em;
+  letter-spacing:-.015em;
   margin-top:.3rem;
 }
 

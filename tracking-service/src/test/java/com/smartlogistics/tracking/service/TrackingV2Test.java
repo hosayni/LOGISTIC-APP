@@ -66,4 +66,27 @@ class TrackingV2Test {
         assertEquals("HAVERSINE", result.source());
         assertEquals(position.recordedAt().plusSeconds(10008), result.arrival());
     }
+
+    @Test
+    void telemetryPublishRejectsFarFutureTimestampWith400() {
+        var summaries = mock(com.smartlogistics.tracking.repository.ShipmentTrackingSummaryRepository.class);
+        var service = new TelemetryService(
+                mock(org.springframework.kafka.core.KafkaTemplate.class),
+                new ObjectMapper(),
+                summaries,
+                mock(jakarta.validation.Validator.class),
+                mock(GeofenceService.class),
+                mock(com.smartlogistics.tracking.repository.GpsPositionRepository.class),
+                mock(org.springframework.transaction.support.TransactionTemplate.class)
+        );
+        var farFuture = new TelemetryRequest(1L, 1L, 33.5, -7.6, 50.0, Instant.now().plusSeconds(300));
+        var ex = assertThrows(ResponseStatusException.class, () -> service.publish(farFuture));
+        assertEquals(400, ex.getStatusCode().value());
+
+        // Within 2-minute tolerance passes timestamp validation and proceeds to summary lookup
+        when(summaries.findById(99L)).thenReturn(Optional.empty());
+        var slightSkew = new TelemetryRequest(1L, 99L, 33.5, -7.6, 50.0, Instant.now().plusSeconds(30));
+        var notFound = assertThrows(ResponseStatusException.class, () -> service.publish(slightSkew));
+        assertEquals(404, notFound.getStatusCode().value());
+    }
 }

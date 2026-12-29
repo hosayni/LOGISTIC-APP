@@ -18,7 +18,7 @@
           <thead><tr><th>Expédition</th><th>Étape</th><th>Motif du retard</th><th>Date de détection</th><th>Statut</th></tr></thead>
           <tbody>
             @for (alert of alerts(); track alert.id) {
-              <tr><td><div class="shipment"><span class="row-icon"><app-tracking-icon name="box" /></span><div><strong>#{{ alert.shipmentId }}</strong><small>Alerte #{{ alert.id }}</small></div></div></td><td>{{ statusLabels[alert.status] }}</td><td>{{ reasonLabel(alert.reason) }}</td><td class="time">{{ alert.detectedAt | date:'dd/MM/yyyy HH:mm' }}</td><td><span class="status" [class.resolved]="alert.resolved"><i></i>{{ alert.resolved ? 'RÉSOLUE' : 'ACTIVE' }}</span></td></tr>
+              <tr><td><div class="shipment"><span class="row-icon"><app-tracking-icon name="box" /></span><div><strong>#{{ alert.shipmentId }}</strong><small>Alerte #{{ alert.id }}</small></div></div></td><td>{{ statusLabels[alert.status] }}</td><td>{{ reasonLabel(alert.reason) }}</td><td class="time">{{ alert.detectedAt | date:'dd/MM/yyyy HH:mm' }}</td><td><span class="status" [class.resolved]="alert.resolved"><i></i>{{ alert.resolved ? 'Résolue' : 'Active' }}</span></td></tr>
             }
           </tbody>
         </table></div>
