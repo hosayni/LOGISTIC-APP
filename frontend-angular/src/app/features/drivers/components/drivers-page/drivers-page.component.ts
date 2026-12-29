@@ -1064,7 +1064,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     });
   }
 
-  readonly payment = signal<{paymentMode: string; codAmount?: number} | null>(null);
+  readonly payment = signal<{paymentMode: string; codAmount?: number; paymentStatus?: string} | null>(null);
   readonly hasDeliveryProof = computed(() => this.otpVerified() ||
     this.podProofs().some(p => p.proofType !== 'FAILURE_EVIDENCE'));
 
@@ -1072,13 +1072,17 @@ export class DriversPageComponent implements OnInit, OnDestroy {
 
   finalizeCompletion(target: Assignment): void {
     const due = this.payment();
-    if (!target.destinationHub && (!due || (due.paymentMode === 'COD' && Number(this.received()) !== due.codAmount))) {
+    const codAlreadyPaidOnline = due?.paymentMode === 'COD' && due?.paymentStatus === 'PAID';
+    if (!target.destinationHub && (!due || (due.paymentMode === 'COD' && !codAlreadyPaidOnline && Number(this.received()) !== due.codAmount))) {
       this.submitting.set(false);
       this.errorMessage.set('Vérifiez le paiement et saisissez le montant encaissé.');
       return;
     }
     this.submitting.set(true);
-    this.driverService.completeAssignment(target.id, !target.destinationHub && due?.paymentMode === "COD" ? Number(this.received()) : undefined).subscribe({
+    this.driverService.completeAssignment(
+      target.id,
+      !target.destinationHub && due?.paymentMode === 'COD' && !codAlreadyPaidOnline ? Number(this.received()) : undefined
+    ).subscribe({
       next: () => {
         this.submitting.set(false);
         this.closePodModal();

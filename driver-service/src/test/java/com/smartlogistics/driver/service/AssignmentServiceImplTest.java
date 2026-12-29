@@ -531,4 +531,29 @@ class AssignmentServiceImplTest {
         verify(shipmentIntegrationService).releaseAssignment(100L);
         verify(shipmentIntegrationService, never()).updateShipmentStatus(anyLong(), anyString());
     }
+
+    @Test
+    void onlinePaidCodCompletesWithoutCashCollectionOrDriverBillingConfirm() {
+        var billingClient = mock(com.smartlogistics.driver.client.BillingClient.class);
+        ReflectionTestUtils.setField(assignmentService, "billing", billingClient);
+
+        Assignment active = Assignment.builder()
+                .id(60L).driverId(1L).vehicleId(10L).shipmentId(200L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        Driver driver = Driver.builder().id(1L).fullName("Driver 1").status(DriverStatus.ON_DELIVERY).build();
+        ShipmentDto onlinePaidCod = new ShipmentDto(
+                200L, "SL-200", "OUT_FOR_DELIVERY", 2d, 1d, "COD", new java.math.BigDecimal("450.00"), "PAID");
+
+        when(assignmentRepository.findById(60L)).thenReturn(Optional.of(active));
+        when(deliveryProofRepository.existsByAssignmentIdAndProofTypeNot(60L, ProofType.FAILURE_EVIDENCE)).thenReturn(true);
+        when(shipmentIntegrationService.getShipmentById(200L)).thenReturn(onlinePaidCod);
+        when(shipmentIntegrationService.updateShipmentStatus(200L, "DELIVERED")).thenReturn(onlinePaidCod);
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
+        when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AssignmentResponse res = assignmentService.completeAssignment(60L, true, null);
+        assertThat(res.status()).isEqualTo(AssignmentStatus.COMPLETED);
+        verifyNoInteractions(billingClient);
+    }
 }

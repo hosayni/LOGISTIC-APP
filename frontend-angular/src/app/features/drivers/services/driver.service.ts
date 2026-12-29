@@ -117,7 +117,7 @@ export class DriverService {
   }
 
   payment(id: number) {
-    return this.http.get<{paymentMode: string; codAmount?: number}>(this.shipmentsUrl + '/' + id);
+    return this.http.get<{paymentMode: string; codAmount?: number; paymentStatus?: string}>(this.shipmentsUrl + '/' + id);
   }
 
   completeAssignment(id: number, received?: number): Observable<Assignment> {

@@ -33,6 +33,26 @@ public class CodLedgerService {
     }
 
     @Transactional
+    public void recordOnlineCodPayment(String trackingNumber, Long shipmentId, BigDecimal amount) {
+        validateTracking(trackingNumber);
+        BigDecimal normalized = money(amount);
+        if (normalized.signum() <= 0) {
+            throw new IllegalArgumentException("COD amount must be positive");
+        }
+        if (!custody.existsByTrackingNumberAndStatus(trackingNumber, CodCustodyEntry.Status.COLLECTED)) {
+            custody.save(new CodCustodyEntry(
+                    trackingNumber, shipmentId, "RECIPIENT", "ONLINE_SIMULATION",
+                    normalized, CodCustodyEntry.Status.COLLECTED));
+        }
+        var latest = custody.findFirstByTrackingNumberOrderByIdDesc(trackingNumber);
+        if (latest.isEmpty() || latest.get().status != CodCustodyEntry.Status.DEPOSITED) {
+            custody.save(new CodCustodyEntry(
+                    trackingNumber, shipmentId, "ONLINE_SIMULATION", "BANK",
+                    normalized, CodCustodyEntry.Status.DEPOSITED));
+        }
+    }
+
+    @Transactional
     public CodCustodyEntry collect(CodCollectRequest request) {
         validateTracking(request.trackingNumber());
         if (request.amount().signum() <= 0) throw new IllegalArgumentException("COD amount must be positive");

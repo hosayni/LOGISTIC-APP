@@ -73,3 +73,56 @@ export interface TariffQuote {
   billableWeightKg: number;
   currency: string;
 }
+
+export type SimulatedPaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUNDED';
+export type SimulatedPaymentPurpose = 'SHIPPING_FEE' | 'COD' | 'INVOICE';
+export type SimulatedPayerType = 'SENDER' | 'RECIPIENT';
+
+export interface SimulatedPayment {
+  id: number;
+  shipmentId: number;
+  trackingCode?: string | null;
+  invoiceId?: number | null;
+  clientId?: number | null;
+  payerType: SimulatedPayerType;
+  purpose: SimulatedPaymentPurpose;
+  method: 'SIMULATED_ONLINE';
+  amount: number;
+  currency: string;
+  status: SimulatedPaymentStatus;
+  idempotencyKey: string;
+  publicToken?: string | null;
+  expiresAt?: string | null;
+  paidAt?: string | null;
+  refundedAt?: string | null;
+  providerReference?: string | null;
+  createdAt: string;
+  simulationMode: boolean;
+}
+
+export interface PublicSimulatedPayment {
+  trackingCode?: string | null;
+  purpose: SimulatedPaymentPurpose;
+  payerType: SimulatedPayerType;
+  amount: number;
+  currency: string;
+  status: SimulatedPaymentStatus;
+  expiresAt?: string | null;
+  paidAt?: string | null;
+  providerReference?: string | null;
+  simulationMode: boolean;
+}
+
+export interface PaymentReceipt {
+  paymentId: number;
+  providerReference: string;
+  trackingCode?: string | null;
+  purpose: SimulatedPaymentPurpose;
+  payerType: SimulatedPayerType;
+  amount: number;
+  currency: string;
+  status: SimulatedPaymentStatus;
+  paidAt?: string | null;
+  refundedAt?: string | null;
+  notice: string;
+}

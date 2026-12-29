@@ -64,6 +64,11 @@ public class Shipment {
     @Column(length = 20)
     private PaymentMode paymentMode = PaymentMode.PREPAID;
 
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_status", length = 20)
+    private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
+
     @Column(precision = 12, scale = 2)
     private BigDecimal codAmount;
 
@@ -87,6 +92,9 @@ public class Shipment {
         }
         if (this.paymentMode == null) {
             this.paymentMode = PaymentMode.PREPAID;
+        }
+        if (this.paymentStatus == null) {
+            this.paymentStatus = PaymentStatus.UNPAID;
         }
     }
 

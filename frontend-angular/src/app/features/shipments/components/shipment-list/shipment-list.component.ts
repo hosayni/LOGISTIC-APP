@@ -1,8 +1,9 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ShipmentService } from '../../services/shipment.service';
+import { BillingService } from '../../../billing/services/billing.service';
 import { AuthService } from '../../../../core/services/auth.service';
 import { ConfirmDialogService } from '../../../../core/services/confirm-dialog.service';
 import { ToastService } from '../../../../core/services/toast.service';
@@ -39,6 +40,8 @@ const NEXT_STATUSES: Record<ExtendedShipmentStatus, ExtendedShipmentStatus[]> = 
 })
 export class ShipmentListComponent implements OnInit {
   private readonly shipmentService = inject(ShipmentService);
+  private readonly billingService = inject(BillingService);
+  private readonly router = inject(Router);
   private readonly authService = inject(AuthService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
@@ -552,6 +555,64 @@ export class ShipmentListComponent implements OnInit {
         this.importingCsv.set(false);
       }
     });
+  }
+
+  readonly payingShipmentId = signal<number | null>(null);
+  readonly codLinkModal = signal<{ trackingCode: string; url: string } | null>(null);
+
+  payPrepaidShipment(shipment: ShipmentResponse): void {
+    this.payingShipmentId.set(shipment.id);
+    this.billingService.initiatePayment({
+      shipmentId: shipment.id,
+      payerType: 'SENDER',
+      purpose: 'SHIPPING_FEE'
+    }).subscribe({
+      next: (pay) => {
+        this.payingShipmentId.set(null);
+        void this.router.navigate(['/billing/pay', pay.id]);
+      },
+      error: (err) => {
+        this.payingShipmentId.set(null);
+        this.toast.error(err?.error?.message ?? "Impossible d'ouvrir le paiement simulé.");
+      }
+    });
+  }
+
+  createRecipientCodLink(shipment: ShipmentResponse): void {
+    this.payingShipmentId.set(shipment.id);
+    this.billingService.initiatePayment({
+      shipmentId: shipment.id,
+      payerType: 'RECIPIENT',
+      purpose: 'COD',
+      generatePublicLink: true
+    }).subscribe({
+      next: async (pay) => {
+        this.payingShipmentId.set(null);
+        if (!pay.publicToken) {
+          this.toast.error('Jeton de paiement indisponible.');
+          return;
+        }
+        const url = `${window.location.origin}/pay/${pay.publicToken}`;
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(url);
+            this.toast.success('Lien de paiement COD copié (simulation).');
+            return;
+          }
+        } catch {
+          // HTTP without TLS blocks clipboard API
+        }
+        this.codLinkModal.set({ trackingCode: shipment.trackingCode, url });
+      },
+      error: (err) => {
+        this.payingShipmentId.set(null);
+        this.toast.error(err?.error?.message ?? 'Impossible de générer le lien COD.');
+      }
+    });
+  }
+
+  paymentStatusLabel(status?: string): string {
+    return ({ PAID: 'Payé', REFUNDED: 'Remboursé', UNPAID: 'À payer' } as Record<string, string>)[status ?? 'UNPAID'] ?? 'À payer';
   }
 
   totalWeight(shipment: ShipmentResponse): number {

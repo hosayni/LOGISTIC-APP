@@ -20,11 +20,13 @@ public class RabbitMQConfig {
     public static final String QUEUE_SHIPMENT_STATUS = "notifications.shipment.status.queue";
     public static final String QUEUE_SHIPMENT_DELIVERED = "notifications.shipment.delivered.queue";
     public static final String QUEUE_SHIPMENT_DELAYED = "notifications.shipment.delayed.queue";
+    public static final String QUEUE_PAYMENT_CONFIRMED = "shipment.payment.confirmed.v1";
 
     public static final String ROUTING_KEY_CREATED = "notification.shipment.created";
     public static final String ROUTING_KEY_STATUS_CHANGED = "notification.shipment.status.changed";
     public static final String ROUTING_KEY_DELIVERED = "notification.shipment.delivered";
     public static final String ROUTING_KEY_DELAYED = "notification.shipment.delayed";
+    public static final String ROUTING_KEY_PAYMENT_CONFIRMED = "payment.confirmed";
 
     @Bean
     public TopicExchange notificationsExchange() {
@@ -98,6 +100,18 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(shipmentDelayedQueue())
                 .to(notificationsExchange())
                 .with(ROUTING_KEY_DELAYED);
+    }
+
+    @Bean
+    public Queue paymentConfirmedQueue() {
+        return durableQueueWithDlq(QUEUE_PAYMENT_CONFIRMED);
+    }
+
+    @Bean
+    public Binding bindPaymentConfirmed() {
+        return BindingBuilder.bind(paymentConfirmedQueue())
+                .to(notificationsExchange())
+                .with(ROUTING_KEY_PAYMENT_CONFIRMED);
     }
 
     @Bean

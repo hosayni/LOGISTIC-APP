@@ -346,4 +346,47 @@ class JwtAuthenticationGatewayFilterTest {
         assertThat(chained.get()).isFalse();
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
+
+    @Test
+    void simulatedPaymentRoutesEnforcePublicBypassRefundAdminOnlyAndDriverReadOnly() {
+        String clientToken = jwtService.generateToken(new UserAccount(2L, "Client", "client@test.ma", Role.CLIENT));
+        String driverToken = jwtService.generateToken(new UserAccount(3L, "Driver", "driver@test.ma", Role.DRIVER));
+        String adminToken = jwtService.generateToken(admin);
+
+        // Public link bypasses JWT
+        MockServerWebExchange pubGet = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/billing/public/pay/abc123token").build());
+        AtomicBoolean pubAllowed = new AtomicBoolean(false);
+        StepVerifier.create(filter.filter(pubGet, e -> { pubAllowed.set(true); return Mono.empty(); })).verifyComplete();
+        assertThat(pubAllowed.get()).isTrue();
+
+        // Refund forbidden for CLIENT and DRIVER, allowed for ADMIN
+        for (String tok : new String[]{clientToken, driverToken}) {
+            MockServerWebExchange ref = MockServerWebExchange.from(
+                    MockServerHttpRequest.post("/api/billing/payments/5/refund")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + tok).build());
+            StepVerifier.create(filter.filter(ref, e -> Mono.empty())).verifyComplete();
+            assertThat(ref.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        }
+        MockServerWebExchange adminRef = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/billing/payments/5/refund")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken).build());
+        AtomicBoolean adminRefAllowed = new AtomicBoolean(false);
+        StepVerifier.create(filter.filter(adminRef, e -> { adminRefAllowed.set(true); return Mono.empty(); })).verifyComplete();
+        assertThat(adminRefAllowed.get()).isTrue();
+
+        // DRIVER read-only on /api/billing/payments/shipment/{id}, blocked on POST /api/billing/payments
+        MockServerWebExchange drvGet = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/billing/payments/shipment/12")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + driverToken).build());
+        AtomicBoolean drvGetAllowed = new AtomicBoolean(false);
+        StepVerifier.create(filter.filter(drvGet, e -> { drvGetAllowed.set(true); return Mono.empty(); })).verifyComplete();
+        assertThat(drvGetAllowed.get()).isTrue();
+
+        MockServerWebExchange drvPost = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/billing/payments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + driverToken).build());
+        StepVerifier.create(filter.filter(drvPost, e -> Mono.empty())).verifyComplete();
+        assertThat(drvPost.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
 }

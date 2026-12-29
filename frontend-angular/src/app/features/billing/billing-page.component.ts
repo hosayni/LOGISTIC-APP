@@ -3,18 +3,19 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { InvoicePanelComponent } from './components/invoice-panel.component';
 import { CodPanelComponent } from './components/cod-panel.component';
 import { ReportsPanelComponent } from './components/reports-panel.component';
+import { PaymentsPanelComponent } from './components/payments-panel.component';
 import { TariffSimulatorComponent } from './components/tariff-simulator.component';
 import { BillingService } from './services/billing.service';
 import { Invoice } from './models/billing.model';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 
-type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
+type BillingTab = 'tarif' | 'factures' | 'paiements' | 'cod' | 'rapports';
 
 @Component({
   standalone: true,
   selector: 'app-billing-page',
-  imports: [DecimalPipe, InvoicePanelComponent, CodPanelComponent, ReportsPanelComponent, TariffSimulatorComponent],
+  imports: [DecimalPipe, InvoicePanelComponent, PaymentsPanelComponent, CodPanelComponent, ReportsPanelComponent, TariffSimulatorComponent],
   template: `
     <section class="page-stack billing-page">
       <header class="flex flex-wrap items-end justify-between gap-4">
@@ -75,6 +76,7 @@ type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
           @switch (activeTab()) {
             @case ('tarif') { <app-tariff-simulator /> }
             @case ('factures') { <app-invoice-panel (metricsChanged)="refreshKpis()" /> }
+            @case ('paiements') { <app-payments-panel /> }
             @case ('cod') { <app-cod-panel (codCollected)="codCollected.set($event)" /> }
             @case ('rapports') { <app-reports-panel /> }
           }
@@ -96,6 +98,7 @@ export class BillingPageComponent implements OnInit {
   readonly tabs: { id: BillingTab; label: string; adminOnly?: boolean }[] = [
     { id: 'tarif', label: 'Calculateur de tarif' },
     { id: 'factures', label: 'Factures & avoirs' },
+    { id: 'paiements', label: 'Paiements simulés' },
     { id: 'cod', label: 'Suivi des encaissements', adminOnly: true },
     { id: 'rapports', label: 'Rapports CSV', adminOnly: true }
   ];

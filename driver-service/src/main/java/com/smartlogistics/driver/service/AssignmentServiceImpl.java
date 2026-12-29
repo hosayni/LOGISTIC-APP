@@ -248,10 +248,14 @@ public class AssignmentServiceImpl implements AssignmentService {
         if (!transfer && !"PREPAID".equals(delivery.paymentMode()) && !"COD".equals(delivery.paymentMode()))
             throw new BusinessRuleException("Mode de paiement inconnu");
         if (!transfer && "COD".equals(delivery.paymentMode())) {
-            if (received == null || delivery.codAmount() == null || delivery.codAmount().compareTo(received) != 0)
-                throw new BusinessRuleException("Confirmez le montant exact encaissé avant livraison");
-            billing.confirm(new com.smartlogistics.driver.client.BillingClient.Receipt(
-                    delivery.trackingCode(), delivery.id(), assignment.getDriverId(), delivery.codAmount()));
+            if ("PAID".equalsIgnoreCase(delivery.paymentStatus())) {
+                log.info("Expédition COD #{} déjà payée en ligne : aucun encaissement chauffeur requis", delivery.id());
+            } else {
+                if (received == null || delivery.codAmount() == null || delivery.codAmount().compareTo(received) != 0)
+                    throw new BusinessRuleException("Confirmez le montant exact encaissé avant livraison");
+                billing.confirm(new com.smartlogistics.driver.client.BillingClient.Receipt(
+                        delivery.trackingCode(), delivery.id(), assignment.getDriverId(), delivery.codAmount()));
+            }
         }
         if (!transfer && delivery != null && !"DELIVERED".equals(delivery.status())
                 && shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), "DELIVERED") == null)

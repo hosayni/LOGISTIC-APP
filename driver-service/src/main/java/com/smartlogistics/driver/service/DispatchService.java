@@ -35,7 +35,14 @@ public class DispatchService {
         if (assignments.existsByVehicleIdAndStatus(request.vehicleId(), AssignmentStatus.ACTIVE)
                 || assignments.existsByDriverIdAndStatus(driver.getId(), AssignmentStatus.ACTIVE))
             throw new BusinessRuleException("Ressource deja reservee");
-        var load = capacity(vehicle, ids.stream().map(shipments::getShipmentById).toList());
+        List<ShipmentDto> selectedShipments = ids.stream().map(shipments::getShipmentById).toList();
+        for (ShipmentDto sh : selectedShipments) {
+            if ((sh.paymentMode() == null || "PREPAID".equalsIgnoreCase(sh.paymentMode()))
+                    && "UNPAID".equalsIgnoreCase(sh.paymentStatus())) {
+                throw new BusinessRuleException("Expédition PREPAID non payée #" + sh.id() + " : règlement requis avant affectation.");
+            }
+        }
+        var load = capacity(vehicle, selectedShipments);
         String destination = request.destinationHub() == null || request.destinationHub().isBlank()
                 ? null : request.destinationHub().trim();
         if (request.originHub().trim().equals(destination)) throw new BusinessRuleException("Centres identiques");

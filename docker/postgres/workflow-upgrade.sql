@@ -6,7 +6,8 @@
 \connect shipment_db
 BEGIN;
 ALTER TABLE shipments ADD COLUMN IF NOT EXISTS recipient_email varchar(255),
-    ADD COLUMN IF NOT EXISTS shipping_price numeric(12,2);
+    ADD COLUMN IF NOT EXISTS shipping_price numeric(12,2),
+    ADD COLUMN IF NOT EXISTS payment_status varchar(20) NOT NULL DEFAULT 'UNPAID';
 ALTER TABLE parcels ADD COLUMN IF NOT EXISTS anomaly varchar(255),
     ADD COLUMN IF NOT EXISTS rescue_scan_driver bigint,
     ADD COLUMN IF NOT EXISTS returned_from_parcel_id bigint;

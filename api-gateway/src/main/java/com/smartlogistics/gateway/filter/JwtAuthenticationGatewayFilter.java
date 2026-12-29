@@ -70,7 +70,8 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         if (method == HttpMethod.OPTIONS
                 || isPublicPath(path)
                 || (method == HttpMethod.POST && "/api/billing/webhooks/sandbox-payment".equals(path))
-                || (method == HttpMethod.GET && path.startsWith("/api/tracking/public/"))) {
+                || (method == HttpMethod.GET && path.startsWith("/api/tracking/public/"))
+                || ((method == HttpMethod.GET || method == HttpMethod.POST) && path.startsWith("/api/billing/public/pay/"))) {
             ServerHttpRequest sanitized = request.mutate()
                     .headers(headers -> {
                         headers.remove("X-Client-Id");
@@ -144,6 +145,7 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
 
             if (role == Role.CLIENT && (path.startsWith("/api/shipments")
                     || path.startsWith("/api/invoices")
+                    || path.startsWith("/api/billing/payments")
                     || (path.startsWith("/api/tracking") && !path.startsWith("/api/tracking/public/")))) {
                 if (userId == null) return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, "Compte non lié");
                 return clientBuilder.clone().build().get().uri("http://client-service/api/clients/internal/user/{id}", userId)
@@ -259,6 +261,15 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
                 || path.endsWith("/pay")
                 || path.endsWith("/confirm-payment"))) {
             return false;
+        }
+        if (path.matches("/api/billing/payments/[^/]+/refund")) {
+            return false;
+        }
+        if (method == HttpMethod.GET && path.matches("/api/billing/payments/shipment/[0-9]+")) {
+            return role == Role.CLIENT || role == Role.DRIVER;
+        }
+        if (path.startsWith("/api/billing/payments")) {
+            return role == Role.CLIENT;
         }
         if (path.startsWith("/api/billing") || path.startsWith("/api/invoices")) {
             return role == Role.CLIENT;

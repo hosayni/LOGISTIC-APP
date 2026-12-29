@@ -65,6 +65,10 @@ public class ParcelOperations {
             if (shipment == null || !Set.of(CREATED, FAILED, AT_HUB).contains(shipment.getStatus())
                     || shipment.getParcels().isEmpty())
                 throw new BusinessRuleException("Expedition indisponible #" + id);
+            if ((shipment.getPaymentMode() == null || shipment.getPaymentMode() == PaymentMode.PREPAID)
+                    && shipment.getPaymentStatus() != PaymentStatus.PAID) {
+                throw new BusinessRuleException("Expédition PREPAID non payée : paiement requis avant affectation #" + id);
+            }
             for (Parcel parcel : shipment.getParcels()) {
                 if (parcel.getAnomaly() != null) throw new BusinessRuleException("Écart non résolu sur PCL-" + parcel.getId());
                 if (parcel.getCurrentHub() != null && !manifest.originHub().equals(parcel.getCurrentHub()))

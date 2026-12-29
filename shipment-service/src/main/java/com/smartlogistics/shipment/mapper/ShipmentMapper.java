@@ -36,7 +36,8 @@ public class ShipmentMapper {
                 shipment.getCodFeeAmount(),
                 shipment.getCreatedAt(),
                 parcelResponses,
-                shipment.getShippingPrice()
+                shipment.getShippingPrice(),
+                shipment.getPaymentStatus() != null ? shipment.getPaymentStatus() : PaymentStatus.UNPAID
         );
     }
 

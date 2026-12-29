@@ -232,15 +232,27 @@
                   <div class="truncate text-xs text-slate-500">&rarr; {{ shipment.destinationAddress }}</div>
                 </td>
                 <td class="px-3 py-2.5 text-xs">
-                  @if (shipment.paymentMode === 'COD') {
-                    <span class="inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-800">
-                      COD {{ shipment.codAmount | number: '1.2-2' }} MAD
+                  <div class="flex flex-col items-start gap-1">
+                    @if (shipment.paymentMode === 'COD') {
+                      <span class="inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-800">
+                        COD {{ shipment.codAmount | number: '1.2-2' }} MAD
+                      </span>
+                    } @else {
+                      <span class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-600">
+                        Prépayé
+                      </span>
+                    }
+                    <span
+                      class="inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                      [ngClass]="shipment.paymentStatus === 'PAID'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : shipment.paymentStatus === 'REFUNDED'
+                          ? 'bg-slate-200 text-slate-700'
+                          : 'bg-rose-50 text-rose-700'"
+                    >
+                      {{ paymentStatusLabel(shipment.paymentStatus) }}
                     </span>
-                  } @else {
-                    <span class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-600">
-                      Prépayé
-                    </span>
-                  }
+                  </div>
                 </td>
                 <td class="px-3 py-2.5 text-xs text-slate-600">
                   @for (p of shipment.parcels; track p.id) {
@@ -291,6 +303,26 @@
                   >
                     Copier ZPL
                   </button>
+                  @if (canCreateShipment() && (shipment.paymentMode ?? 'PREPAID') === 'PREPAID' && shipment.paymentStatus !== 'PAID' && shipment.status !== 'CANCELLED') {
+                    <button
+                      type="button"
+                      [disabled]="payingShipmentId() === shipment.id"
+                      (click)="payPrepaidShipment(shipment)"
+                      class="rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                    >
+                      Payer les frais (simulation)
+                    </button>
+                  }
+                  @if (canCreateShipment() && shipment.paymentMode === 'COD' && shipment.paymentStatus !== 'PAID' && shipment.status !== 'CANCELLED') {
+                    <button
+                      type="button"
+                      [disabled]="payingShipmentId() === shipment.id"
+                      (click)="createRecipientCodLink(shipment)"
+                      class="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
+                    >
+                      Lien paiement COD
+                    </button>
+                  }
                   @if (canEditCod(shipment)) {
                     <button
                       type="button"
@@ -779,6 +811,33 @@
           class="rounded-lg bg-emsi px-4 py-2 text-xs font-semibold text-white hover:bg-emsi-dark cursor-pointer"
         >
           Enregistrer
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Modale Lien de paiement COD (repli HTTP sans presse-papiers) -->
+@if (codLinkModal(); as linkInfo) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Lien paiement COD — {{ linkInfo.trackingCode }}</h3>
+        <button type="button" (click)="codLinkModal.set(null)" class="text-sm font-bold text-slate-400 hover:text-slate-700 cursor-pointer">✕</button>
+      </div>
+      <p class="text-xs text-slate-600">
+        MODE SIMULATION — aucun argent réel. La copie automatique n'est pas disponible sur HTTP : sélectionnez le lien ci-dessous pour le partager au destinataire.
+      </p>
+      <input type="text" readonly [value]="linkInfo.url" (click)="$any($event.target).select()"
+        class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-800" />
+      <div class="flex justify-end gap-2">
+        <a [href]="linkInfo.url" target="_blank" rel="noopener"
+          class="rounded-lg bg-emsi px-4 py-2 text-xs font-semibold text-white hover:bg-emsi-dark">
+          Ouvrir le lien
+        </a>
+        <button type="button" (click)="codLinkModal.set(null)"
+          class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer">
+          Fermer
         </button>
       </div>
     </div>

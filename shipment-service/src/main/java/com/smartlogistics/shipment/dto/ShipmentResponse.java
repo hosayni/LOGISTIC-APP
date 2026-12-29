@@ -1,6 +1,7 @@
 package com.smartlogistics.shipment.dto;
 
 import com.smartlogistics.shipment.entity.PaymentMode;
+import com.smartlogistics.shipment.entity.PaymentStatus;
 import com.smartlogistics.shipment.entity.Priority;
 import com.smartlogistics.shipment.entity.ShipmentStatus;
 
@@ -26,8 +27,33 @@ public record ShipmentResponse(
         BigDecimal codFeeAmount,
         LocalDateTime createdAt,
         List<ParcelResponse> parcels,
-        BigDecimal shippingPrice
+        BigDecimal shippingPrice,
+        PaymentStatus paymentStatus
 ) {
+    public ShipmentResponse(
+            Long id,
+            String trackingCode,
+            Long clientId,
+            String originAddress,
+            String destinationAddress,
+            Priority priority,
+            ShipmentStatus status,
+            LocalDate estimatedDelivery,
+            Double totalWeightKg,
+            Double totalVolumeM3,
+            BigDecimal totalBillableWeightKg,
+            PaymentMode paymentMode,
+            BigDecimal codAmount,
+            BigDecimal codFeeAmount,
+            LocalDateTime createdAt,
+            List<ParcelResponse> parcels,
+            BigDecimal shippingPrice
+    ) {
+        this(id, trackingCode, clientId, originAddress, destinationAddress, priority, status,
+                estimatedDelivery, totalWeightKg, totalVolumeM3, totalBillableWeightKg,
+                paymentMode, codAmount, codFeeAmount, createdAt, parcels, shippingPrice, PaymentStatus.UNPAID);
+    }
+
     public ShipmentResponse(
             Long id,
             String trackingCode,
@@ -48,6 +74,6 @@ public record ShipmentResponse(
     ) {
         this(id, trackingCode, clientId, originAddress, destinationAddress, priority, status,
                 estimatedDelivery, totalWeightKg, totalVolumeM3, totalBillableWeightKg,
-                paymentMode, codAmount, codFeeAmount, createdAt, parcels, null);
+                paymentMode, codAmount, codFeeAmount, createdAt, parcels, null, PaymentStatus.UNPAID);
     }
 }

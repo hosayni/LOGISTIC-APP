@@ -90,6 +90,24 @@ class ParcelOperationsTest {
         verify(service).updateStatus(31L, AT_HUB);
     }
 
+    @Test void reserveBlocksUnpaidPrepaidShipmentAndAllowsPaidPrepaid() {
+        var em = mock(EntityManager.class);
+        var service = mock(ShipmentService.class);
+        var operations = new ParcelOperations(em, service);
+        var parcel = Parcel.builder().id(5L).build();
+        var unpaid = Shipment.builder().id(50L).status(CREATED).paymentMode(PaymentMode.PREPAID)
+                .paymentStatus(PaymentStatus.UNPAID).parcels(List.of(parcel)).build();
+        when(em.find(Shipment.class, 50L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(unpaid);
+
+        var manifest = new ParcelOperations.Manifest(1L, 4L, List.of(50L), "CASA-01", null);
+        assertThrows(BusinessRuleException.class, () -> operations.reserve(manifest));
+        verify(service, never()).updateStatus(anyLong(), any());
+
+        unpaid.setPaymentStatus(PaymentStatus.PAID);
+        operations.reserve(manifest);
+        verify(service).updateStatus(50L, ASSIGNED);
+    }
+
     private ParcelOperations.Scan load(long parcel, long route) {
         return new ParcelOperations.Scan(UUID.randomUUID(), "SLP:1:PCL-"+parcel, "LOAD", "CASA", route);
     }

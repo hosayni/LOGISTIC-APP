@@ -8,6 +8,11 @@ import {
   Invoice,
   MerchantRemittanceBatch,
   OverdueBuckets,
+  PaymentReceipt,
+  PublicSimulatedPayment,
+  SimulatedPayerType,
+  SimulatedPayment,
+  SimulatedPaymentPurpose,
   TariffQuote
 } from '../models/billing.model';
 
@@ -134,5 +139,44 @@ export class BillingService {
 
   saveReportCsv(id: number, date: string): void {
     this.downloadReport(id).subscribe({ next: (blob) => this.saveBlob(blob, `rapport-journalier-${date}.csv`) });
+  }
+
+  initiatePayment(payload: {
+    shipmentId: number;
+    invoiceId?: number | null;
+    payerType?: SimulatedPayerType;
+    purpose: SimulatedPaymentPurpose;
+    idempotencyKey?: string;
+    generatePublicLink?: boolean;
+  }): Observable<SimulatedPayment> {
+    return this.http.post<SimulatedPayment>(`${this.api}/billing/payments`, payload);
+  }
+
+  getPayments(): Observable<SimulatedPayment[]> {
+    return this.http.get<SimulatedPayment[]>(`${this.api}/billing/payments`);
+  }
+
+  getPaymentById(id: number): Observable<SimulatedPayment> {
+    return this.http.get<SimulatedPayment>(`${this.api}/billing/payments/${id}`);
+  }
+
+  getPaymentReceipt(id: number): Observable<PaymentReceipt> {
+    return this.http.get<PaymentReceipt>(`${this.api}/billing/payments/${id}/receipt`);
+  }
+
+  simulatePaymentOutcome(id: number, succeed: boolean): Observable<SimulatedPayment> {
+    return this.http.post<SimulatedPayment>(`${this.api}/billing/payments/${id}/simulate`, { succeed });
+  }
+
+  refundPayment(id: number): Observable<SimulatedPayment> {
+    return this.http.post<SimulatedPayment>(`${this.api}/billing/payments/${id}/refund`, {});
+  }
+
+  getPublicPayment(token: string): Observable<PublicSimulatedPayment> {
+    return this.http.get<PublicSimulatedPayment>(`${this.api}/billing/public/pay/${token}`);
+  }
+
+  simulatePublicPaymentOutcome(token: string, succeed: boolean): Observable<PublicSimulatedPayment> {
+    return this.http.post<PublicSimulatedPayment>(`${this.api}/billing/public/pay/${token}/simulate`, { succeed });
   }
 }
