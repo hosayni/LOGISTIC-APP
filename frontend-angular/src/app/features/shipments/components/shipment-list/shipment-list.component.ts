@@ -7,21 +7,23 @@ import { ConfirmDialogService } from '../../../../core/services/confirm-dialog.s
 import { ToastService } from '../../../../core/services/toast.service';
 import {
   BulkImportReport,
+  ExtendedShipmentStatus,
   NotificationLogResponse,
   PaymentMode,
   ShipmentResponse,
-  ShipmentStatus,
   StatusHistoryResponse
 } from '../../models/shipment.model';
 
-const NEXT_STATUSES: Record<ShipmentStatus, ShipmentStatus[]> = {
+const NEXT_STATUSES: Record<ExtendedShipmentStatus, ExtendedShipmentStatus[]> = {
   CREATED: ['ASSIGNED', 'CANCELLED'],
-  ASSIGNED: ['PICKED_UP', 'CANCELLED'],
-  PICKED_UP: ['IN_TRANSIT', 'DELAYED'],
-  IN_TRANSIT: ['AT_HUB', 'OUT_FOR_DELIVERY', 'DELAYED'],
-  AT_HUB: ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELAYED'],
-  OUT_FOR_DELIVERY: ['DELIVERED', 'DELAYED'],
-  DELAYED: ['IN_TRANSIT', 'AT_HUB', 'OUT_FOR_DELIVERY', 'DELIVERED'],
+  ASSIGNED: ['PICKED_UP', 'FAILED', 'RETURNED', 'CANCELLED'],
+  PICKED_UP: ['IN_TRANSIT', 'DELAYED', 'FAILED', 'RETURNED'],
+  IN_TRANSIT: ['AT_HUB', 'OUT_FOR_DELIVERY', 'DELAYED', 'FAILED', 'RETURNED'],
+  AT_HUB: ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELAYED', 'FAILED', 'RETURNED'],
+  OUT_FOR_DELIVERY: ['DELIVERED', 'DELAYED', 'FAILED', 'RETURNED'],
+  DELAYED: ['IN_TRANSIT', 'AT_HUB', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED', 'RETURNED'],
+  FAILED: ['ASSIGNED', 'OUT_FOR_DELIVERY', 'RETURNED', 'CANCELLED'],
+  RETURNED: [],
   DELIVERED: [],
   CANCELLED: []
 };
@@ -47,7 +49,7 @@ export class ShipmentListComponent implements OnInit {
 
   // Filtres rapides
   readonly trackingCodeFilter = signal('');
-  readonly statusFilter = signal<ShipmentStatus | ''>('');
+  readonly statusFilter = signal<ExtendedShipmentStatus | ''>('');
   readonly paymentModeFilter = signal<PaymentMode | ''>('');
   readonly page = signal(0);
   readonly totalPages = signal(0);
@@ -97,7 +99,7 @@ export class ShipmentListComponent implements OnInit {
   readonly historyEntries = signal<StatusHistoryResponse[]>([]);
   readonly loadingHistory = signal(false);
 
-  readonly allStatuses: ShipmentStatus[] = [
+  readonly allStatuses: ExtendedShipmentStatus[] = [
     'CREATED',
     'ASSIGNED',
     'PICKED_UP',
@@ -106,6 +108,8 @@ export class ShipmentListComponent implements OnInit {
     'OUT_FOR_DELIVERY',
     'DELIVERED',
     'DELAYED',
+    'FAILED',
+    'RETURNED',
     'CANCELLED'
   ];
 
@@ -186,7 +190,7 @@ export class ShipmentListComponent implements OnInit {
     }
   }
 
-  getAllowedNextStatuses(status: ShipmentStatus): ShipmentStatus[] {
+  getAllowedNextStatuses(status: ExtendedShipmentStatus): ExtendedShipmentStatus[] {
     return NEXT_STATUSES[status] ?? [];
   }
 
@@ -194,7 +198,7 @@ export class ShipmentListComponent implements OnInit {
     if (!newStatus || newStatus === shipment.status) {
       return;
     }
-    this.shipmentService.updateStatus(shipment.id, newStatus as ShipmentStatus).subscribe({
+    this.shipmentService.updateStatus(shipment.id, newStatus as ExtendedShipmentStatus).subscribe({
       next: () => {
         this.toast.success(`Statut de ${shipment.trackingCode} mis à jour : ${newStatus}`);
         this.loadShipments();
@@ -354,7 +358,7 @@ export class ShipmentListComponent implements OnInit {
     return shipment.parcels.reduce((acc, p) => acc + p.weightKg, 0);
   }
 
-  statusBadgeClass(status: ShipmentStatus): string {
+  statusBadgeClass(status: ExtendedShipmentStatus): string {
     switch (status) {
       case 'CREATED':
         return 'bg-slate-100 text-slate-700';
@@ -369,6 +373,10 @@ export class ShipmentListComponent implements OnInit {
         return 'bg-emerald-100 text-emerald-800';
       case 'DELAYED':
         return 'bg-orange-100 text-orange-800';
+      case 'FAILED':
+        return 'bg-rose-100 text-rose-800';
+      case 'RETURNED':
+        return 'bg-amber-100 text-amber-900';
       case 'CANCELLED':
         return 'bg-rose-100 text-rose-700';
     }

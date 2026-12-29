@@ -12,6 +12,8 @@ export type ShipmentStatus =
   | 'DELAYED'
   | 'CANCELLED';
 
+export type ExtendedShipmentStatus = ShipmentStatus | 'FAILED' | 'RETURNED';
+
 export interface ParcelRequest {
   weightKg: number;
   volumeM3?: number | null;
@@ -55,6 +57,8 @@ export interface ShipmentResponse {
   priority: Priority;
   status: ShipmentStatus;
   estimatedDelivery: string;
+  totalWeightKg?: number | null;
+  totalVolumeM3?: number | null;
   totalBillableWeightKg?: number | null;
   paymentMode?: PaymentMode;
   codAmount?: number | null;

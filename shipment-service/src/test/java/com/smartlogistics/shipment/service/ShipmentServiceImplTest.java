@@ -103,6 +103,8 @@ class ShipmentServiceImplTest {
         assertThat(response.trackingCode()).startsWith("SL-");
         assertThat(response.status()).isEqualTo(ShipmentStatus.CREATED);
         assertThat(response.parcels()).hasSize(1);
+        assertThat(response.totalWeightKg()).isEqualTo(4.5);
+        assertThat(response.totalVolumeM3()).isEqualTo(0.25);
         assertThat(response.totalBillableWeightKg()).isEqualByComparingTo("50.00");
 
         ArgumentCaptor<ShipmentStatusHistory> historyCaptor = ArgumentCaptor.forClass(ShipmentStatusHistory.class);
@@ -120,7 +122,7 @@ class ShipmentServiceImplTest {
         ShipmentResponse cached = new ShipmentResponse(
                 42L, "SL-CACHED12", 1L, "Casa", "Rabat",
                 Priority.EXPRESS, ShipmentStatus.CREATED, LocalDate.now().plusDays(2),
-                new BigDecimal("12.00"), PaymentMode.PREPAID, null, BigDecimal.ZERO,
+                4.5, 0.25, new BigDecimal("12.00"), PaymentMode.PREPAID, null, BigDecimal.ZERO,
                 LocalDateTime.now(), List.of()
         );
         String requestJson = objectMapper.writeValueAsString(validRequest);
@@ -423,5 +425,30 @@ class ShipmentServiceImplTest {
         assertThat(report.createdTrackingCodes()).hasSize(1);
         assertThat(report.errors()).hasSize(1);
         assertThat(report.errors().get(0).lineNumber()).isEqualTo(3);
+    }
+
+    @Test
+    void updateStatus_shouldSupportDriverServiceFailedAndReturnedStatuses() {
+        Shipment outForDelivery = Shipment.builder()
+                .id(30L)
+                .trackingCode("SL-FAIL30")
+                .clientId(1L)
+                .originAddress("Casa")
+                .destinationAddress("Rabat")
+                .priority(Priority.STANDARD)
+                .status(ShipmentStatus.OUT_FOR_DELIVERY)
+                .estimatedDelivery(LocalDate.now().plusDays(1))
+                .createdAt(LocalDateTime.now())
+                .build();
+
+        when(shipmentRepository.findById(30L)).thenReturn(Optional.of(outForDelivery));
+        when(statusHistoryRepository.findTopByShipmentIdOrderByOccurredAtDesc(30L)).thenReturn(Optional.empty());
+        when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ShipmentResponse failed = shipmentService.updateStatus(30L, ShipmentStatus.FAILED);
+        assertThat(failed.status()).isEqualTo(ShipmentStatus.FAILED);
+
+        ShipmentResponse returned = shipmentService.updateStatus(30L, ShipmentStatus.RETURNED);
+        assertThat(returned.status()).isEqualTo(ShipmentStatus.RETURNED);
     }
 }

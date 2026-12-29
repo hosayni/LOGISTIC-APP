@@ -4,12 +4,12 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
   BulkImportReport,
+  ExtendedShipmentStatus,
   NotificationLogResponse,
   PageResponse,
   ReturnRequestResponse,
   ShipmentRequest,
   ShipmentResponse,
-  ShipmentStatus,
   StatusHistoryResponse
 } from '../models/shipment.model';
 
@@ -21,7 +21,7 @@ export class ShipmentService {
   private readonly apiUrl = `${environment.apiUrl}/shipments`;
 
   getShipments(filters: {
-    status?: ShipmentStatus | '';
+    status?: ExtendedShipmentStatus | '';
     clientId?: number | null;
     trackingCode?: string;
     page?: number;
@@ -63,7 +63,7 @@ export class ShipmentService {
     return this.http.post<ShipmentResponse>(this.apiUrl, payload, { headers });
   }
 
-  updateStatus(id: number, status: ShipmentStatus): Observable<ShipmentResponse> {
+  updateStatus(id: number, status: ExtendedShipmentStatus): Observable<ShipmentResponse> {
     return this.http.patch<ShipmentResponse>(`${this.apiUrl}/${id}/status`, { status });
   }
 
