@@ -4,7 +4,7 @@ import { FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { Router, RouterLink } from '@angular/router';
 import { ShipmentService } from '../../services/shipment.service';
 import { ToastService } from '../../../../core/services/toast.service';
-import { PaymentMode, Priority } from '../../models/shipment.model';
+import { PaymentMode, Priority, ShipmentQuoteResponse } from '../../models/shipment.model';
 
 @Component({
   selector: 'app-shipment-form',
@@ -19,6 +19,8 @@ export class ShipmentFormComponent {
   private readonly router = inject(Router);
 
   readonly submitting = signal(false);
+  readonly quoting = signal(false);
+  readonly serverQuote = signal<ShipmentQuoteResponse | null>(null);
   readonly errorMessage = signal<string | null>(null);
   readonly idempotencyKey = signal(this.generateIdempotencyKey());
 
@@ -114,6 +116,36 @@ export class ShipmentFormComponent {
       return 0;
     }
     return Math.max(10, Math.round(amount * 0.02 * 100) / 100);
+  }
+
+  requestServerQuote(): void {
+    const raw = this.form.getRawValue();
+    this.quoting.set(true);
+    this.shipmentService
+      .calculateQuote(
+        raw.priority,
+        raw.parcels.map((p) => ({
+          weightKg: Number(p.weightKg),
+          lengthCm: Number(p.lengthCm),
+          widthCm: Number(p.widthCm),
+          heightCm: Number(p.heightCm),
+          volumeM3:
+            Math.round(((Number(p.lengthCm) * Number(p.widthCm) * Number(p.heightCm)) / 1_000_000) * 10000) / 10000,
+          fragile: p.fragile,
+          volumetricDivisor: 5000
+        }))
+      )
+      .subscribe({
+        next: (quote) => {
+          this.serverQuote.set(quote);
+          this.quoting.set(false);
+          this.toast.info(`Devis serveur validé : ${quote.totalBillableWeightKg} kg facturables.`);
+        },
+        error: () => {
+          this.quoting.set(false);
+          this.toast.error('Impossible de calculer le devis serveur.');
+        }
+      });
   }
 
   onSubmit(): void {

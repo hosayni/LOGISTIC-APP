@@ -8,11 +8,13 @@ import io.minio.MinioClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -34,13 +36,16 @@ class LabelGenerationServiceTest {
     @Mock
     private MinioClient minioClient;
 
+    @TempDir
+    Path tempDir;
+
     private LabelStorageService labelStorageService;
     private LabelGenerationService labelGenerationService;
     private Shipment sampleShipment;
 
     @BeforeEach
     void setUp() {
-        labelStorageService = new LabelStorageService(minioClient, "labels", false);
+        labelStorageService = new LabelStorageService(minioClient, "labels", false, tempDir.toString());
         labelGenerationService = new LabelGenerationService(
                 shipmentRepository, shippingLabelRepository, labelStorageService);
 

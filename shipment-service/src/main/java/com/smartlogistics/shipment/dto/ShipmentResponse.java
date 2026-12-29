@@ -18,6 +18,8 @@ public record ShipmentResponse(
         Priority priority,
         ShipmentStatus status,
         LocalDate estimatedDelivery,
+        Double totalWeightKg,
+        Double totalVolumeM3,
         BigDecimal totalBillableWeightKg,
         PaymentMode paymentMode,
         BigDecimal codAmount,

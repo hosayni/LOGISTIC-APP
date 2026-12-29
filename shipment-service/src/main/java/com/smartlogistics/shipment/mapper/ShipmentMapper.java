@@ -13,6 +13,12 @@ public class ShipmentMapper {
         List<ParcelResponse> parcelResponses = shipment.getParcels().stream()
                 .map(this::toParcelResponse)
                 .toList();
+        double totalWeightKg = shipment.getParcels().stream()
+                .mapToDouble(p -> p.getWeightKg() != null ? p.getWeightKg() : 0.0)
+                .sum();
+        double totalVolumeM3 = shipment.getParcels().stream()
+                .mapToDouble(p -> p.getVolumeM3() != null ? p.getVolumeM3() : 0.0)
+                .sum();
         return new ShipmentResponse(
                 shipment.getId(),
                 shipment.getTrackingCode(),
@@ -22,6 +28,8 @@ public class ShipmentMapper {
                 shipment.getPriority(),
                 shipment.getStatus(),
                 shipment.getEstimatedDelivery(),
+                Math.round(totalWeightKg * 100.0) / 100.0,
+                Math.round(totalVolumeM3 * 10000.0) / 10000.0,
                 shipment.getTotalBillableWeightKg(),
                 shipment.getPaymentMode() != null ? shipment.getPaymentMode() : PaymentMode.PREPAID,
                 shipment.getCodAmount(),

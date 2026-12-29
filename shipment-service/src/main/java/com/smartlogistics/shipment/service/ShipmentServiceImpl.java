@@ -603,16 +603,24 @@ public class ShipmentServiceImpl implements ShipmentService {
     private static Map<ShipmentStatus, Set<ShipmentStatus>> buildTransitions() {
         Map<ShipmentStatus, Set<ShipmentStatus>> map = new EnumMap<>(ShipmentStatus.class);
         map.put(ShipmentStatus.CREATED, EnumSet.of(ShipmentStatus.ASSIGNED, ShipmentStatus.CANCELLED));
-        map.put(ShipmentStatus.ASSIGNED, EnumSet.of(ShipmentStatus.PICKED_UP, ShipmentStatus.CANCELLED));
-        map.put(ShipmentStatus.PICKED_UP, EnumSet.of(ShipmentStatus.IN_TRANSIT, ShipmentStatus.DELAYED));
+        map.put(ShipmentStatus.ASSIGNED, EnumSet.of(
+                ShipmentStatus.PICKED_UP, ShipmentStatus.FAILED, ShipmentStatus.RETURNED, ShipmentStatus.CANCELLED));
+        map.put(ShipmentStatus.PICKED_UP, EnumSet.of(
+                ShipmentStatus.IN_TRANSIT, ShipmentStatus.DELAYED, ShipmentStatus.FAILED, ShipmentStatus.RETURNED));
         map.put(ShipmentStatus.IN_TRANSIT, EnumSet.of(
-                ShipmentStatus.AT_HUB, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELAYED));
+                ShipmentStatus.AT_HUB, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELAYED,
+                ShipmentStatus.FAILED, ShipmentStatus.RETURNED));
         map.put(ShipmentStatus.AT_HUB, EnumSet.of(
-                ShipmentStatus.IN_TRANSIT, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELAYED));
-        map.put(ShipmentStatus.OUT_FOR_DELIVERY, EnumSet.of(ShipmentStatus.DELIVERED, ShipmentStatus.DELAYED));
+                ShipmentStatus.IN_TRANSIT, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELAYED,
+                ShipmentStatus.FAILED, ShipmentStatus.RETURNED));
+        map.put(ShipmentStatus.OUT_FOR_DELIVERY, EnumSet.of(
+                ShipmentStatus.DELIVERED, ShipmentStatus.DELAYED, ShipmentStatus.FAILED, ShipmentStatus.RETURNED));
         map.put(ShipmentStatus.DELAYED, EnumSet.of(
-                ShipmentStatus.IN_TRANSIT, ShipmentStatus.AT_HUB,
-                ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELIVERED));
+                ShipmentStatus.IN_TRANSIT, ShipmentStatus.AT_HUB, ShipmentStatus.OUT_FOR_DELIVERY,
+                ShipmentStatus.DELIVERED, ShipmentStatus.FAILED, ShipmentStatus.RETURNED));
+        map.put(ShipmentStatus.FAILED, EnumSet.of(
+                ShipmentStatus.ASSIGNED, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.RETURNED, ShipmentStatus.CANCELLED));
+        map.put(ShipmentStatus.RETURNED, EnumSet.noneOf(ShipmentStatus.class));
         map.put(ShipmentStatus.DELIVERED, EnumSet.noneOf(ShipmentStatus.class));
         map.put(ShipmentStatus.CANCELLED, EnumSet.noneOf(ShipmentStatus.class));
         return Collections.unmodifiableMap(map);

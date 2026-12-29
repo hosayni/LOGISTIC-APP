@@ -9,5 +9,7 @@ public enum ShipmentStatus {
     OUT_FOR_DELIVERY,
     DELIVERED,
     DELAYED,
+    FAILED,
+    RETURNED,
     CANCELLED
 }
