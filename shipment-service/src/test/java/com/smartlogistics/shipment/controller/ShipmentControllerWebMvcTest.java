@@ -115,11 +115,13 @@ class ShipmentControllerWebMvcTest {
     void downloadLabel_shouldReturnPdfAttachment() throws Exception {
         byte[] pdf = "%PDF-1.4 label".getBytes(StandardCharsets.US_ASCII);
         when(labelGenerationService.downloadLabel(1L, LabelFormat.PDF_4X6))
-                .thenReturn(new LabelGenerationService.DownloadedLabel("label-SL-1.pdf", "application/pdf", pdf));
+                .thenReturn(new LabelGenerationService.DownloadedLabel(
+                        "label-SL-1.pdf", "application/pdf", "PDF-SL-1-1", pdf));
 
         mockMvc.perform(get("/api/shipments/1/labels/download").param("format", "PDF_4X6"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", "attachment; filename=\"label-SL-1.pdf\""))
+                .andExpect(header().string("X-Document-Reference", "PDF-SL-1-1"))
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF))
                 .andExpect(content().bytes(pdf));
     }

@@ -11,6 +11,7 @@ public record ShippingLabelResponse(
         LabelFormat format,
         String storageKey,
         int reprintCount,
-        LocalDateTime generatedAt
+        LocalDateTime generatedAt,
+        String pdfReference
 ) {
 }

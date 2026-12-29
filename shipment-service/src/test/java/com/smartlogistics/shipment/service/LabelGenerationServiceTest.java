@@ -1,5 +1,7 @@
 package com.smartlogistics.shipment.service;
 
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import com.smartlogistics.shipment.dto.ShippingLabelResponse;
 import com.smartlogistics.shipment.entity.*;
 import com.smartlogistics.shipment.repository.ShipmentRepository;
@@ -70,7 +72,7 @@ class LabelGenerationServiceTest {
     }
 
     @Test
-    void generateLabel_shouldProduceValidNonEmptyPdfAndStoreIt() {
+    void generateLabel_shouldProduceValidNonEmptyPdfWithReferenceFooterAndStoreIt() throws Exception {
         when(shipmentRepository.findById(1L)).thenReturn(Optional.of(sampleShipment));
         when(shippingLabelRepository.findTopByShipmentIdAndFormatOrderByGeneratedAtDesc(1L, LabelFormat.PDF_4X6))
                 .thenReturn(Optional.empty());
@@ -85,21 +87,87 @@ class LabelGenerationServiceTest {
         assertThat(response.id()).isEqualTo(99L);
         assertThat(response.format()).isEqualTo(LabelFormat.PDF_4X6);
         assertThat(response.storageKey()).contains("SL-LBL12345");
+        assertThat(response.pdfReference()).isEqualTo("PDF-SL-LBL12345-1");
 
         byte[] stored = labelStorageService.load(response.storageKey());
         assertThat(stored).isNotEmpty();
         String header = new String(stored, 0, Math.min(5, stored.length), StandardCharsets.US_ASCII);
         assertThat(header).isEqualTo("%PDF-");
+
+        try (PdfReader reader = new PdfReader(stored)) {
+            assertThat(reader.getNumberOfPages()).isEqualTo(1);
+            PdfTextExtractor extractor = new PdfTextExtractor(reader);
+            String pageText = extractor.getTextFromPage(1);
+            assertThat(pageText).contains("Réf. PDF : PDF-SL-LBL12345-1");
+            assertThat(pageText).contains("SL-LBL12345");
+        }
+        assertThat(labelGenerationService.buildQrPayload(sampleShipment, "PDF-SL-LBL12345-1"))
+                .isEqualTo("REF:PDF-SL-LBL12345-1|TRACK:SL-LBL12345");
     }
 
     @Test
-    void buildZplBytes_shouldProduceValidZplCommands() {
-        byte[] zplBytes = labelGenerationService.buildZplBytes(sampleShipment);
+    void downloadLabel_shouldBackfillMissingPdfReferenceOnLegacyLabel() throws Exception {
+        ShippingLabel legacy = ShippingLabel.builder()
+                .id(77L)
+                .shipmentId(1L)
+                .trackingCode("SL-LBL12345")
+                .format(LabelFormat.PDF_4X6)
+                .storageKey("labels/SL-LBL12345/pdf_4x6.pdf")
+                .pdfReference(null)
+                .reprintCount(0)
+                .generatedAt(LocalDateTime.now().minusDays(1))
+                .build();
+
+        when(shipmentRepository.findById(1L)).thenReturn(Optional.of(sampleShipment));
+        when(shippingLabelRepository.findTopByShipmentIdAndFormatOrderByGeneratedAtDesc(1L, LabelFormat.PDF_4X6))
+                .thenReturn(Optional.of(legacy));
+        when(shippingLabelRepository.save(any(ShippingLabel.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        LabelGenerationService.DownloadedLabel downloaded =
+                labelGenerationService.downloadLabel(1L, LabelFormat.PDF_4X6);
+
+        assertThat(downloaded.pdfReference()).isEqualTo("PDF-SL-LBL12345-1");
+        try (PdfReader reader = new PdfReader(downloaded.content())) {
+            assertThat(reader.getNumberOfPages()).isEqualTo(1);
+            String pageText = new PdfTextExtractor(reader).getTextFromPage(1);
+            assertThat(pageText).contains("Réf. PDF : PDF-SL-LBL12345-1");
+        }
+    }
+
+    @Test
+    void generateLabel_shouldIncrementPdfReferenceOnReprint() {
+        ShippingLabel existing = ShippingLabel.builder()
+                .id(50L)
+                .shipmentId(1L)
+                .trackingCode("SL-LBL12345")
+                .format(LabelFormat.PDF_4X6)
+                .storageKey("labels/SL-LBL12345/pdf_4x6.pdf")
+                .pdfReference("PDF-SL-LBL12345-1")
+                .reprintCount(0)
+                .generatedAt(LocalDateTime.now().minusHours(1))
+                .build();
+
+        when(shipmentRepository.findById(1L)).thenReturn(Optional.of(sampleShipment));
+        when(shippingLabelRepository.findTopByShipmentIdAndFormatOrderByGeneratedAtDesc(1L, LabelFormat.PDF_4X6))
+                .thenReturn(Optional.of(existing));
+        when(shippingLabelRepository.save(any(ShippingLabel.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ShippingLabelResponse reprinted = labelGenerationService.generateLabel(1L, LabelFormat.PDF_4X6);
+
+        assertThat(reprinted.reprintCount()).isEqualTo(1);
+        assertThat(reprinted.pdfReference()).isEqualTo("PDF-SL-LBL12345-2");
+    }
+
+    @Test
+    void buildZplBytes_shouldProduceValidZplCommandsWithReferenceAndQrPayload() {
+        byte[] zplBytes = labelGenerationService.buildZplBytes(sampleShipment, "ZPL-SL-LBL12345-1");
         String zpl = new String(zplBytes, StandardCharsets.UTF_8);
 
         assertThat(zpl).startsWith("^XA");
         assertThat(zpl).contains("SL-LBL12345");
         assertThat(zpl).contains("SMARTLOGISTICS");
+        assertThat(zpl).contains("REF: ZPL-SL-LBL12345-1");
+        assertThat(zpl).contains("REF:ZPL-SL-LBL12345-1|TRACK:SL-LBL12345");
         assertThat(zpl.trim()).endsWith("^XZ");
     }
 }

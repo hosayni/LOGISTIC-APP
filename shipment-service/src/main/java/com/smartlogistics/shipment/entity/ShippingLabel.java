@@ -33,6 +33,9 @@ public class ShippingLabel {
     @Column(nullable = false, length = 255)
     private String storageKey;
 
+    @Column(length = 64)
+    private String pdfReference;
+
     @Builder.Default
     @Column(nullable = false)
     private int reprintCount = 0;
