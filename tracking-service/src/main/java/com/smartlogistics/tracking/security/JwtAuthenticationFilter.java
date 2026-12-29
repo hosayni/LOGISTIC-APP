@@ -73,6 +73,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        if (("POST".equals(method) && (path.equals("/api/tracking/events")
+                || path.matches("/api/tracking/shipment/[0-9]+/public-token")))
+                && !"ADMIN".equals(role)) {
+
+            response.sendError(403, "Admin access required");
+            return;
+        }
+
         if ("POST".equals(method)
                 && !Set.of("ADMIN", "DRIVER").contains(role)) {
 

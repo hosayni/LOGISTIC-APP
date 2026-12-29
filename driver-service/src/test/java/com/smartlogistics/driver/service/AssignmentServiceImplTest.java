@@ -443,7 +443,7 @@ class AssignmentServiceImplTest {
                 .id(50L).driverId(1L).vehicleId(10L).shipmentId(100L)
                 .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
         when(assignmentRepository.findById(50L)).thenReturn(Optional.of(active));
-        when(deliveryProofRepository.existsByAssignmentId(50L)).thenReturn(false);
+        when(deliveryProofRepository.existsByAssignmentIdAndProofTypeNot(50L, ProofType.FAILURE_EVIDENCE)).thenReturn(false);
 
         assertThatThrownBy(() -> assignmentService.completeAssignment(50L, true))
                 .isInstanceOf(BusinessRuleException.class)
@@ -460,7 +460,7 @@ class AssignmentServiceImplTest {
         VehicleDto freed = new VehicleDto(10L, "12345-A-1", "12345-A-1", "Volvo", "FH16", "TRUCK", 15000.0, 40.0, "AVAILABLE");
 
         when(assignmentRepository.findById(50L)).thenReturn(Optional.of(active));
-        when(deliveryProofRepository.existsByAssignmentId(50L)).thenReturn(true);
+        when(deliveryProofRepository.existsByAssignmentIdAndProofTypeNot(50L, ProofType.FAILURE_EVIDENCE)).thenReturn(true);
         when(vehicleIntegrationService.updateVehicleStatus(10L, "AVAILABLE")).thenReturn(freed);
         when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
         when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));

@@ -4,5 +4,6 @@ public enum ProofType {
     PHOTO,
     SIGNATURE,
     OTP_PIN,
-    BARCODE
+    BARCODE,
+    FAILURE_EVIDENCE
 }

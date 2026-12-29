@@ -967,7 +967,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     };
 
     if (photo) {
-      this.driverService.uploadDeliveryProof(target.id, photo, undefined, 'PHOTO').subscribe({
+      this.driverService.uploadDeliveryProof(target.id, photo, undefined, 'FAILURE_EVIDENCE').subscribe({
         next: (proof) => finishFail(proof.storageKey ?? proof.originalFilename),
         error: (err) => {
           this.submitting.set(false);

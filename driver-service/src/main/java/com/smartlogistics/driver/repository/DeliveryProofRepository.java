@@ -16,4 +16,6 @@ public interface DeliveryProofRepository extends JpaRepository<DeliveryProof, Lo
     boolean existsByAssignmentId(Long assignmentId);
 
     boolean existsByAssignmentIdAndProofType(Long assignmentId, ProofType proofType);
+
+    boolean existsByAssignmentIdAndProofTypeNot(Long assignmentId, ProofType proofType);
 }

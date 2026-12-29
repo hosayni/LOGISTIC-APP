@@ -167,6 +167,10 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
             }
             return role == Role.CLIENT;
         }
+        if (method == HttpMethod.POST && (path.equals("/api/tracking/events")
+                || path.matches("/api/tracking/shipment/[0-9]+/public-token"))) {
+            return false;
+        }
         if (path.startsWith("/api/shipments") || path.startsWith("/api/tracking")) {
             return Set.of(Role.CLIENT, Role.DRIVER).contains(role);
         }

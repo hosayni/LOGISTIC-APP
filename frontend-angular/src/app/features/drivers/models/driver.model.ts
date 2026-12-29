@@ -7,7 +7,7 @@ export type FailureReason =
   | 'COD_UNAVAILABLE'
   | 'DAMAGED';
 export type NextAction = 'REATTEMPT_NEXT_DAY' | 'RETURN_TO_SENDER';
-export type ProofType = 'PHOTO' | 'SIGNATURE' | 'OTP_PIN' | 'BARCODE';
+export type ProofType = 'PHOTO' | 'SIGNATURE' | 'OTP_PIN' | 'BARCODE' | 'FAILURE_EVIDENCE';
 
 export interface DeliveryProof {
   id: number;

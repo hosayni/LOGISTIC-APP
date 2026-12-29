@@ -211,7 +211,8 @@ public class AssignmentServiceImpl implements AssignmentService {
             if (!(transfer ? "AT_HUB" : "OUT_FOR_DELIVERY").equals(shipment.status()))
                 throw new BusinessRuleException("Scannez tous les colis avant la cloture");
         }
-        if (!transfer && podRequired && !deliveryProofRepository.existsByAssignmentId(id)) {
+        if (!transfer && podRequired
+                && !deliveryProofRepository.existsByAssignmentIdAndProofTypeNot(id, ProofType.FAILURE_EVIDENCE)) {
             throw new BusinessRuleException(
                     "Photo du colis obligatoire avant de clôturer la livraison #" + id + ". Veuillez uploader une preuve (ePOD)."
             );
