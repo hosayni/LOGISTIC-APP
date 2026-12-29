@@ -753,6 +753,17 @@ export class VehiclesPageComponent implements OnInit, OnDestroy {
     this.vehicles.update((list) => list.map((v) => (v.id === vehicle.id ? updatedVehicle : v)));
   }
 
+  statusLabel(status: VehicleStatus): string {
+    switch (status) {
+      case 'AVAILABLE':
+        return 'Disponible';
+      case 'IN_USE':
+        return 'En mission';
+      case 'MAINTENANCE':
+        return 'En maintenance';
+    }
+  }
+
   statusBadgeClass(status: VehicleStatus): string {
     switch (status) {
       case 'AVAILABLE':

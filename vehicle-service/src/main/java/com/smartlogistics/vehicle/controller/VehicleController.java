@@ -26,7 +26,11 @@ public class VehicleController {
 
     @PostMapping
     @Operation(summary = "Enregistrer un nouveau véhicule")
-    public ResponseEntity<VehicleResponse> create(@Valid @RequestBody VehicleRequest request) {
+    public ResponseEntity<VehicleResponse> create(
+            @Valid @RequestBody VehicleRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String role
+    ) {
+        requireAdminIfHeaderPresent(role);
         return ResponseEntity.status(HttpStatus.CREATED).body(vehicleService.createVehicle(request));
     }
 
@@ -55,8 +59,10 @@ public class VehicleController {
     @Operation(summary = "Mettre à jour les informations d'un véhicule")
     public ResponseEntity<VehicleResponse> update(
             @PathVariable Long id,
-            @Valid @RequestBody VehicleRequest request
+            @Valid @RequestBody VehicleRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String role
     ) {
+        requireAdminIfHeaderPresent(role);
         return ResponseEntity.ok(vehicleService.updateVehicle(id, request));
     }
 
@@ -64,14 +70,20 @@ public class VehicleController {
     @Operation(summary = "Mettre à jour le statut d'un véhicule (AVAILABLE, IN_USE, MAINTENANCE)")
     public ResponseEntity<VehicleResponse> updateStatus(
             @PathVariable Long id,
-            @Valid @RequestBody VehicleStatusUpdateRequest request
+            @Valid @RequestBody VehicleStatusUpdateRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String role
     ) {
+        requireAdminIfHeaderPresent(role);
         return ResponseEntity.ok(vehicleService.updateVehicleStatus(id, request.status()));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Supprimer un véhicule de la flotte (refusé si IN_USE)")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
+    public ResponseEntity<Void> delete(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String role
+    ) {
+        requireAdminIfHeaderPresent(role);
         vehicleService.deleteVehicle(id);
         return ResponseEntity.noContent().build();
     }
@@ -80,8 +92,10 @@ public class VehicleController {
     @Operation(summary = "Ajouter une intervention de maintenance (bascule le véhicule en MAINTENANCE)")
     public ResponseEntity<MaintenanceLogResponse> addMaintenance(
             @PathVariable Long id,
-            @Valid @RequestBody MaintenanceLogRequest request
+            @Valid @RequestBody MaintenanceLogRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String role
     ) {
+        requireAdminIfHeaderPresent(role);
         return ResponseEntity.status(HttpStatus.CREATED).body(vehicleService.addMaintenanceLog(id, request));
     }
 
@@ -89,5 +103,12 @@ public class VehicleController {
     @Operation(summary = "Consulter l'historique de maintenance d'un véhicule")
     public ResponseEntity<List<MaintenanceLogResponse>> getMaintenance(@PathVariable Long id) {
         return ResponseEntity.ok(vehicleService.getMaintenanceLogs(id));
+    }
+
+    private void requireAdminIfHeaderPresent(String role) {
+        if (role != null && !"ADMIN".equals(role)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Droits administrateur requis pour modifier la flotte");
+        }
     }
 }
