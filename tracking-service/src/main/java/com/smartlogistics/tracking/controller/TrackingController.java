@@ -17,6 +17,7 @@ public class TrackingController {
 
     private final TrackingService trackingService;
     private final com.smartlogistics.tracking.service.ShipmentIntegrationService integration;
+    private final com.smartlogistics.tracking.service.DriverTelemetryAccess driverAccess;
 
     @PostMapping("/events")
     @ResponseStatus(HttpStatus.CREATED)
@@ -27,27 +28,62 @@ public class TrackingController {
 
     @GetMapping("/shipment/{shipmentId}")
     public List<TrackingEvent> getHistory(
-            @PathVariable Long shipmentId) {
+            @PathVariable Long shipmentId,
+            @RequestHeader(value = "X-User-Role", required = false) String role,
+            @RequestHeader(value = "X-Client-Id", required = false) Long clientId,
+            @RequestHeader(value = "X-User-Email", required = false) String email) {
+        authorizeShipmentAccess(shipmentId, role, clientId, email);
         return trackingService.getHistory(shipmentId);
     }
 
     @GetMapping("/code/{trackingCode}")
     public List<TrackingEvent> getHistoryByCode(
-            @PathVariable String trackingCode) {
+            @PathVariable String trackingCode,
+            @RequestHeader(value = "X-User-Role", required = false) String role,
+            @RequestHeader(value = "X-Client-Id", required = false) Long clientId,
+            @RequestHeader(value = "X-User-Email", required = false) String email) {
+        ShipmentTrackingSummary summary = trackingService.getSummaryByCode(trackingCode);
+        authorizeShipmentAccess(summary.getShipmentId(), role, clientId, email);
         return trackingService.getHistoryByCode(trackingCode);
     }
 
     @GetMapping("/shipment/{shipmentId}/summary")
     public ShipmentTrackingSummary getSummary(
-            @PathVariable Long shipmentId) {
+            @PathVariable Long shipmentId,
+            @RequestHeader(value = "X-User-Role", required = false) String role,
+            @RequestHeader(value = "X-Client-Id", required = false) Long clientId,
+            @RequestHeader(value = "X-User-Email", required = false) String email) {
+        authorizeShipmentAccess(shipmentId, role, clientId, email);
         return trackingService.getSummary(shipmentId);
     }
 
     @GetMapping("/code/{trackingCode}/summary")
     public ShipmentTrackingSummary getSummaryByCode(
-            @PathVariable String trackingCode) {
+            @PathVariable String trackingCode,
+            @RequestHeader(value = "X-User-Role", required = false) String role,
+            @RequestHeader(value = "X-Client-Id", required = false) Long clientId,
+            @RequestHeader(value = "X-User-Email", required = false) String email) {
         integration.reconcile(trackingCode);
-        return trackingService.getSummaryByCode(trackingCode);
+        ShipmentTrackingSummary summary = trackingService.getSummaryByCode(trackingCode);
+        authorizeShipmentAccess(summary.getShipmentId(), role, clientId, email);
+        return summary;
+    }
+
+    private void authorizeShipmentAccess(Long shipmentId, String role, Long clientId, String email) {
+        if ("CLIENT".equals(role) && integration.isEnabled()) {
+            if (clientId == null) {
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Profil client absent");
+            }
+            Long ownerClientId = integration.findOwnerClientId(shipmentId)
+                    .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Accès interdit à ce suivi"));
+            if (!clientId.equals(ownerClientId)) {
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Accès interdit à ce suivi");
+            }
+        } else if ("DRIVER".equals(role) && driverAccess.isEnabled()) {
+            if (!driverAccess.isAssignedToShipment(shipmentId, email)) {
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Accès interdit à ce suivi");
+            }
+        }
     }
 
     @GetMapping("/delays")

@@ -54,6 +54,9 @@ public class ClientController {
             @RequestHeader(value = "X-User-Email", required = false) String userEmail,
             @RequestHeader(value = "X-User-Role", required = false) String userRole
     ) {
+        if ("CLIENT".equals(userRole) || "DRIVER".equals(userRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action réservée à l'administrateur");
+        }
         log.info("Création client demandée par {} [{}]", userEmail, userRole);
         return ResponseEntity.status(HttpStatus.CREATED).body(clientService.createClient(body));
     }
@@ -93,8 +96,14 @@ public class ClientController {
     public ResponseEntity<ClientResponse> update(
             @PathVariable Long id,
             @Valid @RequestBody ClientRequest body,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
             @RequestHeader(value = "X-User-Email", required = false) String userEmail
     ) {
+        if ("CLIENT".equals(userRole)) {
+            assertClientOwnership(clientService.getClientById(id).email(), userRole, userEmail);
+        } else if ("DRIVER".equals(userRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action refusée");
+        }
         log.info("Mise à jour client #{} par {}", id, userEmail);
         return ResponseEntity.ok(clientService.updateClient(id, body));
     }
@@ -103,8 +112,12 @@ public class ClientController {
     @Operation(summary = "Désactiver un client (suppression logique)")
     public ResponseEntity<Void> softDelete(
             @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
             @RequestHeader(value = "X-User-Email", required = false) String userEmail
     ) {
+        if ("CLIENT".equals(userRole) || "DRIVER".equals(userRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action réservée à l'administrateur");
+        }
         log.info("Suppression logique client #{} par {}", id, userEmail);
         clientService.softDeleteClient(id);
         return ResponseEntity.noContent().build();
@@ -114,8 +127,15 @@ public class ClientController {
     @Operation(summary = "Ajouter une adresse au carnet d'un client")
     public ResponseEntity<AddressResponse> addAddress(
             @PathVariable Long id,
-            @Valid @RequestBody AddressRequest body
+            @Valid @RequestBody AddressRequest body,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail
     ) {
+        if ("CLIENT".equals(userRole)) {
+            assertClientOwnership(clientService.getClientById(id).email(), userRole, userEmail);
+        } else if ("DRIVER".equals(userRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action refusée");
+        }
         return ResponseEntity.status(HttpStatus.CREATED).body(clientService.addAddress(id, body));
     }
 

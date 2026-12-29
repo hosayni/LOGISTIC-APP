@@ -53,6 +53,32 @@ public class DriverTelemetryAccess {
         }
     }
 
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public boolean isAssignedToShipment(Long shipmentId, String email) {
+        if (!enabled) return true;
+        if (shipmentId == null || email == null || email.isBlank()) return false;
+        try {
+            Driver driver = drivers.get().uri(builder -> builder.path("/api/drivers/by-email")
+                    .queryParam("email", email).build())
+                    .header("X-User-Role", "ADMIN")
+                    .header("X-User-Email", email)
+                    .retrieve().body(Driver.class);
+            if (driver == null) return false;
+            Assignment[] assignments = drivers.get().uri("/api/assignments/driver/{id}", driver.id())
+                    .header("X-User-Role", "ADMIN")
+                    .header("X-User-Id", String.valueOf(driver.id()))
+                    .header("X-User-Email", email)
+                    .retrieve().body(Assignment[].class);
+            return assignments != null && Arrays.stream(assignments)
+                    .anyMatch(a -> shipmentId.equals(a.shipmentId()));
+        } catch (RestClientException ex) {
+            return false;
+        }
+    }
+
     private ResponseStatusException forbidden() {
         return new ResponseStatusException(HttpStatus.FORBIDDEN, "Driver has no active assignment for this shipment and vehicle");
     }

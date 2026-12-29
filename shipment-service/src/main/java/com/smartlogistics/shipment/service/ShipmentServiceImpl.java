@@ -275,6 +275,11 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
 
         shipment.setStatus(newStatus);
+        if (currentStatus == ShipmentStatus.ASSIGNED
+                && (newStatus == ShipmentStatus.CREATED || newStatus == ShipmentStatus.AT_HUB)) {
+            shipment.setDriverUserId(null);
+            shipment.setRoutePlanId(null);
+        }
         Shipment updated = shipmentRepository.save(shipment);
         log.info("Statut expédition {} mis à jour : {} -> {}",
                 updated.getTrackingCode(), currentStatus, newStatus);
@@ -315,9 +320,20 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional
     public ShipmentResponse cancelShipment(Long id) {
+        return cancelShipment(id, false);
+    }
+
+    @Override
+    @Transactional
+    public ShipmentResponse cancelShipment(Long id, boolean clientRequested) {
         Shipment shipment = findShipmentOrThrow(id);
         ShipmentStatus currentStatus = shipment.getStatus();
 
+        if (clientRequested && currentStatus != ShipmentStatus.CREATED) {
+            throw new ShipmentCancellationException(
+                    "Annulation client impossible au statut " + currentStatus
+                            + " (autorisée uniquement tant que l'expédition est CREATED).");
+        }
         if (currentStatus != ShipmentStatus.CREATED && currentStatus != ShipmentStatus.ASSIGNED) {
             throw new ShipmentCancellationException(
                     "Annulation impossible au statut " + currentStatus
@@ -689,6 +705,17 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isAssignedToDriver(Long shipmentId, Long driverUserId) {
+        if (shipmentId == null || driverUserId == null) {
+            return false;
+        }
+        return shipmentRepository.findById(shipmentId)
+                .map(s -> driverUserId.equals(s.getDriverUserId()))
+                .orElse(false);
+    }
+
     private String serializeJson(Object value) {
         try {
             return objectMapper.writeValueAsString(value);
@@ -709,6 +736,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         Map<ShipmentStatus, Set<ShipmentStatus>> map = new EnumMap<>(ShipmentStatus.class);
         map.put(ShipmentStatus.CREATED, EnumSet.of(ShipmentStatus.ASSIGNED, ShipmentStatus.CANCELLED));
         map.put(ShipmentStatus.ASSIGNED, EnumSet.of(
+                ShipmentStatus.CREATED, ShipmentStatus.AT_HUB,
                 ShipmentStatus.PICKED_UP, ShipmentStatus.FAILED, ShipmentStatus.RETURN_IN_PROGRESS, ShipmentStatus.CANCELLED));
         map.put(ShipmentStatus.PICKED_UP, EnumSet.of(
                 ShipmentStatus.IN_TRANSIT, ShipmentStatus.DELAYED, ShipmentStatus.FAILED, ShipmentStatus.RETURN_IN_PROGRESS));

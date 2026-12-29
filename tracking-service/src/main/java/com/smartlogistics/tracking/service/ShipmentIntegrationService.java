@@ -108,6 +108,23 @@ public class ShipmentIntegrationService {
                 timestamp, eta, "Événement expédition");
     }
 
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public java.util.Optional<Long> findOwnerClientId(Long shipmentId) {
+        if (!enabled || shipmentId == null) {
+            return java.util.Optional.empty();
+        }
+        try {
+            ShipmentSnapshot shipment = shipments.get().uri("/api/shipments/{id}", shipmentId)
+                    .retrieve().body(ShipmentSnapshot.class);
+            return shipment != null ? java.util.Optional.ofNullable(shipment.clientId()) : java.util.Optional.empty();
+        } catch (RestClientException ex) {
+            return java.util.Optional.empty();
+        }
+    }
+
     private Instant deliveryTime(ShipmentSnapshot shipment) {
         return shipment.estimatedDelivery() == null ? null
                 : shipment.estimatedDelivery().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().minusSeconds(1);

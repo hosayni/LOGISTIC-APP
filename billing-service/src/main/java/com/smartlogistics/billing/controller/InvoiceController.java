@@ -25,7 +25,9 @@ public class InvoiceController {
     }
 
     @PostMapping
-    public Invoice create(@Valid @RequestBody CreateInvoiceRequest request) {
+    public Invoice create(@Valid @RequestBody CreateInvoiceRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String role) {
+        if (role != null) requireAdmin(role);
         Invoice invoice=new Invoice(); invoice.invoiceNumber=request.invoiceNumber(); invoice.shipmentId=request.shipmentId();
         invoice.clientId=request.clientId(); invoice.clientIce=request.clientIce(); invoice.clientEmail=request.clientEmail(); invoice.amount=request.amount(); invoice.currency=request.currency();
         invoice.status=Invoice.Status.PENDING; invoice.issuedAt=LocalDateTime.now(); return repo.save(invoice);
@@ -56,8 +58,18 @@ public class InvoiceController {
     @PatchMapping("/{id}/pay") public Invoice pay(@PathVariable Long id, @RequestHeader("X-User-Role") String role) {
         requireAdmin(role); return bankTransfers.confirmPayment(id);
     }
-    @PostMapping("/{id}/issue") public Invoice issue(@PathVariable Long id) { return issuance.issue(id); }
-    @PostMapping("/{id}/credit-note") public Invoice creditNote(@PathVariable Long id) { return issuance.createCreditNote(id); }
+    @PostMapping("/{id}/issue")
+    public Invoice issue(@PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String role) {
+        if (role != null) requireAdmin(role);
+        return issuance.issue(id);
+    }
+    @PostMapping("/{id}/credit-note")
+    public Invoice creditNote(@PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String role) {
+        if (role != null) requireAdmin(role);
+        return issuance.createCreditNote(id);
+    }
     @GetMapping(value="/{id}/pdf", produces=MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<byte[]> pdf(
             @PathVariable Long id,

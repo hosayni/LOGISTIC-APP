@@ -35,6 +35,14 @@ public interface ShipmentService {
 
     ShipmentResponse cancelShipment(Long id);
 
+    default ShipmentResponse cancelShipment(Long id, boolean clientRequested) {
+        return cancelShipment(id);
+    }
+
+    default boolean isAssignedToDriver(Long shipmentId, Long driverUserId) {
+        return false;
+    }
+
     ReturnRequestResponse createReturnRequest(Long originalShipmentId, String reason);
 
     ReturnRequestResponse createReturnRequest(Long originalShipmentId, String reason, List<Long> parcelIds);

@@ -35,12 +35,22 @@ public class ShipmentController {
 
     @ModelAttribute
     public void guardClientResource(@RequestHeader(value = "X-User-Role", required = false) String role,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @RequestHeader(value = "X-Client-Id", required = false) Long accountClientId,
             @PathVariable java.util.Map<String, String> path) {
-        if (!"CLIENT".equals(role)) return;
-        if (accountClientId == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        if (path.containsKey("id"))
-            assertShipmentOwner(shipmentService.getShipmentById(Long.valueOf(path.get("id"))).clientId(), role, accountClientId);
+        if ("CLIENT".equals(role)) {
+            if (accountClientId == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            if (path.containsKey("id")) {
+                assertShipmentOwner(shipmentService.getShipmentById(Long.valueOf(path.get("id"))).clientId(), role, accountClientId);
+            }
+            return;
+        }
+        if ("DRIVER".equals(role)) {
+            if (userId == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé");
+            if (path.containsKey("id") && !shipmentService.isAssignedToDriver(Long.valueOf(path.get("id")), userId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès interdit à une expédition non assignée");
+            }
+        }
     }
 
     @PostMapping
@@ -123,10 +133,14 @@ public class ShipmentController {
     public ResponseEntity<ShipmentResponse> getByTrackingCode(
             @PathVariable String trackingCode,
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @RequestHeader(value = "X-Client-Id", required = false) Long accountClientId
     ) {
         ShipmentResponse response = shipmentService.getShipmentByTrackingCode(trackingCode);
         assertShipmentOwner(response.clientId(), userRole, accountClientId);
+        if ("DRIVER".equals(userRole) && (userId == null || !shipmentService.isAssignedToDriver(response.id(), userId))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès interdit à cette expédition");
+        }
         return ResponseEntity.ok(response);
     }
 
@@ -187,8 +201,19 @@ public class ShipmentController {
     }
 
     @PutMapping("/{id}/cancel")
-    @Operation(summary = "Annuler une expédition (uniquement si CREATED ou ASSIGNED)")
-    public ResponseEntity<ShipmentResponse> cancel(@PathVariable Long id) {
+    @Operation(summary = "Annuler une expédition (CLIENT: CREATED uniquement; ADMIN: CREATED ou ASSIGNED)")
+    public ResponseEntity<ShipmentResponse> cancel(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-Client-Id", required = false) Long accountClientId
+    ) {
+        if ("DRIVER".equals(userRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Un chauffeur ne peut pas annuler une commande client");
+        }
+        if ("CLIENT".equals(userRole)) {
+            assertShipmentOwner(shipmentService.getShipmentById(id).clientId(), userRole, accountClientId);
+            return ResponseEntity.ok(shipmentService.cancelShipment(id, true));
+        }
         return ResponseEntity.ok(shipmentService.cancelShipment(id));
     }
 
@@ -196,15 +221,25 @@ public class ShipmentController {
     @Operation(summary = "Créer une demande de retour RMA et générer l'expédition retour associée")
     public ResponseEntity<ReturnRequestResponse> createReturn(
             @PathVariable Long id,
-            @Valid @RequestBody RmaCreateRequest request
+            @Valid @RequestBody RmaCreateRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole
     ) {
+        if ("DRIVER".equals(userRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action non autorisée pour un chauffeur");
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(shipmentService.createReturnRequest(id, request.reason(), request.parcelIds()));
     }
 
     @GetMapping("/{id}/returns")
     @Operation(summary = "Lister les demandes de retour RMA associées à une expédition")
-    public ResponseEntity<List<ReturnRequestResponse>> getReturns(@PathVariable Long id) {
+    public ResponseEntity<List<ReturnRequestResponse>> getReturns(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole
+    ) {
+        if ("DRIVER".equals(userRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action non autorisée pour un chauffeur");
+        }
         return ResponseEntity.ok(shipmentService.getReturnRequests(id));
     }
 
@@ -224,8 +259,12 @@ public class ShipmentController {
     @Operation(summary = "Consulter l'historique des notifications RabbitMQ")
     public ResponseEntity<List<NotificationLogResponse>> notifications(
             @RequestParam(required = false) Long clientId,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
             @RequestHeader(value = "X-Client-Id", required = false) Long accountClientId
     ) {
+        if ("DRIVER".equals(userRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action non autorisée pour un chauffeur");
+        }
         if (accountClientId != null) clientId = accountClientId;
         return ResponseEntity.ok(shipmentService.getNotifications(clientId));
     }
