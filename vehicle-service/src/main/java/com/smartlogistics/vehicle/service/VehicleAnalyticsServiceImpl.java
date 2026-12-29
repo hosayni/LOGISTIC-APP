@@ -5,11 +5,12 @@ import com.smartlogistics.vehicle.entity.*;
 import com.smartlogistics.vehicle.exception.BusinessRuleException;
 import com.smartlogistics.vehicle.exception.ResourceNotFoundException;
 import com.smartlogistics.vehicle.repository.FuelLogRepository;
+import com.smartlogistics.vehicle.repository.InspectionDefectRepository;
 import com.smartlogistics.vehicle.repository.InspectionReportRepository;
 import com.smartlogistics.vehicle.repository.MaintenanceLogRepository;
 import com.smartlogistics.vehicle.repository.VehicleRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,7 +21,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class VehicleAnalyticsServiceImpl implements VehicleAnalyticsService {
 
@@ -28,6 +28,31 @@ public class VehicleAnalyticsServiceImpl implements VehicleAnalyticsService {
     private final InspectionReportRepository inspectionReportRepository;
     private final FuelLogRepository fuelLogRepository;
     private final MaintenanceLogRepository maintenanceLogRepository;
+    private final InspectionDefectRepository inspectionDefectRepository;
+
+    public VehicleAnalyticsServiceImpl(
+            VehicleRepository vehicleRepository,
+            InspectionReportRepository inspectionReportRepository,
+            FuelLogRepository fuelLogRepository,
+            MaintenanceLogRepository maintenanceLogRepository
+    ) {
+        this(vehicleRepository, inspectionReportRepository, fuelLogRepository, maintenanceLogRepository, null);
+    }
+
+    @Autowired
+    public VehicleAnalyticsServiceImpl(
+            VehicleRepository vehicleRepository,
+            InspectionReportRepository inspectionReportRepository,
+            FuelLogRepository fuelLogRepository,
+            MaintenanceLogRepository maintenanceLogRepository,
+            InspectionDefectRepository inspectionDefectRepository
+    ) {
+        this.vehicleRepository = vehicleRepository;
+        this.inspectionReportRepository = inspectionReportRepository;
+        this.fuelLogRepository = fuelLogRepository;
+        this.maintenanceLogRepository = maintenanceLogRepository;
+        this.inspectionDefectRepository = inspectionDefectRepository;
+    }
 
     @Override
     @Transactional
@@ -85,6 +110,27 @@ public class VehicleAnalyticsServiceImpl implements VehicleAnalyticsService {
                 .stream()
                 .map(this::toInspectionResponse)
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    public InspectionDefectResponse resolveDefect(Long vehicleId, Long defectId) {
+        findVehicleOrThrow(vehicleId);
+        InspectionDefect defect = inspectionDefectRepository
+                .findByIdAndInspectionReportVehicleId(defectId, vehicleId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Défaut d'inspection introuvable avec l'id : " + defectId + " pour le véhicule " + vehicleId
+                ));
+        defect.setResolved(true);
+        InspectionDefect saved = inspectionDefectRepository.save(defect);
+        return new InspectionDefectResponse(
+                saved.getId(),
+                saved.getCategory(),
+                saved.getSeverity(),
+                saved.getDescription(),
+                saved.getPhotoKey(),
+                saved.isResolved()
+        );
     }
 
     @Override
