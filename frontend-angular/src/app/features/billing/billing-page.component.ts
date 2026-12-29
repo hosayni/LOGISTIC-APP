@@ -94,10 +94,10 @@ export class BillingPageComponent implements OnInit {
   readonly codCollected = signal(0);
   readonly isAdmin = computed(() => this.auth.userRole() === 'ADMIN');
   readonly tabs: { id: BillingTab; label: string; adminOnly?: boolean }[] = [
-    { id: 'tarif', label: 'Simulateur tarifaire' },
-    { id: 'factures', label: 'Factures CGI Art. 145 & avoirs' },
-    { id: 'cod', label: 'Réconciliation COD', adminOnly: true },
-    { id: 'rapports', label: 'Rapports & batch CSV', adminOnly: true }
+    { id: 'tarif', label: 'Calculateur de tarif' },
+    { id: 'factures', label: 'Factures & avoirs' },
+    { id: 'cod', label: 'Suivi des encaissements', adminOnly: true },
+    { id: 'rapports', label: 'Rapports CSV', adminOnly: true }
   ];
   readonly visibleTabs = computed(() => this.tabs.filter((tab) => !tab.adminOnly || this.isAdmin()));
 

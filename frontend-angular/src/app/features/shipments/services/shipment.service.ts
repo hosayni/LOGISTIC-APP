@@ -100,6 +100,14 @@ export class ShipmentService {
     return this.http.get<ReturnRequestResponse[]>(`${this.apiUrl}/${id}/returns`);
   }
 
+  approveReturnRequest(returnId: number): Observable<ReturnRequestResponse> {
+    return this.http.patch<ReturnRequestResponse>(`${this.apiUrl}/returns/${returnId}/approve`, {});
+  }
+
+  completeReturnRequest(returnId: number): Observable<ReturnRequestResponse> {
+    return this.http.patch<ReturnRequestResponse>(`${this.apiUrl}/returns/${returnId}/complete`, {});
+  }
+
   bulkImportCsv(file: File): Observable<BulkImportReport> {
     const formData = new FormData();
     formData.append('file', file);

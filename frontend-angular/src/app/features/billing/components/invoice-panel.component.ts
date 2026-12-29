@@ -12,7 +12,7 @@ import { Invoice, OverdueBuckets, OverdueInvoice } from '../models/billing.model
   template: `
     <div class="space-y-6">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 class="text-lg font-bold text-slate-900">Factures CGI Art. 145 &amp; avoirs</h2><p class="mt-1 text-sm text-slate-500">Documents fiscaux, preuves de règlement et suivi des échéances.</p></div>
+        <div><h2 class="text-lg font-bold text-slate-900">Factures &amp; avoirs</h2><p class="mt-1 text-sm text-slate-500">Factures, preuves de paiement et suivi des échéances.</p></div>
         <div class="flex items-center gap-2"><input [(ngModel)]="search" type="search" placeholder="Rechercher une facture" class="w-48 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emsi focus:outline-none sm:w-64" />
           <button type="button" (click)="load()" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Actualiser</button>
         </div>
@@ -42,7 +42,7 @@ import { Invoice, OverdueBuckets, OverdueInvoice } from '../models/billing.model
                   }
                   @if (invoice.status === 'ISSUED') {
                     <label class="cursor-pointer rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-emsi hover:text-emsi">Joindre le reçu<input class="sr-only" type="file" accept="application/pdf,image/*" (change)="upload($event, invoice)" /></label>
-                    @if (isAdmin()) { <button type="button" (click)="simulate(invoice)" [disabled]="busyId() === invoice.id" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emsi">Webhook sandbox · 0 MAD</button> }
+                    @if (isAdmin()) { <button type="button" (click)="simulate(invoice)" [disabled]="busyId() === invoice.id" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emsi">Simuler paiement (Démo)</button> }
                   }
                 </div></td>
               </tr>

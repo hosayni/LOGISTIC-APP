@@ -43,6 +43,10 @@ export class ShipmentListComponent implements OnInit {
   private readonly toast = inject(ToastService);
 
   readonly isAdmin = computed(() => this.authService.userRole() === 'ADMIN');
+  readonly canCreateShipment = computed(() => {
+    const role = this.authService.userRole();
+    return role === 'ADMIN' || role === 'CLIENT';
+  });
 
   // Préférences d'impression universelle (sauvegardées par poste)
   readonly printSettingsOpen = signal(false);
@@ -376,7 +380,42 @@ export class ShipmentListComponent implements OnInit {
   }
 
   canEditCod(shipment: ShipmentResponse): boolean {
-    return shipment.status === 'CREATED' || shipment.status === 'ASSIGNED';
+    return this.isAdmin() && (shipment.status === 'CREATED' || shipment.status === 'ASSIGNED');
+  }
+
+  approveReturn(returnId: number): void {
+    const target = this.rmaTarget();
+    if (!target) return;
+    this.shipmentService.approveReturnRequest(returnId).subscribe({
+      next: () => {
+        this.toast.success('Retour approuvé.');
+        this.openRmaModal(target);
+      },
+      error: (err) => {
+        this.toast.error(err.error?.message || "Impossible d'approuver ce retour.");
+      }
+    });
+  }
+
+  completeReturn(returnId: number): void {
+    const target = this.rmaTarget();
+    if (!target) return;
+    this.shipmentService.completeReturnRequest(returnId).subscribe({
+      next: () => {
+        this.toast.success('Retour clôturé.');
+        this.openRmaModal(target);
+      },
+      error: (err) => {
+        this.toast.error(err.error?.message || 'Impossible de clôturer ce retour.');
+      }
+    });
+  }
+
+  returnStatusLabel(status: string): string {
+    if (status === 'REQUESTED') return 'Demandé';
+    if (status === 'APPROVED') return 'Approuvé';
+    if (status === 'COMPLETED') return 'Clôturé';
+    return status;
   }
 
   openCodModal(shipment: ShipmentResponse): void {
@@ -417,7 +456,7 @@ export class ShipmentListComponent implements OnInit {
       },
       error: () => {
         this.loadingHistory.set(false);
-        this.toast.error("Impossible de charger l'historique immuable.");
+        this.toast.error("Impossible de charger l'historique.");
       }
     });
   }
