@@ -34,6 +34,7 @@
     </section>
     <div class="details-grid">
       <div class="details-column">
+        @if (gpsHistoryError()) { <p role="alert" class="feedback warning">{{ gpsHistoryError() }}</p> }
         <app-tracking-map [latitude]="item.currentStatus === 'DELIVERED' || item.currentStatus === 'CANCELLED' ? null : item.latitude" [longitude]="item.currentStatus === 'DELIVERED' || item.currentStatus === 'CANCELLED' ? null : item.longitude" [speed]="item.speedKmh" [recordedAt]="item.positionRecordedAt" [history]="gpsHistory()" />
         @if (item.estimatedArrival || item.lastGeofence) {
           <div class="surface route-details">

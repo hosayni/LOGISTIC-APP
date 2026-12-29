@@ -23,6 +23,7 @@ export class TrackingSimulationComponent implements AfterViewInit {
   readonly demo = signal<DemoShipment | null>(null);
   readonly fleet = signal<DemoOverview[]>([]);
   readonly fleetAvailable = signal(false);
+  readonly fleetError = signal('');
   readonly fleetLoading = signal(true);
   readonly uniqueVehicles = computed(() => new Set(this.fleet().map(run => run.vehicleId)).size);
   readonly inTransit = computed(() => this.fleet().filter(run => ['IN_TRANSIT', 'PICKED_UP', 'OUT_FOR_DELIVERY'].includes(run.summary.currentStatus)).length);
@@ -135,6 +136,7 @@ export class TrackingSimulationComponent implements AfterViewInit {
     try {
       this.fleet.set(await firstValueFrom(this.api.listDemos().pipe(timeout(8000))));
       this.fleetAvailable.set(true);
+      this.fleetError.set('');
       this.renderFleet();
       // The overview has confirmed GPS coordinates but no route geometry. Fetch
       // at most one missing route per refresh for a truthful progress indicator.
@@ -146,7 +148,13 @@ export class TrackingSimulationComponent implements AfterViewInit {
           this.routesByShipment.update(routes => ({ ...routes, [demo.shipmentId]: demo.route.points }));
         } catch { /* Progress is unavailable until the route is known. */ }
       }
-    } catch { this.fleetAvailable.set(false); }
+    } catch (error) {
+      this.fleetAvailable.set(false);
+      this.fleetLayer?.clearLayers();
+      const status = (error as { status?: number })?.status;
+      this.fleetError.set(status === 404 ? 'Mode de démonstration désactivé sur ce serveur.' :
+        status === 503 ? 'Service Tracking indisponible (HTTP 503).' : 'Impossible de charger la supervision.');
+    }
     finally { this.fleetLoading.set(false); this.fleetRefreshing = false; }
   }
 

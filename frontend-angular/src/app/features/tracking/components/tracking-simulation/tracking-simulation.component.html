@@ -86,7 +86,7 @@
       </div>
       <div class="fleet-list">
         @if (fleetLoading()) { <div class="fleet-placeholder"><span class="spinner"></span> Chargement de la flotte…</div> }
-        @else if (!fleetAvailable()) { <div class="fleet-placeholder"><app-tracking-icon name="alert" /> Supervision indisponible. <button type="button" (click)="refreshFleet()" class="secondary action">Réessayer</button></div> }
+        @else if (!fleetAvailable()) { <div class="fleet-placeholder"><app-tracking-icon name="alert" /> {{ fleetError() }} <button type="button" (click)="refreshFleet()" class="secondary action">Réessayer</button></div> }
         @else {
           @for (run of filteredFleet(); track run.summary.shipmentId) {
             @let pct = progressFor(run);
