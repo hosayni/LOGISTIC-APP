@@ -75,6 +75,7 @@
 }
 
 .hero h1 {
+  color:var(--ivory);
   font-size:clamp(1.55rem,3vw,2.3rem);
   font-weight:740;
   letter-spacing:-.015em;

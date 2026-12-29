@@ -16,7 +16,7 @@ type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
   selector: 'app-billing-page',
   imports: [DecimalPipe, InvoicePanelComponent, CodPanelComponent, ReportsPanelComponent, TariffSimulatorComponent],
   template: `
-    <main class="page-stack billing-page">
+    <section class="page-stack billing-page">
       <header class="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p class="text-xs font-bold uppercase tracking-[.18em] text-emsi">Pilotage financier</p>
@@ -80,7 +80,7 @@ type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
           }
         </div>
       </section>
-    </main>
+    </section>
   `
 })
 export class BillingPageComponent implements OnInit {

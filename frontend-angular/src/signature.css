@@ -450,7 +450,7 @@ main [role="alert"] {
   font-size: clamp(1.8rem, 3vw, 2.5rem);
   font-weight: 690;
   line-height: 1.08;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.025em;
 }
 
 .surface {
@@ -570,7 +570,7 @@ main [role="alert"] {
   color: #f3f6fb;
   font-size: 1.05rem;
   font-weight: 720;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.02em;
 }
 
 .sidebar-wordmark span {
@@ -870,7 +870,7 @@ main [role="alert"] {
   border-radius: var(--radius-feature);
   background-color: var(--forest);
   background-image:
-    linear-gradient(180deg, rgb(10 24 38 / 86%) 0%, rgb(10 24 38 / 58%) 45%, rgb(10 24 38 / 94%) 100%),
+    linear-gradient(180deg, rgb(10 24 38 / 90%) 0%, rgb(10 24 38 / 80%) 45%, rgb(10 24 38 / 95%) 100%),
     url("/logistics-hero.png");
   background-position: center;
   background-size: cover;
@@ -938,7 +938,7 @@ main [role="alert"] {
   font-size: clamp(3rem, 5.5vw, 5.8rem);
   font-weight: 500;
   line-height: 0.98;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.025em;
   text-wrap: balance;
 }
 
@@ -1004,7 +1004,7 @@ main [role="alert"] {
   font-size: clamp(2.5rem, 4.2vw, 3.5rem);
   font-weight: 500;
   line-height: 1;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.025em;
 }
 
 .auth-heading p {
@@ -1122,7 +1122,7 @@ main [role="alert"] {
   font-size: clamp(2.6rem, 4.7vw, 4.5rem);
   font-weight: 500;
   line-height: 0.98;
-  letter-spacing: -0.06em;
+  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 
@@ -1288,7 +1288,7 @@ main [role="alert"] {
   font-size: clamp(1.75rem, 3vw, 2.5rem);
   font-weight: 680;
   line-height: 1;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1441,7 +1441,7 @@ main [role="alert"] {
   font-size: 1.7rem;
   font-weight: 680;
   line-height: 1;
-  letter-spacing: -0.06em;
+  letter-spacing: -0.02em;
 }
 
 .dashboard-chart-center span {
@@ -2168,7 +2168,7 @@ main [role="alert"] {
   font-size: clamp(2.1rem, 3.5vw, 3.2rem);
   font-weight: 500;
   line-height: 1;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.025em;
 }
 
 .drivers-page > :first-child p,
@@ -2367,7 +2367,7 @@ main [role="alert"] {
   font-size: clamp(2.2rem, 3.5vw, 3.25rem);
   font-weight: 500;
   line-height: 1;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.025em;
 }
 
 .billing-kpis,
@@ -2476,7 +2476,7 @@ main [role="alert"] {
   font-size: clamp(2rem, 3.2vw, 3rem);
   font-weight: 500;
   line-height: 1.05;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.025em;
 }
 
 .shipments-page > :first-child p,
@@ -2633,7 +2633,7 @@ main [role="alert"] {
   min-height: auto; display: block; padding: 24px 28px; border-radius: 12px;
   background: linear-gradient(115deg, #14243f, #203c69);
 }
-.dashboard-page .dashboard-hero h1 { font-size: clamp(1.7rem, 3vw, 2.35rem); margin: 0 0 7px; font-weight: 750; letter-spacing: -.045em; }
+.dashboard-page .dashboard-hero h1 { font-size: clamp(1.7rem, 3vw, 2.35rem); margin: 0 0 7px; font-weight: 750; letter-spacing: -.02em; }
 .dashboard-page .dashboard-hero p { max-width: 820px; font-size: .82rem; }
 .dashboard-page .dashboard-hero-actions { margin-top: 16px; }
 .dashboard-page .dashboard-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(118px, auto); }

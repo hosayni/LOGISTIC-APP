@@ -241,7 +241,9 @@ export class DashboardComponent implements OnInit {
     cards.push({
       label: 'Expéditions en cours',
       value: shipments !== null ? String(inProgressCount) : '—',
-      subtext: shipments !== null ? `${shipments.content.length} dossier(s) chargé(s) sur ${this.totalShipmentsCount()}` : 'Service indisponible',
+      subtext: shipments !== null
+        ? `${shipments.content.length} ${shipments.content.length > 1 ? 'dossiers chargés' : 'dossier chargé'} sur ${this.totalShipmentsCount()}`
+        : 'Service indisponible',
       badgeClass: 'bg-emerald-50 text-emerald-700',
       iconPath: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4',
       route: '/shipments',
@@ -256,7 +258,7 @@ export class DashboardComponent implements OnInit {
         {
           label: 'Véhicules disponibles',
           value: vehicles !== null ? String(availableVehicles) : '—',
-          subtext: vehicles !== null ? `Sur ${vehicles.length} véhicule(s) en flotte` : 'Service indisponible',
+          subtext: vehicles !== null ? `Sur ${vehicles.length} ${vehicles.length > 1 ? 'véhicules' : 'véhicule'} en flotte` : 'Service indisponible',
           badgeClass: 'bg-amber-50 text-amber-800',
           iconPath: 'M8 17a2 2 0 100 4 2 2 0 000-4zm10 0a2 2 0 100 4 2 2 0 000-4zM3 6h11v9H3V6zm11 3h4l3 3v3h-7V9z',
           route: '/vehicles',
@@ -265,7 +267,7 @@ export class DashboardComponent implements OnInit {
         {
           label: 'Chauffeurs actifs',
           value: drivers !== null ? String(activeDrivers) : '—',
-          subtext: drivers !== null ? `Sur ${drivers.length} chauffeur(s)` : 'Service indisponible',
+          subtext: drivers !== null ? `Sur ${drivers.length} ${drivers.length > 1 ? 'chauffeurs' : 'chauffeur'}` : 'Service indisponible',
           badgeClass: 'bg-slate-100 text-slate-700',
           iconPath: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197',
           route: '/drivers',
@@ -278,7 +280,7 @@ export class DashboardComponent implements OnInit {
       cards.push({
         label: 'Retards & Alertes',
         value: delays !== null ? String(unresolvedDelays) : '—',
-        subtext: delays !== null ? `${delays.length} alerte(s) enregistrée(s)` : 'Service indisponible',
+        subtext: delays !== null ? `${delays.length} ${delays.length > 1 ? 'alertes enregistrées' : 'alerte enregistrée'}` : 'Service indisponible',
         badgeClass: unresolvedDelays > 0 ? 'bg-rose-50 text-rose-700' : 'bg-emsi-soft text-emsi',
         iconPath: 'M12 9v4m0 4h.01M10.29 3.86l-7.4 12.82A1 1 0 003.75 18h16.5a1 1 0 00.86-1.32l-7.4-12.82a1 1 0 00-1.72 0z',
         route: '/tracking',
@@ -286,7 +288,7 @@ export class DashboardComponent implements OnInit {
       });
     }
     cards.push({
-        label: "Chiffre d'affaires",
+        label: this.isClient() ? 'Mes dépenses' : "Chiffre d'affaires",
         value: revenueLabel,
         subtext: revenueSubtext,
         badgeClass: 'bg-emsi-soft text-emsi',
@@ -370,7 +372,11 @@ export class DashboardComponent implements OnInit {
     if (!role) {
       return [];
     }
-    return this.allActions.filter((action) => action.roles.includes(role));
+    return this.allActions
+      .filter((action) => action.roles.includes(role))
+      .map((action) => (action.route === '/billing' && role === 'CLIENT'
+        ? { ...action, subtitle: 'Simulateur de frais et suivi de vos factures.' }
+        : action));
   });
 
   ngOnInit(): void {
