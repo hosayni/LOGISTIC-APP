@@ -1,6 +1,7 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { AuthService } from '../../../../core/services/auth.service';
 import {
   ComplianceStatus,
@@ -27,10 +28,11 @@ export type VehicleDetailTab = 'maintenance' | 'documents' | 'dvir' | 'tco';
   imports: [ReactiveFormsModule, DatePipe, DecimalPipe],
   templateUrl: './vehicles-page.component.html'
 })
-export class VehiclesPageComponent implements OnInit {
+export class VehiclesPageComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly vehicleService = inject(VehicleService);
   private readonly authService = inject(AuthService);
+  private readonly sanitizer = inject(DomSanitizer);
 
   readonly isAdmin = computed(() => this.authService.userRole() === 'ADMIN');
 
@@ -62,6 +64,13 @@ export class VehiclesPageComponent implements OnInit {
   readonly complianceStatus = signal<ComplianceStatus | null>(null);
   readonly loadingDocuments = signal(false);
   readonly selectedDocumentFile = signal<File | null>(null);
+  readonly selectedDocument = signal<VehicleDocument | null>(null);
+  readonly loadingDocumentPreview = signal(false);
+  readonly documentPreviewError = signal<string | null>(null);
+  readonly documentPreviewUrl = signal<SafeResourceUrl | null>(null);
+  readonly documentPreviewRawUrl = signal<string | null>(null);
+  readonly documentPreviewContentType = signal<string>('');
+  readonly documentPreviewFileName = signal<string>('document');
 
   // DVIR Inspections
   readonly inspections = signal<InspectionReport[]>([]);
@@ -132,6 +141,10 @@ export class VehiclesPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadVehicles();
+  }
+
+  ngOnDestroy(): void {
+    this.revokePreviewUrl();
   }
 
   loadVehicles(): void {
@@ -413,14 +426,95 @@ export class VehiclesPageComponent implements OnInit {
           if (doc.expired) {
             this.markVehicleMaintenanceLocally(vehicle);
           }
-          this.successMessage.set(`Document ${doc.docType} enregistré dans MinIO.`);
+          this.successMessage.set(`Document « ${this.documentTypeLabel(doc.docType)} » enregistré avec succès.`);
           this.loadDocumentsAndCompliance(vehicle.id);
         },
         error: (err) => {
           this.submitting.set(false);
-          this.errorMessage.set(err?.error?.message ?? "Erreur lors de l'upload du document.");
+          this.errorMessage.set(err?.error?.message ?? "Erreur lors de l'enregistrement du document.");
         }
       });
+  }
+
+  documentTypeLabel(type: VehicleDocumentType): string {
+    switch (type) {
+      case 'INSURANCE':
+        return 'Assurance';
+      case 'REGISTRATION':
+        return 'Carte grise';
+      case 'TECHNICAL_INSPECTION':
+        return 'Visite technique';
+    }
+  }
+
+  openDocumentDetail(doc: VehicleDocument): void {
+    this.revokePreviewUrl();
+    this.selectedDocument.set(doc);
+    this.loadingDocumentPreview.set(true);
+    this.documentPreviewError.set(null);
+    this.documentPreviewContentType.set('');
+    this.documentPreviewFileName.set(this.extractFileNameFromKey(doc.storageKey));
+
+    this.vehicleService.downloadDocument(doc.vehicleId, doc.id).subscribe({
+      next: (response) => {
+        const blob = response.body;
+        if (!blob) {
+          this.documentPreviewError.set('Fichier vide ou introuvable.');
+          this.loadingDocumentPreview.set(false);
+          return;
+        }
+        const contentType = response.headers.get('Content-Type') || blob.type || 'application/octet-stream';
+        const objectUrl = URL.createObjectURL(blob);
+        this.documentPreviewRawUrl.set(objectUrl);
+        this.documentPreviewContentType.set(contentType);
+        this.documentPreviewUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(objectUrl));
+        this.loadingDocumentPreview.set(false);
+      },
+      error: () => {
+        this.loadingDocumentPreview.set(false);
+        this.documentPreviewError.set("Impossible de charger l'aperçu du fichier.");
+      }
+    });
+  }
+
+  closeDocumentDetail(): void {
+    this.revokePreviewUrl();
+    this.selectedDocument.set(null);
+    this.documentPreviewError.set(null);
+  }
+
+  isPreviewPdf(): boolean {
+    return this.documentPreviewContentType().toLowerCase().includes('pdf');
+  }
+
+  isPreviewImage(): boolean {
+    return this.documentPreviewContentType().toLowerCase().startsWith('image/');
+  }
+
+  triggerDocumentDownload(): void {
+    const rawUrl = this.documentPreviewRawUrl();
+    if (!rawUrl) {
+      return;
+    }
+    const anchor = document.createElement('a');
+    anchor.href = rawUrl;
+    anchor.download = this.documentPreviewFileName();
+    anchor.click();
+  }
+
+  private revokePreviewUrl(): void {
+    const rawUrl = this.documentPreviewRawUrl();
+    if (rawUrl) {
+      URL.revokeObjectURL(rawUrl);
+    }
+    this.documentPreviewRawUrl.set(null);
+    this.documentPreviewUrl.set(null);
+  }
+
+  private extractFileNameFromKey(storageKey: string): string {
+    const lastSlash = storageKey.lastIndexOf('/');
+    const raw = lastSlash >= 0 ? storageKey.substring(lastSlash + 1) : storageKey;
+    return raw.length > 37 && raw.charAt(36) === '-' ? raw.substring(37) : raw;
   }
 
   documentBadgeClass(doc: VehicleDocument): string {

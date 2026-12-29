@@ -356,10 +356,10 @@
 
           @if (isAdmin()) {
             <form [formGroup]="documentForm" (ngSubmit)="submitDocument()" class="space-y-2.5 rounded-xl bg-slate-50 p-3.5 border border-slate-200">
-              <p class="text-xs font-semibold text-slate-700">Uploader un document (MinIO)</p>
+              <p class="text-xs font-semibold text-slate-700">Télécharger un document</p>
               <select formControlName="docType" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs">
                 @for (dt of documentTypes; track dt) {
-                  <option [value]="dt">{{ dt }}</option>
+                  <option [value]="dt">{{ documentTypeLabel(dt) }}</option>
                 }
               </select>
               <input formControlName="referenceNumber" type="text" placeholder="N° de référence (ex: INS-2026-01)"
@@ -374,10 +374,18 @@
                   <input formControlName="expiryDate" type="date" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs" />
                 </div>
               </div>
-              <input type="file" (change)="onDocumentFileSelected($event)" class="w-full text-xs text-slate-600" />
+              <input
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.xls,.xlsx,.txt,image/*,application/pdf"
+                (change)="onDocumentFileSelected($event)"
+                class="w-full text-xs text-slate-600"
+              />
+              <p class="text-[11px] text-slate-400">
+                Formats acceptés : PDF, images (PNG, JPG, WEBP), Word, Excel...
+              </p>
               <button type="submit" [disabled]="submitting() || documentForm.invalid"
                       class="w-full px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50">
-                {{ submitting() ? 'Upload...' : 'Enregistrer le document' }}
+                {{ submitting() ? 'Enregistrement...' : 'Enregistrer le document' }}
               </button>
             </form>
           }
@@ -389,15 +397,20 @@
               <p class="text-xs text-slate-500 text-center py-4">Aucun document réglementaire.</p>
             } @else {
               @for (doc of documents(); track doc.id) {
-                <div class="rounded-xl border border-slate-200 p-3 text-xs space-y-1">
+                <button
+                  type="button"
+                  (click)="openDocumentDetail(doc)"
+                  class="w-full text-left rounded-xl border border-slate-200 p-3 text-xs space-y-1 hover:border-emerald-300 hover:bg-emerald-50/30 transition cursor-pointer"
+                >
                   <div class="flex items-center justify-between gap-2">
-                    <span class="font-bold text-slate-800">{{ doc.docType }}</span>
+                    <span class="font-bold text-slate-800">{{ documentTypeLabel(doc.docType) }}</span>
                     <span class="px-2 py-0.5 rounded-full border text-[11px] font-semibold" [class]="documentBadgeClass(doc)">
                       {{ documentBadgeLabel(doc) }}
                     </span>
                   </div>
                   <p class="text-slate-600">Réf: {{ doc.referenceNumber }} &bull; Expire le {{ doc.expiryDate | date:'mediumDate' }}</p>
-                </div>
+                  <p class="text-[11px] font-medium text-emerald-700">Cliquer pour voir les détails et le fichier →</p>
+                </button>
               }
             }
           </div>
@@ -547,4 +560,97 @@
       </div>
     }
   </div>
+
+  <!-- Modal Détail & Aperçu du Document -->
+  @if (selectedDocument(); as doc) {
+    <div
+      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+      (click)="closeDocumentDetail()"
+    >
+      <div
+        class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200 bg-slate-50/70">
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-lg font-bold text-slate-900">{{ documentTypeLabel(doc.docType) }}</h3>
+              <span class="px-2.5 py-0.5 rounded-full border text-xs font-semibold" [class]="documentBadgeClass(doc)">
+                {{ documentBadgeLabel(doc) }}
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">
+              Réf : <span class="font-semibold text-slate-700">{{ doc.referenceNumber }}</span>
+              &bull; Fichier : <span class="font-mono text-slate-700">{{ documentPreviewFileName() }}</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            (click)="closeDocumentDetail()"
+            class="px-2.5 py-1 rounded-lg text-sm font-semibold text-slate-500 hover:bg-slate-200/70 hover:text-slate-800"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="px-6 py-3 grid grid-cols-2 sm:grid-cols-3 gap-3 border-b border-slate-100 text-xs">
+          <div>
+            <span class="block text-slate-400">Date d'émission</span>
+            <span class="font-semibold text-slate-800">{{ doc.issueDate | date:'mediumDate' }}</span>
+          </div>
+          <div>
+            <span class="block text-slate-400">Date d'expiration</span>
+            <span class="font-semibold text-slate-800">{{ doc.expiryDate | date:'mediumDate' }}</span>
+          </div>
+          <div class="col-span-2 sm:col-span-1 flex sm:justify-end items-center">
+            @if (documentPreviewRawUrl()) {
+              <button
+                type="button"
+                (click)="triggerDocumentDownload()"
+                class="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
+              >
+                Télécharger le fichier
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-auto p-4 bg-slate-100/70 min-h-[360px] flex items-center justify-center">
+          @if (loadingDocumentPreview()) {
+            <p class="text-sm text-slate-500">Chargement de l'aperçu du fichier...</p>
+          } @else if (documentPreviewError()) {
+            <div class="text-center space-y-2">
+              <p class="text-sm font-medium text-rose-600">{{ documentPreviewError() }}</p>
+            </div>
+          } @else if (isPreviewPdf() && documentPreviewUrl()) {
+            <iframe
+              [src]="documentPreviewUrl()"
+              class="w-full h-[520px] rounded-xl border border-slate-200 bg-white"
+              title="Aperçu du document PDF"
+            ></iframe>
+          } @else if (isPreviewImage() && documentPreviewRawUrl()) {
+            <img
+              [src]="documentPreviewRawUrl()"
+              [alt]="documentPreviewFileName()"
+              class="max-h-[520px] max-w-full rounded-xl border border-slate-200 shadow-sm object-contain bg-white"
+            />
+          } @else {
+            <div class="text-center space-y-3 p-6 bg-white rounded-xl border border-slate-200">
+              <p class="text-sm font-semibold text-slate-800">Aperçu non disponible pour ce format ({{ documentPreviewContentType() || 'fichier' }})</p>
+              <p class="text-xs text-slate-500">Vous pouvez télécharger le fichier pour l'ouvrir sur votre appareil.</p>
+              @if (documentPreviewRawUrl()) {
+                <button
+                  type="button"
+                  (click)="triggerDocumentDownload()"
+                  class="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                >
+                  Télécharger {{ documentPreviewFileName() }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  }
 </div>
