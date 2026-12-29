@@ -209,8 +209,20 @@ public class ShipmentServiceImpl implements ShipmentService {
             String trackingCode,
             Pageable pageable
     ) {
+        return getShipments(status, clientId, null, trackingCode, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ShipmentResponse> getShipments(
+            ShipmentStatus status,
+            Long clientId,
+            Long driverUserId,
+            String trackingCode,
+            Pageable pageable
+    ) {
         String normalizedCode = (trackingCode != null && !trackingCode.isBlank()) ? trackingCode.trim() : "";
-        return shipmentRepository.findByFilters(status, clientId, normalizedCode, pageable)
+        return shipmentRepository.findByFilters(status, clientId, driverUserId, normalizedCode, pageable)
                 .map(shipmentMapper::toResponse);
     }
 

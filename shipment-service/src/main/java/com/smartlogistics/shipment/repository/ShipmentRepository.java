@@ -26,13 +26,24 @@ public interface ShipmentRepository extends JpaRepository<Shipment, Long> {
             SELECT s FROM Shipment s
             WHERE (:status IS NULL OR s.status = :status)
               AND (:clientId IS NULL OR s.clientId = :clientId)
+              AND (:driverUserId IS NULL OR s.driverUserId = :driverUserId)
               AND (:trackingCode = '' OR LOWER(s.trackingCode) LIKE LOWER(CONCAT('%', :trackingCode, '%')))
             ORDER BY s.createdAt DESC
             """)
     Page<Shipment> findByFilters(
             @Param("status") ShipmentStatus status,
             @Param("clientId") Long clientId,
+            @Param("driverUserId") Long driverUserId,
             @Param("trackingCode") String trackingCode,
             Pageable pageable
     );
+
+    default Page<Shipment> findByFilters(
+            ShipmentStatus status,
+            Long clientId,
+            String trackingCode,
+            Pageable pageable
+    ) {
+        return findByFilters(status, clientId, null, trackingCode, pageable);
+    }
 }

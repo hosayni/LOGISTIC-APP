@@ -23,6 +23,10 @@ public interface ShipmentService {
 
     Page<ShipmentResponse> getShipments(ShipmentStatus status, Long clientId, String trackingCode, Pageable pageable);
 
+    default Page<ShipmentResponse> getShipments(ShipmentStatus status, Long clientId, Long driverUserId, String trackingCode, Pageable pageable) {
+        return getShipments(status, clientId, trackingCode, pageable);
+    }
+
     ShipmentResponse updateStatus(Long id, ShipmentStatus newStatus);
 
     ShipmentResponse updateStatus(Long id, StatusUpdateRequest request, String actorId);

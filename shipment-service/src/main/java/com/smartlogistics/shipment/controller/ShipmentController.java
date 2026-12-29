@@ -139,17 +139,24 @@ public class ShipmentController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @RequestHeader(value = "X-Client-Id", required = false) Long accountClientId
     ) {
         Long effectiveClientId = clientId;
+        Long effectiveDriverUserId = null;
         if ("CLIENT".equals(userRole)) {
             if (accountClientId == null) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé");
             }
             effectiveClientId = accountClientId;
+        } else if ("DRIVER".equals(userRole)) {
+            if (userId == null) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé");
+            }
+            effectiveDriverUserId = userId;
         }
         Pageable pageable = PageRequest.of(page, size);
-        return ResponseEntity.ok(shipmentService.getShipments(status, effectiveClientId, trackingCode, pageable));
+        return ResponseEntity.ok(shipmentService.getShipments(status, effectiveClientId, effectiveDriverUserId, trackingCode, pageable));
     }
 
     private void assertShipmentOwner(Long ownerClientId, String userRole, Long accountClientId) {

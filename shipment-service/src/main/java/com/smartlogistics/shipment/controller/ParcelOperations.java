@@ -84,7 +84,9 @@ public class ParcelOperations {
     @PostMapping("/scans")
     public ScanEvent scan(@Valid @RequestBody Scan input, @RequestHeader("X-User-Id") Long actor,
                           @RequestHeader("X-User-Role") String role) {
-        if (!"ADMIN".equals(role) && !("DRIVER".equals(role) && "DELIVERY_SCAN".equals(input.operation()))) throw new BusinessRuleException("Acces exploitation requis");
+        if (!"ADMIN".equals(role) && !("DRIVER".equals(role) && "DELIVERY_SCAN".equals(input.operation())))
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Acces exploitation requis");
         String code = input.parcelCode().trim().replaceFirst("^SLP:1:", "");
         if (!code.matches("PCL-[1-9][0-9]{0,17}")) throw new BusinessRuleException("Code colis invalide");
         Long id = Long.valueOf(code.substring(4));
@@ -164,7 +166,9 @@ public class ParcelOperations {
 
     @GetMapping("/scans/{parcelId}")
     public List<ScanEvent> history(@PathVariable Long parcelId, @RequestHeader("X-User-Role") String role) {
-        if (!"ADMIN".equals(role)) throw new BusinessRuleException("Acces exploitation requis");
+        if (!"ADMIN".equals(role))
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Acces exploitation requis");
         return em.createQuery("from ScanEvent where parcelId=:id order by scannedAt desc", ScanEvent.class)
                 .setParameter("id", parcelId).getResultList();
     }

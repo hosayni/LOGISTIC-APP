@@ -30,12 +30,23 @@
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           @if (!ownAccount) {
           <div>
-            <label class="mb-1 block text-xs font-semibold text-slate-700">Identifiant Client *</label>
-            <input
-              type="number"
-              formControlName="clientId"
-              class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
-            />
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Client *</label>
+            @if (clients().length > 0) {
+              <select
+                formControlName="clientId"
+                class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+              >
+                @for (c of clients(); track c.id) {
+                  <option [ngValue]="c.id">{{ c.fullName }} — {{ c.email }} (#{{ c.id }})</option>
+                }
+              </select>
+            } @else {
+              <input
+                type="number"
+                formControlName="clientId"
+                class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+              />
+            }
           </div>
           }
 
@@ -195,8 +206,8 @@
                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
                 />
               </div>
-              <div class="flex items-center justify-between gap-2 pb-1">
-                <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+              <div class="col-span-2 flex flex-wrap items-center justify-between gap-2 pb-1 sm:col-span-1">
+                <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 whitespace-nowrap">
                   <input
                     type="checkbox"
                     formControlName="fragile"
@@ -208,7 +219,7 @@
                   type="button"
                   (click)="removeParcel($index)"
                   [disabled]="parcels.length === 1"
-                  class="rounded px-2 py-1 text-xs font-semibold text-rose-700 bg-rose-50 disabled:opacity-40 cursor-pointer"
+                  class="shrink-0 rounded px-2 py-1 text-xs font-semibold text-rose-700 bg-rose-50 disabled:opacity-40 cursor-pointer"
                 >
                   Suppr.
                 </button>

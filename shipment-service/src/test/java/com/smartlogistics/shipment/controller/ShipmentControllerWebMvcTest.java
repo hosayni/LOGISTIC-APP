@@ -62,6 +62,26 @@ class ShipmentControllerWebMvcTest {
     }
 
     @Test
+    void driverListShouldFilterByDriverUserIdAndInvalidFormatReturns400() throws Exception {
+        when(shipmentService.getShipments(eq(null), eq(null), eq(3L), eq(null), any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+
+        mockMvc.perform(get("/api/shipments")
+                        .header("X-User-Role", "DRIVER")
+                        .header("X-User-Id", "3"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/shipments")
+                        .header("X-User-Role", "DRIVER"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/shipments/10/labels")
+                        .param("format", "PDF")
+                        .header("X-User-Role", "ADMIN"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void createShipment_shouldReturn201WithWeightFields() throws Exception {
         ShipmentRequest req = new ShipmentRequest(
                 1L, "Casablanca", "Rabat", Priority.EXPRESS, LocalDate.now().plusDays(2),

@@ -1,8 +1,10 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ShipmentService } from '../../services/shipment.service';
+import { ClientService } from '../../../clients/services/client.service';
+import { Client } from '../../../clients/models/client.model';
 import { AuthService } from '../../../../core/services/auth.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { PaymentMode, Priority, ShipmentQuoteResponse } from '../../models/shipment.model';
@@ -13,14 +15,16 @@ import { PaymentMode, Priority, ShipmentQuoteResponse } from '../../models/shipm
   imports: [CommonModule, ReactiveFormsModule, RouterLink],
   templateUrl: './shipment-form.component.html'
 })
-export class ShipmentFormComponent {
+export class ShipmentFormComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly shipmentService = inject(ShipmentService);
+  private readonly clientService = inject(ClientService, { optional: true });
   private readonly authService = inject(AuthService);
   readonly ownAccount = this.authService.currentUser()?.role === 'CLIENT';
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 
+  readonly clients = signal<Client[]>([]);
   readonly submitting = signal(false);
   readonly quoting = signal(false);
   readonly serverQuote = signal<ShipmentQuoteResponse | null>(null);
@@ -38,6 +42,20 @@ export class ShipmentFormComponent {
     estimatedDelivery: [''],
     parcels: this.fb.array([this.createParcelGroup()])
   });
+
+  ngOnInit(): void {
+    if (!this.ownAccount && this.clientService) {
+      this.clientService.getAll().subscribe({
+        next: (rows) => {
+          this.clients.set(rows);
+          if (rows.length > 0 && !rows.some((c) => c.id === this.form.controls.clientId.value)) {
+            this.form.controls.clientId.setValue(rows[0].id);
+          }
+        },
+        error: () => this.clients.set([])
+      });
+    }
+  }
 
   get parcels(): FormArray {
     return this.form.get('parcels') as FormArray;
