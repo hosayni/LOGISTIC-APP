@@ -87,6 +87,7 @@ public class ShipmentController {
         LabelGenerationService.DownloadedLabel downloaded = labelGenerationService.downloadLabel(id, format);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + downloaded.filename() + "\"")
+                .header("X-Document-Reference", downloaded.pdfReference())
                 .contentType(MediaType.parseMediaType(downloaded.contentType()))
                 .body(downloaded.content());
     }
