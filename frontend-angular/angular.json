@@ -53,7 +53,10 @@
               }
             ],
             "styles": [
-              "node_modules/leaflet/dist/leaflet.css", "src/styles.css"
+              "node_modules/leaflet/dist/leaflet.css",
+              "src/styles.css",
+              "src/signature.css",
+              "src/app/features/scan.component.css"
             ]
           },
           "configurations": {
@@ -93,7 +96,8 @@
               "buildTarget": "frontend-angular:build:production"
             },
             "development": {
-              "buildTarget": "frontend-angular:build:development"
+              "buildTarget": "frontend-angular:build:development",
+              "proxyConfig": "proxy.conf.json"
             }
           },
           "defaultConfiguration": "development"

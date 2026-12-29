@@ -1,5 +1,5 @@
 ﻿<main class="tracking">
-  <header class="brand"><div class="brand-mark"><app-tracking-icon name="truck" /></div><strong>SmartLogistics</strong><span>Suivi de livraison</span></header>
+  <header class="brand"><span class="brand-symbol"><img src="/smartlogistics-mark.svg" alt="" /></span><strong>Smart<span>Logistics</span></strong><span>Suivi de livraison</span></header>
   <section class="hero">
     <div><p class="hero-label"><app-tracking-icon name="box" /> Votre expédition</p><h1>Votre colis, en temps réel</h1></div>
     @if (view()) { <span class="connection" [class.connected]="connected()"><i></i>{{ connected() ? 'Connecté en direct' : 'Connexion en cours…' }}</span> }

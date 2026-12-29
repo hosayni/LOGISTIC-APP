@@ -38,6 +38,7 @@ export class TrackingSearchComponent {
   readonly summary = signal<ShipmentTrackingSummary | null>(null);
   readonly events = signal<TrackingEvent[]>([]);
   readonly gpsHistory = signal<GpsPosition[]>([]);
+  readonly gpsHistoryError = signal('');
   readonly statusLabels = TRACKING_STATUS_LABELS;
 
   constructor() {
@@ -57,6 +58,7 @@ export class TrackingSearchComponent {
     this.summary.set(null);
     this.events.set([]);
     this.gpsHistory.set([]);
+    this.gpsHistoryError.set('');
     this.searched.set(false);
     if (!code) {
       this.error.set('Veuillez saisir un code de suivi.');
@@ -104,8 +106,15 @@ export class TrackingSearchComponent {
   private loadGpsHistory(shipmentId: number): void {
     if (!this.authService.hasRole(['ADMIN'])) return;
     this.trackingService.getGpsHistory(shipmentId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: points => { if (this.summary()?.shipmentId === shipmentId) this.gpsHistory.set(points); },
-      error: () => { /* The current position remains available through the summary API. */ }
+      next: points => {
+        if (this.summary()?.shipmentId === shipmentId) {
+          this.gpsHistory.set(points);
+          this.gpsHistoryError.set('');
+        }
+      },
+      error: () => {
+        if (this.summary()?.shipmentId === shipmentId) this.gpsHistoryError.set('Historique GPS indisponible. La position actuelle provient du résumé.');
+      }
     });
   }
   share(): void {
@@ -142,6 +151,7 @@ export class TrackingSearchComponent {
     this.summary.set(null);
     this.events.set([]);
     this.gpsHistory.set([]);
+    this.gpsHistoryError.set('');
     this.publicLink.set('');
     this.shareMessage.set('');
     this.error.set('');

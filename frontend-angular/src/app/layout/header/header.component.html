@@ -1,35 +1,63 @@
-<header class="h-12 lg:h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4">
-  <div class="hidden lg:flex items-center gap-2.5">
-    <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
-    <span class="text-sm font-medium text-slate-600">En ligne</span>
+<header class="workspace-header">
+  <div class="header-leading">
+    <button
+      type="button"
+      class="nav-toggle"
+      aria-label="Ouvrir ou réduire la navigation"
+      title="Navigation"
+      (click)="toggleNavigation.emit()"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 6h16M4 12h16M4 18h16" />
+      </svg>
+    </button>
+    <div class="header-context">
+      <span>SMARTLOGISTICS</span>
+      <span class="header-separator">/</span>
+      <strong>Console opérations</strong>
+    </div>
   </div>
 
-  <span class="lg:hidden font-bold text-emsi">SL</span>
-  @if (currentUser(); as user) {
-    <div class="flex items-center gap-3 sm:gap-4">
-      <button
-        type="button"
-        (click)="theme.toggle()"
-        [attr.aria-label]="theme.dark() ? 'Mode clair' : 'Mode sombre'"
-        [attr.aria-pressed]="theme.dark()"
-        class="px-2.5 py-1.5 rounded-lg text-sm font-semibold text-slate-700 border border-slate-300 hover:bg-slate-100 transition-colors"
-      >
-        {{ theme.dark() ? '☀' : '☾' }}
-      </button>
-      <div class="text-right hidden sm:block">
-        <p class="text-sm font-semibold text-slate-800 leading-tight">{{ user.fullName }}</p>
-        <p class="text-xs text-slate-500">{{ user.email }}</p>
-      </div>
-      <span class="hidden sm:inline px-2.5 py-1 rounded-full text-xs font-semibold bg-emsi-soft text-emsi">
+  <div class="header-actions">
+    @if (currentUser(); as user) {
+      <span class="role-pill">
         {{ user.role === 'DRIVER' ? 'Chauffeur' : (user.role === 'ADMIN' ? 'Administrateur' : 'Client') }}
       </span>
-      <button
-        type="button"
-        (click)="logout()"
-        class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 border border-slate-300 hover:bg-slate-100 transition-colors cursor-pointer"
-      >
-        Déconnexion
+      <div class="header-user">
+        <span class="profile-avatar" aria-hidden="true">{{ user.fullName.substring(0, 1) }}</span>
+        <div class="header-user-copy">
+          <strong [attr.title]="user.fullName">{{ user.fullName }}</strong>
+          <span>{{ user.email }}</span>
+        </div>
+      </div>
+    }
+
+    <button
+      type="button"
+      (click)="theme.toggle()"
+      [attr.aria-label]="theme.dark() ? 'Activer le thème clair' : 'Activer le thème sombre'"
+      [attr.aria-pressed]="theme.dark()"
+      class="theme-toggle"
+      title="Changer de thème"
+    >
+      @if (theme.dark()) {
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+        </svg>
+      } @else {
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.7 8.7 0 1 0 20.5 14.2Z" />
+        </svg>
+      }
+    </button>
+
+    @if (currentUser()) {
+      <button type="button" (click)="logout()" class="logout-button" aria-label="Déconnexion" title="Déconnexion">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 17l5-5-5-5M15 12H3M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+        </svg>
+        <span>Quitter</span>
       </button>
-    </div>
-  }
+    }
+  </div>
 </header>

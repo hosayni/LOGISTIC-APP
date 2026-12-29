@@ -1,8 +1,8 @@
 :host  {
   display:block;
   min-height:100vh;
-  background:#f4f7f4;
-  color:#24372c;
+  background:var(--canvas);
+  color:var(--ink);
   font-variant-numeric:tabular-nums;
 }
 
@@ -17,7 +17,17 @@
   align-items:center;
   gap:.6rem;
   margin-bottom:1.25rem;
-  color:#385623;
+  color:var(--forest);
+}
+
+.brand .brand-symbol {
+  width:2.3rem;
+  height:2.3rem;
+  flex:none;
+}
+
+.brand strong span {
+  color:var(--accent);
 }
 
 .brand-mark {
@@ -37,9 +47,9 @@
   letter-spacing:-.02em;
 }
 
-.brand>span {
+.brand>span:last-child  {
   margin-left:auto;
-  color:#627569;
+  color:var(--muted);
   font-size:.8rem;
 }
 
@@ -50,8 +60,8 @@
   flex-wrap:wrap;
   gap:1rem;
   padding:1.5rem 1.6rem;
-  background:linear-gradient(115deg,#263f24,#456a34);
-  color:white;
+  background:var(--forest);
+  color:var(--ivory);
   border-radius:1.1rem;
   box-shadow:0 6px 22px #294a2b18;
 }
@@ -107,10 +117,10 @@
 }
 
 .metric,.panel  {
-  border:1px solid #e0e8e0;
+  border:1px solid var(--line);
   border-radius:1rem;
-  background:white;
-  box-shadow:0 3px 13px #25382a08;
+  background:var(--surface);
+  box-shadow:var(--shadow-card);
   padding:1rem;
   min-width:0;
 }
@@ -128,8 +138,8 @@
   width:2.4rem;
   height:2.4rem;
   border-radius:.72rem;
-  background:#eaf2e7;
-  color:#385623;
+  background:var(--accent-soft);
+  color:var(--accent);
   font-size:1.16rem;
 }
 
@@ -194,11 +204,11 @@
   display:flex;
   gap:.5rem;
   align-items:center;
-  background:#ffffffed;
+  background:var(--surface-raised);
   box-shadow:0 4px 12px #263c3022;
   padding:.6rem .75rem;
   border-radius:.75rem;
-  border:1px solid #e0e8e0;
+  border:1px solid var(--line);
 }
 
 .map-message strong {
@@ -214,7 +224,7 @@
 .timeline {
   margin-left:.75rem;
   padding-left:1.65rem;
-  border-left:2px solid #e2ebe2;
+  border-left:2px solid var(--line);
 }
 
 .timeline li {
@@ -236,14 +246,14 @@
   height:1.35rem;
   border-radius:50%;
   border:2px solid white;
-  background:#e5eee1;
-  color:#385623;
+  background:var(--accent-soft);
+  color:var(--accent);
   font-size:.75rem;
 }
 
 .current .timeline-icon {
-  background:#385623;
-  color:white;
+  background:var(--forest);
+  color:var(--ivory);
 }
 
 .timeline strong {
@@ -279,7 +289,7 @@
 }
 
 .loading {
-  background:white;
+  background:var(--surface);
   color:#65766b;
 }
 

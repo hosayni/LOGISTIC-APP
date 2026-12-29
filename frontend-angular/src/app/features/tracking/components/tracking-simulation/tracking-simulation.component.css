@@ -1,10 +1,10 @@
 :host  {
   display:block;
-  --green:#385623;
-  --ink:#192d25;
-  --muted:#64766c;
-  --line:#e1e8e2;
-  --soft:#f4f7f4;
+  --green:#102e26;
+  --ink:#19221f;
+  --muted:#68766e;
+  --line:#dfe3d9;
+  --soft:#f6f5ef;
 }
 
 .fleet-dashboard  {
@@ -54,7 +54,6 @@
   width:3rem;
   height:3rem;
   color:white;
-  background:linear-gradient(145deg,#496d36,#2c4a20);
   font-size:1.35rem;
   box-shadow:0 4px 12px #38562322;
 }
@@ -75,7 +74,7 @@
 .surface,.kpi  {
   border:1px solid var(--line);
   border-radius:1rem;
-  background:#fff;
+  background:var(--surface);
   box-shadow:0 3px 12px #253e2c08;
   min-width:0;
 }

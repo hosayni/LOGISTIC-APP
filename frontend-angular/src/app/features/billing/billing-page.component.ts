@@ -16,7 +16,7 @@ type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
   selector: 'app-billing-page',
   imports: [DecimalPipe, InvoicePanelComponent, CodPanelComponent, ReportsPanelComponent, TariffSimulatorComponent],
   template: `
-    <main class="space-y-6">
+    <main class="page-stack billing-page">
       <header class="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p class="text-xs font-bold uppercase tracking-[.18em] text-emsi">Pilotage financier</p>
@@ -26,21 +26,33 @@ type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
         <span class="rounded-full border border-emsi/15 bg-emsi-soft px-3 py-1.5 text-xs font-semibold text-emsi">Devise de référence · MAD</span>
       </header>
 
-      <section aria-label="Indicateurs financiers" [attr.aria-busy]="kpiLoading()" class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Indicateurs financiers" [attr.aria-busy]="kpiLoading()" class="billing-kpis">
         @if (kpiLoading()) {
           @for (card of [1, 2, 3, 4]; track card) {
-            <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-hidden="true">
+            <article class="billing-kpi" [class.billing-kpi-primary]="card === 1" aria-hidden="true">
               <div class="flex items-center justify-between"><div class="h-4 w-32 animate-pulse rounded bg-slate-100"></div><div class="h-9 w-9 animate-pulse rounded-xl bg-slate-100"></div></div>
               <div class="mt-4 h-7 w-36 animate-pulse rounded bg-slate-100"></div>
               <div class="mt-2 h-3 w-28 animate-pulse rounded bg-slate-100"></div>
             </article>
           }
+        } @else if (kpisUnavailable()) {
+          @for (card of [1, 2, 3, 4]; track card) {
+            <article class="billing-kpi billing-kpi-unavailable" [class.billing-kpi-primary]="card === 1" role="status">
+              <p>Indicateurs financiers</p>
+              <p>—</p>
+              <p>Service factures indisponible</p>
+            </article>
+          }
         } @else {
           @for (kpi of kpis(); track kpi.label) {
-            <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <article class="billing-kpi" [class.billing-kpi-primary]="kpi.label === 'Revenu total'">
               <div class="flex items-center justify-between">
                 <p class="text-sm font-medium text-slate-500">{{ kpi.label }}</p>
-                <span class="grid h-9 w-9 place-items-center rounded-xl bg-emsi-soft text-sm font-bold text-emsi">{{ kpi.icon }}</span>
+                <span class="billing-kpi-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path [attr.d]="kpi.iconPath" />
+                  </svg>
+                </span>
               </div>
               <p class="mt-3 text-2xl font-bold tabular-nums text-slate-900">{{ kpi.value | number:'1.0-2' }} <span class="text-sm font-semibold text-slate-500">{{ kpi.unit }}</span></p>
               <p class="mt-1 text-xs text-slate-400">{{ kpi.caption }}</p>
@@ -78,6 +90,7 @@ export class BillingPageComponent implements OnInit {
   readonly activeTab = signal<BillingTab>('tarif');
   readonly invoices = signal<Invoice[]>([]);
   readonly kpiLoading = signal(true);
+  readonly kpisUnavailable = signal(false);
   readonly codCollected = signal(0);
   readonly isAdmin = computed(() => this.auth.userRole() === 'ADMIN');
   readonly tabs: { id: BillingTab; label: string; adminOnly?: boolean }[] = [
@@ -93,10 +106,10 @@ export class BillingPageComponent implements OnInit {
     const paid = rows.filter((invoice) => invoice.status === 'PAID');
     const outstanding = rows.filter((invoice) => invoice.status === 'PENDING' || invoice.status === 'ISSUED' || invoice.status === 'OVERDUE');
     return [
-      { label: 'Revenu total', value: paid.reduce((sum, invoice) => sum + Number(invoice.totalTtc ?? invoice.amount ?? 0), 0), unit: 'MAD', icon: '↗', caption: 'Factures réglées' },
-      { label: 'Factures payées', value: paid.length, unit: '', icon: '✓', caption: 'Statut payé confirmé' },
-      { label: 'Impayés / en attente', value: outstanding.length, unit: '', icon: '…', caption: 'À suivre ou à relancer' },
-      { label: 'COD collecté', value: this.codCollected(), unit: 'MAD', icon: '◇', caption: 'Collectes enregistrées dans cette session' }
+      { label: 'Revenu total', value: paid.reduce((sum, invoice) => sum + Number(invoice.totalTtc ?? invoice.amount ?? 0), 0), unit: 'MAD', iconPath: 'M3 17l6-6 4 4 8-8M15 7h6v6', caption: 'Factures réglées' },
+      { label: 'Factures payées', value: paid.length, unit: '', iconPath: 'm5 12 4 4L19 6', caption: 'Statut payé confirmé' },
+      { label: 'Impayés / en attente', value: outstanding.length, unit: '', iconPath: 'M12 8v4l3 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20', caption: 'À suivre ou à relancer' },
+      { label: 'COD collecté', value: this.codCollected(), unit: 'MAD', iconPath: 'M5 3h14v18l-7-4-7 4V3zM9 8h6', caption: 'Collectes enregistrées dans cette session' }
     ];
   });
 
@@ -104,9 +117,15 @@ export class BillingPageComponent implements OnInit {
 
   refreshKpis(): void {
     this.kpiLoading.set(true);
+    this.kpisUnavailable.set(false);
     this.billing.getInvoices().subscribe({
-      next: (rows) => { this.invoices.set(rows); this.kpiLoading.set(false); },
-      error: () => { this.invoices.set([]); this.kpiLoading.set(false); this.toast.error('Service factures indisponible.'); }
+      next: (rows) => { this.invoices.set(rows); this.kpisUnavailable.set(false); this.kpiLoading.set(false); },
+      error: () => {
+        this.invoices.set([]);
+        this.kpisUnavailable.set(true);
+        this.kpiLoading.set(false);
+        this.toast.error('Service factures indisponible.');
+      }
     });
   }
 }

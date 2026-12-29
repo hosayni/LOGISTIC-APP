@@ -16,40 +16,7 @@ interface ParcelEvent {
 @Component({
   standalone: true,
   imports: [FormsModule],
-  template: `
-    <main class="mx-auto max-w-xl space-y-5 p-4 text-slate-900">
-      <h1 class="text-2xl font-bold">Scan des colis</h1>
-      <form (ngSubmit)="submit()" class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
-        <label>Op&eacute;ration
-          <select name="op" [(ngModel)]="operation">
-            @if (!driver) {
-            <option value="RECEIVE">R&eacute;ception au d&eacute;p&ocirc;t</option>
-            <option value="LOAD">Chargement</option>
-            <option value="HUB_RECEIVE">Arriv&eacute;e au hub</option>
-            }
-            <option value="DELIVERY_SCAN">Remise au destinataire</option>
-          </select>
-        </label>
-        <label>Centre <input name="hub" [(ngModel)]="hub" placeholder="CASA-01" required /></label>
-        @if (operation !== 'RECEIVE') {
-          <label>Tourn&eacute;e <input type="number" min="1" name="route" [(ngModel)]="route" required /></label>
-        }
-        <label>Code colis <input #field autofocus name="code" [(ngModel)]="code" placeholder="PCL-123" autocomplete="off" /></label>
-        <video #video playsinline muted [hidden]="!camera" class="w-full rounded-xl"></video>
-        <div class="flex gap-2">
-          <button class="bg-emerald-700 text-white" [disabled]="busy">Enregistrer</button>
-          <button type="button" (click)="toggleCamera()">Cam&eacute;ra</button>
-          @if (!driver) { <button type="button" (click)="history()">Historique</button> }
-        </div>
-        <p role="status" [class.text-red-700]="error()" [class.text-emerald-700]="!error()">{{message()}}</p>
-      </form>
-      @for (row of events(); track row.eventId) {
-        <div class="rounded-xl bg-white p-3">PCL-{{row.parcelId}} &middot; {{row.operation}} &middot; {{row.hub}}
-          <small class="block">{{row.scannedAt}}</small>
-        </div>
-      }
-    </main>`,
-  styles: ['label{display:block}input,select,button{padding:.7rem;border:1px solid #cbd5e1;border-radius:.75rem}input,select{display:block;width:100%}button{cursor:pointer}']
+  templateUrl: './scan.component.html'
 })
 export class ScanComponent implements OnDestroy {
   @ViewChild('field') field!: ElementRef<HTMLInputElement>;
@@ -69,7 +36,7 @@ export class ScanComponent implements OnDestroy {
   events = signal<ParcelEvent[]>([]);
 
   submit() {
-    const needsRoute = this.operation !== 'RECEIVE' && this.operation !== 'HUB_RECEIVE';
+    const needsRoute = this.operation !== 'RECEIVE';
     if (this.busy || !this.code.trim() || !this.hub.trim() || (needsRoute && !this.route)) {
       this.error.set(true);
       this.message.set('Completez les champs avant le scan.');
