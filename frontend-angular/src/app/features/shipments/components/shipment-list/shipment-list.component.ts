@@ -250,7 +250,7 @@ export class ShipmentListComponent implements OnInit {
     const confirmed = await this.confirmDialog.confirm({
       title: `Annuler l'expédition ${shipment.trackingCode} ?`,
       message:
-        "Cette action passera l'expédition au statut CANCELLED et notifiera le client via RabbitMQ.",
+        "Cette action passera l'expédition au statut Annulée et notifiera automatiquement le client.",
       confirmLabel: "Oui, annuler l'expédition",
       cancelLabel: 'Conserver',
       variant: 'danger'
@@ -333,6 +333,11 @@ export class ShipmentListComponent implements OnInit {
   copyLabelZpl(shipment: ShipmentResponse): void {
     this.shipmentService.downloadLabelZpl(shipment.id).subscribe({
       next: async (blob) => {
+        if (!navigator.clipboard?.writeText) {
+          this.triggerBlobDownload(blob, `label-${shipment.trackingCode}.zpl`);
+          this.toast.info('Presse-papiers indisponible sur HTTP : fichier ZPL téléchargé.');
+          return;
+        }
         try {
           const zpl = await blob.text();
           await navigator.clipboard.writeText(zpl);

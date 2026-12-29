@@ -40,6 +40,12 @@ export const routes: Routes = [
           import('./features/clients/clients.routes').then((m) => m.CLIENTS_ROUTES)
       },
       {
+        path: 'profile',
+        canActivate: [roleGuard(['CLIENT'])],
+        loadComponent: () =>
+          import('./features/clients/components/client-profile/client-profile.component').then((m) => m.ClientProfileComponent)
+      },
+      {
         path: 'shipments',
         canActivate: [roleGuard(['ADMIN', 'CLIENT', 'DRIVER'])],
         loadChildren: () =>

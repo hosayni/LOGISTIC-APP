@@ -198,7 +198,7 @@ export class InvoicePanelComponent implements OnInit {
   }
   simulate(invoice: Invoice): void {
     this.busyId.set(invoice.id); this.error.set(null);
-    this.billing.simulatePayment(invoice.id).subscribe({ next: () => { this.message.set('Webhook HMAC sandbox accepté · montant de démonstration : 0 MAD.'); this.busyId.set(null); this.load(); }, error: () => { this.error.set('La simulation sandbox est réservée à un administrateur ou le service est indisponible.'); this.busyId.set(null); } });
+    this.billing.simulatePayment(invoice.id).subscribe({ next: () => { this.message.set('Confirmation de test acceptée · montant de démonstration : 0 MAD.'); this.busyId.set(null); this.load(); }, error: () => { this.error.set('Ce test est réservé à un administrateur ou le service est indisponible.'); this.busyId.set(null); } });
   }
   private save(blob: Blob, filename: string): void { const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url); }
 }

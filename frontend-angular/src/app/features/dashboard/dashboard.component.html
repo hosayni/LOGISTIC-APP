@@ -14,7 +14,7 @@
               class="rounded-2xl border p-5 shadow-sm transition hover:shadow-md"
               [class]="link.route === '/drivers' ? 'bg-emsi text-white border-emsi hover:bg-emsi-dark' : 'bg-white border-slate-200 hover:border-emsi'"
             >
-              <h3 class="flex justify-between gap-2 font-bold">
+              <h3 class="flex justify-between gap-2 font-bold" [class.text-white]="link.route === '/drivers'">
                 {{ link.label }} <span aria-hidden="true">&rarr;</span>
               </h3>
               <p class="mt-2 text-sm leading-relaxed" [class]="link.route === '/drivers' ? 'text-white/90' : 'text-slate-600'">
@@ -128,7 +128,7 @@
         } @else if (shipmentsPage() === null) {
           <div class="dashboard-panel-body empty-panel" role="alert">
             <h3>Service expéditions indisponible</h3>
-            <p>Les statuts ne peuvent pas être affichés tant que le backend ne répond pas.</p>
+            <p>Les statuts ne peuvent pas être affichés tant que le service ne répond pas.</p>
           </div>
         } @else if (totalShipmentsCount() === 0) {
           <div class="dashboard-panel-body empty-panel">

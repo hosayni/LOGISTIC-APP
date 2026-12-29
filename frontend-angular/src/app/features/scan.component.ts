@@ -1,8 +1,10 @@
-import { Component, ElementRef, inject, OnDestroy, signal, ViewChild } from '@angular/core';
+import { Component, ElementRef, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
+import { catchError, of } from 'rxjs';
 import { AuthService } from '../core/services/auth.service';
+import { DriverService } from './drivers/services/driver.service';
 import { environment } from '../../environments/environment';
 
 interface ParcelEvent {
@@ -18,16 +20,35 @@ interface ParcelEvent {
   imports: [FormsModule],
   templateUrl: './scan.component.html'
 })
-export class ScanComponent implements OnDestroy {
+export class ScanComponent implements OnInit, OnDestroy {
   @ViewChild('field') field!: ElementRef<HTMLInputElement>;
   @ViewChild('video') video!: ElementRef<HTMLVideoElement>;
   private http = inject(HttpClient);
+  private auth = inject(AuthService);
+  private driverService = inject(DriverService);
   private url = environment.apiUrl + '/shipments/scans';
-  readonly driver = inject(AuthService).userRole() === 'DRIVER';
+  readonly driver = this.auth.userRole() === 'DRIVER';
+  readonly isSecureContext = typeof window !== 'undefined' ? window.isSecureContext : true;
   private params = inject(ActivatedRoute).snapshot.queryParamMap;
   operation = this.driver ? 'DELIVERY_SCAN' : this.params.get('operation') || 'RECEIVE';
   hub = this.params.get('hub') || '';
   route = Number(this.params.get('route')) || undefined;
+
+  ngOnInit(): void {
+    if (this.driver && (!this.hub || !this.route)) {
+      const email = this.auth.currentUser()?.email;
+      if (!email) return;
+      this.driverService.getDriverByEmail(email).pipe(catchError(() => of(null))).subscribe(profile => {
+        if (!profile) return;
+        this.driverService.getAssignmentsByDriver(profile.id).pipe(catchError(() => of([]))).subscribe(list => {
+          const active = list.find(m => m.status === 'ACTIVE');
+          if (!active) return;
+          if (!this.hub && active.originHub) this.hub = active.originHub;
+          if (!this.route && active.routePlanId) this.route = active.routePlanId;
+        });
+      });
+    }
+  }
   private pending?: {key: string; id: string};
   code = '';
   busy = false;

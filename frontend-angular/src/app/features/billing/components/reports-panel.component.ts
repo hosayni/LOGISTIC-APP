@@ -2,6 +2,7 @@ import { DatePipe, DecimalPipe, registerLocaleData } from '@angular/common';
 import localeFr from '@angular/common/locales/fr';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../core/services/auth.service';
 import { BillingService } from '../services/billing.service';
 import { DailyReport } from '../models/billing.model';
@@ -26,17 +27,20 @@ registerLocaleData(localeFr);
       }</div> }
       @else { <div class="rounded-2xl border border-dashed border-slate-300 p-9 text-center"><p class="font-semibold text-slate-700">Aucun rapport journalier disponible</p><p class="mt-1 text-sm text-slate-500">Générez le rapport du jour pour préparer son export.</p></div> }
 
-      <section class="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
-        <div class="flex items-start gap-3"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emsi text-sm font-bold text-white">HMAC</span><div><h3 class="font-bold text-slate-900">Test du webhook de paiement sandbox</h3><p class="mt-1 text-sm text-slate-500">Le service génère un événement de démonstration, le signe en HMAC-SHA256 avec le secret serveur, puis le valide sans prestataire payant.</p></div></div>
-        <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end"><label class="text-xs font-semibold text-slate-600">Identifiant de facture<input [(ngModel)]="invoiceId" type="number" min="1" class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm sm:w-56" /></label><button type="button" (click)="simulateWebhook()" [disabled]="!isAdmin() || webhookLoading() || !invoiceId" class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emsi disabled:cursor-not-allowed disabled:opacity-40">{{ webhookLoading() ? 'Signature et validation…' : 'Simuler le webhook signé · 0 MAD' }}</button></div>
-        @if (!isAdmin()) { <p class="mt-2 text-xs text-amber-700">La simulation requiert un compte administrateur.</p> }
-      </section>
+      @if (!isProduction) {
+        <section class="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+          <div class="flex items-start gap-3"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emsi text-xs font-bold text-white">DEV</span><div><h3 class="font-bold text-slate-900">Test de notification de paiement (développement)</h3><p class="mt-1 text-sm text-slate-500">Outil réservé à l'environnement de développement pour valider une facture à 0 MAD.</p></div></div>
+          <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end"><label class="text-xs font-semibold text-slate-600">Identifiant de facture<input [(ngModel)]="invoiceId" type="number" min="1" class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm sm:w-56" /></label><button type="button" (click)="simulateWebhook()" [disabled]="!isAdmin() || webhookLoading() || !invoiceId" class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emsi disabled:cursor-not-allowed disabled:opacity-40">{{ webhookLoading() ? 'Validation…' : 'Tester la confirmation · 0 MAD' }}</button></div>
+          @if (!isAdmin()) { <p class="mt-2 text-xs text-amber-700">Cette action requiert un compte administrateur.</p> }
+        </section>
+      }
     </div>
   `
 })
 export class ReportsPanelComponent implements OnInit {
   private readonly billing = inject(BillingService);
   private readonly auth = inject(AuthService);
+  readonly isProduction = environment.production;
   readonly reports = signal<DailyReport[]>([]);
   readonly loading = signal(true);
   readonly generating = signal(false);

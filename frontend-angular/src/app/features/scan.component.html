@@ -24,6 +24,11 @@
       </div>
 
       <form (ngSubmit)="submit()" class="scan-form" [attr.aria-busy]="busy">
+        @if (!isSecureContext) {
+          <p role="note" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            Connexion HTTP détectée : le scan caméra est bloqué par le navigateur. Utilisez la saisie manuelle ou une douchette USB.
+          </p>
+        }
         <label for="scan-operation">Opération</label>
         <select id="scan-operation" name="op" [(ngModel)]="operation">
           @if (!driver) {

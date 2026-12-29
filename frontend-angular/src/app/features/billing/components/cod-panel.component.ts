@@ -1,8 +1,15 @@
 import { DecimalPipe, DatePipe } from '@angular/common';
-import { Component, inject, output, signal } from '@angular/core';
+import { Component, OnInit, inject, output, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { BillingService } from '../services/billing.service';
+import { catchError, forkJoin, of } from 'rxjs';
+import { Client } from '../../clients/models/client.model';
+import { ClientService } from '../../clients/services/client.service';
+import { Driver } from '../../drivers/models/driver.model';
+import { DriverService } from '../../drivers/services/driver.service';
+import { ShipmentResponse } from '../../shipments/models/shipment.model';
+import { ShipmentService } from '../../shipments/services/shipment.service';
 import { CodCustodyEntry, MerchantRemittanceBatch } from '../models/billing.model';
+import { BillingService } from '../services/billing.service';
 
 @Component({
   standalone: true,
@@ -17,10 +24,31 @@ import { CodCustodyEntry, MerchantRemittanceBatch } from '../models/billing.mode
         <section class="rounded-2xl border border-slate-200 p-4 sm:p-5">
           <h3 class="font-bold text-slate-900">Enregistrer une collecte</h3>
           <form [formGroup]="form" (ngSubmit)="collect()" class="mt-4 grid gap-3 sm:grid-cols-2">
-            <label class="text-xs font-semibold text-slate-600">Numéro de suivi<input formControlName="trackingNumber" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal focus:border-emsi focus:outline-none" /></label>
-            <label class="text-xs font-semibold text-slate-600">ID expédition<input type="number" min="1" formControlName="shipmentId" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal focus:border-emsi focus:outline-none" /></label>
-            <label class="text-xs font-semibold text-slate-600">ID livreur<input type="number" min="1" formControlName="driverId" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal focus:border-emsi focus:outline-none" /></label>
+            @if (codShipments().length > 0) {
+              <label class="text-xs font-semibold text-slate-600 sm:col-span-2">Expédition COD
+                <select (change)="onShipmentPicked($event)" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal focus:border-emsi focus:outline-none">
+                  <option value="">Choisir une expédition COD…</option>
+                  @for (s of codShipments(); track s.id) {
+                    <option [value]="s.id">{{ s.trackingCode }} — {{ s.codAmount ?? 0 | number:'1.2-2' }} MAD</option>
+                  }
+                </select>
+              </label>
+            }
+            <label class="text-xs font-semibold text-slate-600">Numéro de suivi<input formControlName="trackingNumber" placeholder="SL-..." class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal focus:border-emsi focus:outline-none" /></label>
             <label class="text-xs font-semibold text-slate-600">Montant COD (MAD)<input type="number" min="0.01" step="0.01" formControlName="amount" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal focus:border-emsi focus:outline-none" /></label>
+            @if (drivers().length > 0) {
+              <label class="text-xs font-semibold text-slate-600 sm:col-span-2">Chauffeur
+                <select formControlName="driverId" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal focus:border-emsi focus:outline-none">
+                  <option value="">Choisir un chauffeur…</option>
+                  @for (d of drivers(); track d.id) {
+                    <option [value]="d.id">{{ d.fullName }} ({{ d.email }})</option>
+                  }
+                </select>
+              </label>
+            } @else {
+              <label class="text-xs font-semibold text-slate-600">ID livreur<input type="number" min="1" formControlName="driverId" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal focus:border-emsi focus:outline-none" /></label>
+              <label class="text-xs font-semibold text-slate-600">ID expédition<input type="number" min="1" formControlName="shipmentId" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal focus:border-emsi focus:outline-none" /></label>
+            }
             <button [disabled]="form.invalid || busy()" class="rounded-xl bg-emsi px-4 py-2.5 text-sm font-semibold text-white hover:bg-emsi-dark disabled:opacity-50 sm:col-span-2">{{ busy() ? 'Enregistrement…' : 'Confirmer la collecte' }}</button>
           </form>
         </section>
@@ -31,12 +59,12 @@ import { CodCustodyEntry, MerchantRemittanceBatch } from '../models/billing.mode
             <button type="button" (click)="handoverToDepot()" [disabled]="!current() || busy()" class="rounded-xl border border-slate-300 px-3 py-3 text-left text-sm font-semibold text-slate-700 hover:border-emsi hover:text-emsi disabled:opacity-40">01 · Livreur → coffre dépôt</button>
             <button type="button" (click)="depositToBank()" [disabled]="!depotEntry() || busy()" class="rounded-xl border border-slate-300 px-3 py-3 text-left text-sm font-semibold text-slate-700 hover:border-emsi hover:text-emsi disabled:opacity-40">02 · Coffre dépôt → banque</button>
           </div>
-          <p class="mt-3 rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">Aucun endpoint COD de consultation ou d’upload de reçu n’est exposé par le backend actuel. Les opérations affichées ici proviennent de la session en cours.</p>
+          <p class="mt-3 rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">Les opérations affichées ci-dessous correspondent à la session en cours. Les paiements COD réglés en ligne sont automatiquement crédités en banque.</p>
         </section>
       </div>
 
       <section class="rounded-2xl border border-slate-200 p-4 sm:p-5">
-        <div class="flex flex-wrap items-center justify-between gap-3"><div><h3 class="font-bold text-slate-900">Étapes de custody</h3><p class="mt-1 text-xs text-slate-500">Les remises sont archivées en entrées distinctes et immuables.</p></div><span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{{ entries().length }} événements</span></div>
+        <div class="flex flex-wrap items-center justify-between gap-3"><div><h3 class="font-bold text-slate-900">Étapes de garde</h3><p class="mt-1 text-xs text-slate-500">Les remises sont archivées en entrées distinctes et immuables.</p></div><span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{{ entries().length }} événements</span></div>
         @if (!entries().length) { <div class="mt-5 rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">Aucune opération dans cette session. Enregistrez une collecte pour commencer.</div> }
         @else { @for (item of entries(); track item.id) {
           <article class="mt-4 rounded-xl border border-slate-200 p-4">
@@ -54,12 +82,23 @@ import { CodCustodyEntry, MerchantRemittanceBatch } from '../models/billing.mode
       </section>
 
       <section class="rounded-2xl bg-slate-50 p-4 sm:p-5">
-        <div class="flex flex-wrap items-center justify-between gap-3"><div><h3 class="font-bold text-slate-900">Générer un lot de reversement marchand</h3><p class="mt-1 text-xs text-slate-500">Le backend vérifie que chaque suivi est déposé et n’a pas déjà été rapproché.</p></div></div>
+        <div class="flex flex-wrap items-center justify-between gap-3"><div><h3 class="font-bold text-slate-900">Générer un lot de reversement marchand</h3><p class="mt-1 text-xs text-slate-500">Le service vérifie que chaque suivi est déposé en banque et n’a pas déjà été rapproché.</p></div></div>
         <form [formGroup]="remittanceForm" (ngSubmit)="generateRemittance()" class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <label class="text-xs font-semibold text-slate-600">ID marchand<input type="number" formControlName="merchantId" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal" /></label>
+          @if (clients().length > 0) {
+            <label class="text-xs font-semibold text-slate-600">Client / Marchand
+              <select formControlName="merchantId" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal">
+                <option value="">Choisir un marchand…</option>
+                @for (c of clients(); track c.id) {
+                  <option [value]="c.id">{{ c.fullName }} ({{ c.email }})</option>
+                }
+              </select>
+            </label>
+          } @else {
+            <label class="text-xs font-semibold text-slate-600">ID marchand<input type="number" formControlName="merchantId" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal" /></label>
+          }
           <label class="text-xs font-semibold text-slate-600">Numéro de lot<input formControlName="batchNumber" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal" /></label>
           <label class="text-xs font-semibold text-slate-600">RIB · 24 chiffres<input maxlength="24" formControlName="bankRib24" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal" /></label>
-          <label class="text-xs font-semibold text-slate-600">Suivi déposé<input formControlName="trackingNumber" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal" /></label>
+          <label class="text-xs font-semibold text-slate-600">Suivi déposé<input formControlName="trackingNumber" placeholder="SL-..." class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal" /></label>
           <label class="text-xs font-semibold text-slate-600">Frais de livraison (MAD)<input type="number" min="0" step="0.01" formControlName="deliveryFee" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal" /></label>
           <label class="text-xs font-semibold text-slate-600">Frais RTO (MAD)<input type="number" min="0" step="0.01" formControlName="rtoFee" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal" /></label>
           <button [disabled]="remittanceForm.invalid || busy()" class="rounded-xl bg-emsi px-4 py-2.5 text-sm font-semibold text-white hover:bg-emsi-dark disabled:opacity-50 sm:col-span-2 xl:col-span-3">Créer le rapprochement COD</button>
@@ -69,10 +108,17 @@ import { CodCustodyEntry, MerchantRemittanceBatch } from '../models/billing.mode
     </div>
   `
 })
-export class CodPanelComponent {
+export class CodPanelComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly billing = inject(BillingService);
+  private readonly shipmentService = inject(ShipmentService);
+  private readonly driverService = inject(DriverService);
+  private readonly clientService = inject(ClientService);
+
   readonly codCollected = output<number>();
+  readonly codShipments = signal<ShipmentResponse[]>([]);
+  readonly drivers = signal<Driver[]>([]);
+  readonly clients = signal<Client[]>([]);
   readonly entries = signal<CodCustodyEntry[]>([]);
   readonly current = signal<CodCustodyEntry | null>(null);
   readonly depotEntry = signal<CodCustodyEntry | null>(null);
@@ -81,8 +127,47 @@ export class CodPanelComponent {
   readonly error = signal<string | null>(null);
   readonly message = signal<string | null>(null);
   readonly steps = [{ label: 'Collecte' }, { label: 'Coffre dépôt' }, { label: 'Banque' }, { label: 'Lot marchand' }];
-  readonly form = this.fb.nonNullable.group({ trackingNumber: ['', Validators.required], shipmentId: [1, [Validators.required, Validators.min(1)]], driverId: [1, [Validators.required, Validators.min(1)]], amount: [0, [Validators.required, Validators.min(0.01)]] });
-  readonly remittanceForm = this.fb.nonNullable.group({ merchantId: [1, [Validators.required, Validators.min(1)]], batchNumber: [`REM-${new Date().getFullYear()}-01`, Validators.required], bankRib24: ['', [Validators.required, Validators.pattern(/^\d{24}$/)]], trackingNumber: ['', Validators.required], deliveryFee: [0, [Validators.required, Validators.min(0)]], rtoFee: [0, [Validators.required, Validators.min(0)]] });
+  readonly form = this.fb.nonNullable.group({
+    trackingNumber: ['', Validators.required],
+    shipmentId: ['', [Validators.required, Validators.min(1)]],
+    driverId: ['', [Validators.required, Validators.min(1)]],
+    amount: [0, [Validators.required, Validators.min(0.01)]]
+  });
+  readonly remittanceForm = this.fb.nonNullable.group({
+    merchantId: ['', [Validators.required, Validators.min(1)]],
+    batchNumber: [`REM-${new Date().getFullYear()}-01`, Validators.required],
+    bankRib24: ['', [Validators.required, Validators.pattern(/^\d{24}$/)]],
+    trackingNumber: ['', Validators.required],
+    deliveryFee: [0, [Validators.required, Validators.min(0)]],
+    rtoFee: [0, [Validators.required, Validators.min(0)]]
+  });
+
+  ngOnInit(): void {
+    forkJoin({
+      shipments: this.shipmentService.getShipments({ page: 0, size: 100 }).pipe(catchError(() => of({ content: [] as ShipmentResponse[] }))),
+      drivers: this.driverService.getAllDrivers().pipe(catchError(() => of([] as Driver[]))),
+      clients: this.clientService.getAll().pipe(catchError(() => of([] as Client[])))
+    }).subscribe(({ shipments, drivers, clients }) => {
+      this.codShipments.set((shipments.content ?? []).filter(s => s.paymentMode === 'COD'));
+      this.drivers.set(drivers);
+      this.clients.set(clients);
+    });
+  }
+
+  onShipmentPicked(event: Event): void {
+    const id = Number((event.target as HTMLSelectElement).value);
+    const picked = this.codShipments().find(s => s.id === id);
+    if (!picked) return;
+    this.form.patchValue({
+      shipmentId: String(picked.id),
+      trackingNumber: picked.trackingCode,
+      amount: Number(picked.codAmount ?? 0)
+    });
+    this.remittanceForm.patchValue({
+      trackingNumber: picked.trackingCode,
+      merchantId: picked.clientId ? String(picked.clientId) : ''
+    });
+  }
 
   progress(item: CodCustodyEntry): number { return item.status === 'DEPOSITED' ? (this.batch()?.batchNumber ? 4 : 3) : item.status === 'HANDED_OVER' ? 2 : 1; }
   collect(): void {

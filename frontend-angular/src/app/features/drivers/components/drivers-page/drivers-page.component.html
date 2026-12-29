@@ -3,7 +3,9 @@
   <div class="flex flex-wrap gap-3 items-center justify-between">
     <div>
       <h1 class="text-2xl font-bold tracking-tight text-slate-900">
-        {{ isAdmin() ? 'Chauffeurs & Affectations' : profileOnly ? 'Mon profil' : showHistory() ? 'Historique' : 'Mes missions' }}
+        {{ isAdmin()
+          ? (activeTab() === 'assignments' || activeTab() === 'routes' ? 'Tournées & Affectations' : 'Gestion des chauffeurs')
+          : profileOnly ? 'Mon profil' : showHistory() ? 'Historique' : 'Mes missions' }}
       </h1>
       @if (isAdmin()) {
         <p class="text-sm text-slate-500 mt-1">Gérez les permis et les tournées de votre équipe.</p>
@@ -1127,14 +1129,19 @@
             </button>
           </div>
         } @else {
+          @if (!isSecureContext) {
+            <p role="note" class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+              Connexion HTTP détectée : la caméra en direct et le GPS sont bloqués par le navigateur. Utilisez le bouton « Prendre ou choisir une photo » ci-dessous.
+            </p>
+          }
+          <label class="w-full py-6 rounded-2xl border-2 border-dashed border-emsi/40 bg-emsi-soft/30 hover:border-emsi transition flex flex-col items-center gap-1.5 cursor-pointer text-center px-4">
+            <span class="text-sm font-semibold text-emsi">Prendre ou choisir une photo du colis</span>
+            <span class="text-xs text-slate-600">Compatible mobile &amp; HTTP (JPG, PNG, WEBP · max 5 Mo)</span>
+            <input type="file" accept="image/*" capture="environment" class="sr-only" (change)="onPodFileSelected($event)" />
+          </label>
           <button type="button" (click)="startCamera()" [disabled]="openingCamera()"
-                  class="w-full py-10 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 hover:border-emsi hover:bg-emsi-soft/30 transition flex flex-col items-center gap-2 cursor-pointer">
-            <svg class="h-10 w-10 text-emsi" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-            <span class="text-sm font-semibold text-slate-800">{{ openingCamera() ? 'Ouverture…' : 'Ouvrir la caméra' }}</span>
-            <span class="text-xs text-slate-500">Horodatage automatique sur la photo</span>
+                  class="w-full py-4 rounded-2xl border border-slate-200 bg-slate-50 hover:border-emsi hover:bg-emsi-soft/20 transition flex flex-col items-center gap-1 cursor-pointer">
+            <span class="text-xs font-semibold text-slate-700">{{ openingCamera() ? 'Ouverture…' : 'Ouvrir la caméra en direct (HTTPS / localhost)' }}</span>
           </button>
         }
 

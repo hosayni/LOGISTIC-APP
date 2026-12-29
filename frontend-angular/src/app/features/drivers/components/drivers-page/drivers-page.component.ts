@@ -46,6 +46,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   readonly currentUser = computed(() => this.authService.currentUser());
   readonly isAdmin = computed(() => this.authService.userRole() === 'ADMIN');
   readonly isDriver = computed(() => this.authService.userRole() === 'DRIVER');
+  readonly isSecureContext = typeof window !== 'undefined' ? window.isSecureContext : true;
 
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -1023,6 +1024,23 @@ export class DriversPageComponent implements OnInit, OnDestroy {
         }
       });
     }, 'image/png');
+  }
+
+  onPodFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      this.cameraError.set('L’image ne doit pas dépasser 5 Mo.');
+      return;
+    }
+    this.cameraError.set(null);
+    const prev = this.podPreviewUrl();
+    if (prev) URL.revokeObjectURL(prev);
+    this.selectedPodFile.set(file);
+    this.podPreviewUrl.set(URL.createObjectURL(file));
+    this.stopCamera();
   }
 
   onFailPhotoSelected(event: Event): void {

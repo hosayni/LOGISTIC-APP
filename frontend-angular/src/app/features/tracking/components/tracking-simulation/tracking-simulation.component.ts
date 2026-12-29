@@ -126,7 +126,7 @@ export class TrackingSimulationComponent implements AfterViewInit {
       void this.refreshFleet();
       this.notice.set('Expédition de démonstration créée.');
     } catch {
-      this.error.set('Création indisponible. Vérifiez le backend local et le mode démonstration.');
+      this.error.set('Création indisponible. Vérifiez le service de suivi et le mode démonstration.');
     } finally { this.busy.set(false); this.actionLoading.set(false); }
   }
 

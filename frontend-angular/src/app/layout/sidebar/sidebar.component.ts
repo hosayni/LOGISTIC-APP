@@ -45,7 +45,8 @@ export class SidebarComponent {
     { label: 'Scan des colis', route: '/scan', icon: ICONS.scan, roles: ['ADMIN'] },
     { label: 'Chauffeurs', route: '/drivers', icon: ICONS.drivers, roles: ['ADMIN'] },
     { label: 'Suivi Temps Réel', route: '/tracking', icon: ICONS.tracking, roles: ['ADMIN', 'CLIENT'] },
-    { label: 'Facturation', route: '/billing', icon: ICONS.billing, roles: ['ADMIN', 'CLIENT'] }
+    { label: 'Facturation', route: '/billing', icon: ICONS.billing, roles: ['ADMIN', 'CLIENT'] },
+    { label: 'Mon profil', route: '/profile', icon: ICONS.users, roles: ['CLIENT'] }
   ];
 
   readonly isDriver = computed(() => this.authService.userRole() === 'DRIVER');
@@ -75,7 +76,7 @@ export class SidebarComponent {
           { title: 'Vue générale', routes: ['/dashboard'] },
           { title: 'Opérations', routes: ['/shipments', '/tracking', '/dispatch', '/scan'] },
           { title: 'Flotte', routes: ['/vehicles', '/drivers'] },
-          { title: 'Gestion', routes: ['/clients', '/users', '/billing'] }
+          { title: 'Gestion', routes: ['/clients', '/users', '/billing', '/profile'] }
         ];
     return sections.map(section => ({
       title: section.title,
