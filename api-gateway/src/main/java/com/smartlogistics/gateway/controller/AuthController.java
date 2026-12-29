@@ -3,6 +3,7 @@ package com.smartlogistics.gateway.controller;
 import com.smartlogistics.gateway.dto.AuthResponse;
 import com.smartlogistics.gateway.dto.ClientAuthUserResponse;
 import com.smartlogistics.gateway.dto.ClientCreateUserRequest;
+import com.smartlogistics.gateway.dto.ClientUserStatusResponse;
 import com.smartlogistics.gateway.dto.GatewayErrorResponse;
 import com.smartlogistics.gateway.dto.LoginRequest;
 import com.smartlogistics.gateway.dto.LogoutRequest;
@@ -135,35 +136,66 @@ public class AuthController {
         String fullName = jwtService.extractFullName(presentedRefresh);
         String roleName = jwtService.extractRole(presentedRefresh);
 
-        Role role;
-        try {
-            role = Role.valueOf(roleName);
-        } catch (IllegalArgumentException | NullPointerException ex) {
-            return Mono.just(unauthorized("Rôle JWT invalide"));
+        if (userId == null) {
+            return Mono.just(unauthorized("Refresh token invalide (identifiant manquant)"));
         }
 
-        UserAccount user = new UserAccount(userId, fullName != null ? fullName : email, email, role);
-        String newAccessToken = jwtService.generateToken(user);
-        String newRefreshToken = jwtService.generateRefreshToken(user, familyId);
-        String newRefreshJti = jwtService.extractJti(newRefreshToken);
-        Duration refreshTtl = Duration.ofMillis(jwtService.getRefreshExpirationMs());
+        Duration remainingTtl = jwtService.extractRemainingTtl(presentedRefresh);
 
-        return tokenSessionService.rotateRefreshToken(oldJti, familyId, newRefreshJti, user.email(), refreshTtl)
-                .map(result -> switch (result) {
-                    case ROTATED -> ResponseEntity.ok()
-                            .<Object>body(new AuthResponse(
-                                    newAccessToken,
-                                    newRefreshToken,
-                                    jwtService.getExpirationMs() / 1000L,
-                                    user.id(),
-                                    user.email(),
-                                    user.fullName(),
-                                    user.role()
-                            ));
-                    case REUSE_DETECTED -> unauthorized(
-                            "Réutilisation d'un refresh token révoqué détectée : session invalidée"
-                    );
-                    case INVALID_OR_REVOKED -> unauthorized("Refresh token invalide ou révoqué");
+        return webClient.get()
+                .uri("/api/users/{id}", userId)
+                .retrieve()
+                .bodyToMono(ClientUserStatusResponse.class)
+                .flatMap(remoteUser -> {
+                    if (remoteUser == null || !Boolean.TRUE.equals(remoteUser.active())) {
+                        return tokenSessionService.revokeRefreshSession(oldJti, familyId, remainingTtl)
+                                .thenReturn(unauthorized("Compte désactivé ou introuvable"));
+                    }
+                    Role effectiveRole = remoteUser.role();
+                    if (effectiveRole == null) {
+                        return tokenSessionService.revokeRefreshSession(oldJti, familyId, remainingTtl)
+                                .thenReturn(unauthorized("Rôle utilisateur invalide"));
+                    }
+                    String effectiveEmail = remoteUser.email() != null ? remoteUser.email() : email;
+                    String effectiveName = remoteUser.fullName() != null
+                            ? remoteUser.fullName()
+                            : (fullName != null ? fullName : effectiveEmail);
+
+                    UserAccount user = new UserAccount(userId, effectiveName, effectiveEmail, effectiveRole);
+                    String newAccessToken = jwtService.generateToken(user);
+                    String newRefreshToken = jwtService.generateRefreshToken(user, familyId);
+                    String newRefreshJti = jwtService.extractJti(newRefreshToken);
+                    Duration refreshTtl = Duration.ofMillis(jwtService.getRefreshExpirationMs());
+
+                    return tokenSessionService.rotateRefreshToken(oldJti, familyId, newRefreshJti, user.email(), refreshTtl)
+                            .map(result -> switch (result) {
+                                case ROTATED -> ResponseEntity.ok()
+                                        .<Object>body(new AuthResponse(
+                                                newAccessToken,
+                                                newRefreshToken,
+                                                jwtService.getExpirationMs() / 1000L,
+                                                user.id(),
+                                                user.email(),
+                                                user.fullName(),
+                                                user.role()
+                                        ));
+                                case REUSE_DETECTED -> unauthorized(
+                                        "Réutilisation d'un refresh token révoqué détectée : session invalidée"
+                                );
+                                case INVALID_OR_REVOKED -> unauthorized("Refresh token invalide ou révoqué");
+                            });
+                })
+                .onErrorResume(WebClientResponseException.NotFound.class, ex ->
+                        tokenSessionService.revokeRefreshSession(oldJti, familyId, remainingTtl)
+                                .thenReturn(unauthorized("Compte désactivé ou introuvable")))
+                .onErrorResume(ex -> {
+                    log.error("Erreur lors de la vérification du compte #{} via client-service : {}", userId, ex.getMessage());
+                    return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                            .body(GatewayErrorResponse.of(
+                                    HttpStatus.SERVICE_UNAVAILABLE.value(),
+                                    "Service Unavailable",
+                                    "Service d'authentification temporairement indisponible"
+                            )));
                 });
     }
 

@@ -50,6 +50,15 @@ class AuthControllerTest {
                         .body(json)
                         .build());
             }
+            if (path.equals("/api/users/7")) {
+                String json = """
+                        {"id":7,"email":"alice@test.ma","fullName":"Alice Test","role":"CLIENT","active":true}
+                        """;
+                return Mono.just(ClientResponse.create(HttpStatus.OK)
+                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                        .body(json)
+                        .build());
+            }
             return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
         };
         WebClient.Builder webClientBuilder = WebClient.builder().exchangeFunction(stubExchange);
@@ -146,6 +155,56 @@ class AuthControllerTest {
 
         StepVerifier.create(authController.refresh(new RefreshTokenRequest(initial.refreshToken())))
                 .assertNext(resp -> assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED))
+                .verifyComplete();
+    }
+
+    @Test
+    void refreshShouldRejectDisabledUserAndRevokeSession() {
+        ResponseEntity<Object> loginResp = authController.login(new LoginRequest("alice@test.ma", "secret123")).block();
+        AuthResponse initial = (AuthResponse) loginResp.getBody();
+        assertThat(initial).isNotNull();
+
+        WebClient.Builder disabledBuilder = WebClient.builder().exchangeFunction(req -> {
+            if (req.url().getPath().equals("/api/users/7")) {
+                return Mono.just(ClientResponse.create(HttpStatus.OK)
+                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                        .body("{\"id\":7,\"email\":\"alice@test.ma\",\"fullName\":\"Alice Test\",\"role\":\"CLIENT\",\"active\":false}")
+                        .build());
+            }
+            return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+        });
+        AuthController disabledController = new AuthController(disabledBuilder, jwtService, tokenSessionService);
+
+        StepVerifier.create(disabledController.refresh(new RefreshTokenRequest(initial.refreshToken())))
+                .assertNext(resp -> assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED))
+                .verifyComplete();
+    }
+
+    @Test
+    void refreshShouldPropagateUpdatedRoleFromClientService() {
+        ResponseEntity<Object> loginResp = authController.login(new LoginRequest("alice@test.ma", "secret123")).block();
+        AuthResponse initial = (AuthResponse) loginResp.getBody();
+        assertThat(initial).isNotNull();
+
+        WebClient.Builder promotedBuilder = WebClient.builder().exchangeFunction(req -> {
+            if (req.url().getPath().equals("/api/users/7")) {
+                return Mono.just(ClientResponse.create(HttpStatus.OK)
+                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                        .body("{\"id\":7,\"email\":\"alice@test.ma\",\"fullName\":\"Alice Promoted\",\"role\":\"DRIVER\",\"active\":true}")
+                        .build());
+            }
+            return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+        });
+        AuthController promotedController = new AuthController(promotedBuilder, jwtService, tokenSessionService);
+
+        StepVerifier.create(promotedController.refresh(new RefreshTokenRequest(initial.refreshToken())))
+                .assertNext(resp -> {
+                    assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
+                    AuthResponse refreshed = (AuthResponse) resp.getBody();
+                    assertThat(refreshed).isNotNull();
+                    assertThat(refreshed.role()).isEqualTo(Role.DRIVER);
+                    assertThat(refreshed.fullName()).isEqualTo("Alice Promoted");
+                })
                 .verifyComplete();
     }
 }

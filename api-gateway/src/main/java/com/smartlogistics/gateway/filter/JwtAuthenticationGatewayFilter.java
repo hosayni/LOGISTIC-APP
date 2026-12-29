@@ -142,7 +142,9 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
                     })
                     .build();
 
-            if (role == Role.CLIENT && (path.startsWith("/api/shipments") || path.startsWith("/api/invoices"))) {
+            if (role == Role.CLIENT && (path.startsWith("/api/shipments")
+                    || path.startsWith("/api/invoices")
+                    || (path.startsWith("/api/tracking") && !path.startsWith("/api/tracking/public/")))) {
                 if (userId == null) return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, "Compte non lié");
                 return clientBuilder.clone().build().get().uri("http://client-service/api/clients/internal/user/{id}", userId)
                         .retrieve().bodyToMono(Long.class).timeout(java.time.Duration.ofSeconds(4))
@@ -176,18 +178,41 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         if (role == Role.ADMIN) {
             return true;
         }
-        if (path.startsWith("/api/shipments/") && (path.endsWith("/status")
-                || path.endsWith("/cod") || path.endsWith("/cancel") || path.contains("/returns/")
-                || path.endsWith("/bulk-import"))) return false;
+        if (path.equals("/api/shipments") || path.startsWith("/api/shipments/")) {
+            if (path.endsWith("/cancel")) {
+                return role == Role.CLIENT;
+            }
+            if (path.endsWith("/status") || path.endsWith("/cod")
+                    || path.contains("/returns/") || path.endsWith("/bulk-import")) {
+                return false;
+            }
+        }
         if (role == Role.DRIVER && path.startsWith("/api/shipments")
                 && method != HttpMethod.GET && !path.equals("/api/shipments/scans")) return false;
         if (path.startsWith("/api/assignments") && (path.equals("/api/assignments")
                 || path.endsWith("/reassign") || path.endsWith("/cancel"))) return false;
+        if (path.startsWith("/api/route-plans/dispatch")
+                || path.startsWith("/api/route-plans/optimize")
+                || path.matches("/api/route-plans/[^/]+/rescue")) {
+            return false;
+        }
         if (path.startsWith("/api/clients")) {
+            if (role != Role.CLIENT) {
+                return false;
+            }
+            if (method == HttpMethod.POST && path.equals("/api/clients/addresses/validate")) {
+                return true;
+            }
+            if (method == HttpMethod.PUT && path.matches("/api/clients/[0-9]+")) {
+                return true;
+            }
+            if (method == HttpMethod.POST && path.matches("/api/clients/[0-9]+/addresses")) {
+                return true;
+            }
             if (CLIENT_WRITE_METHODS.contains(method)) {
                 return false;
             }
-            return role == Role.CLIENT;
+            return true;
         }
         if (method == HttpMethod.POST && (path.equals("/api/tracking/events")
                 || path.matches("/api/tracking/shipment/[0-9]+/public-token"))) {

@@ -250,4 +250,83 @@ class JwtAuthenticationGatewayFilterTest {
         })).verifyComplete();
         assertThat(chained.get()).isTrue();
     }
+
+    @Test
+    void driverShouldBeBlockedFromDispatchOptimizeAndRescue() {
+        String driverToken = jwtService.generateToken(new UserAccount(3L, "Driver", "driver@test.ma", Role.DRIVER));
+
+        for (String path : new String[]{"/api/route-plans/dispatch", "/api/route-plans/optimize", "/api/route-plans/5/rescue"}) {
+            MockServerWebExchange ex = MockServerWebExchange.from(
+                    MockServerHttpRequest.post(path)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + driverToken)
+                            .build()
+            );
+            StepVerifier.create(filter.filter(ex, e -> Mono.empty())).verifyComplete();
+            assertThat(ex.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        }
+    }
+
+    @Test
+    void clientShouldCancelOwnShipmentAndManageOwnAddressesWhileDriverCannotCancel() {
+        String clientToken = jwtService.generateToken(new UserAccount(2L, "Client", "client@test.ma", Role.CLIENT));
+        String driverToken = jwtService.generateToken(new UserAccount(3L, "Driver", "driver@test.ma", Role.DRIVER));
+
+        org.springframework.web.reactive.function.client.WebClient.Builder stubClientBuilder =
+                org.springframework.web.reactive.function.client.WebClient.builder()
+                        .exchangeFunction(req -> Mono.just(
+                                org.springframework.web.reactive.function.client.ClientResponse.create(HttpStatus.OK)
+                                        .header(HttpHeaders.CONTENT_TYPE, org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
+                                        .body("42")
+                                        .build()));
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new JavaTimeModule());
+        JwtAuthenticationGatewayFilter scopedFilter =
+                new JwtAuthenticationGatewayFilter(jwtService, mapper, tokenSessionService);
+        org.springframework.test.util.ReflectionTestUtils.setField(scopedFilter, "clientBuilder", stubClientBuilder);
+
+        MockServerWebExchange clientCancel = MockServerWebExchange.from(
+                MockServerHttpRequest.put("/api/shipments/1/cancel")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + clientToken)
+                        .build()
+        );
+        AtomicBoolean cancelAllowed = new AtomicBoolean(false);
+        StepVerifier.create(scopedFilter.filter(clientCancel, e -> {
+            cancelAllowed.set(true);
+            assertThat(e.getRequest().getHeaders().getFirst("X-Client-Id")).isEqualTo("42");
+            return Mono.empty();
+        })).verifyComplete();
+        assertThat(cancelAllowed.get()).isTrue();
+
+        MockServerWebExchange driverCancel = MockServerWebExchange.from(
+                MockServerHttpRequest.put("/api/shipments/1/cancel")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + driverToken)
+                        .build()
+        );
+        StepVerifier.create(filter.filter(driverCancel, e -> Mono.empty())).verifyComplete();
+        assertThat(driverCancel.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        MockServerWebExchange addAddr = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/clients/1/addresses")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + clientToken)
+                        .build()
+        );
+        AtomicBoolean addrAllowed = new AtomicBoolean(false);
+        StepVerifier.create(filter.filter(addAddr, e -> {
+            addrAllowed.set(true);
+            return Mono.empty();
+        })).verifyComplete();
+        assertThat(addrAllowed.get()).isTrue();
+
+        MockServerWebExchange updateProfile = MockServerWebExchange.from(
+                MockServerHttpRequest.put("/api/clients/1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + clientToken)
+                        .build()
+        );
+        AtomicBoolean updateAllowed = new AtomicBoolean(false);
+        StepVerifier.create(filter.filter(updateProfile, e -> {
+            updateAllowed.set(true);
+            return Mono.empty();
+        })).verifyComplete();
+        assertThat(updateAllowed.get()).isTrue();
+    }
 }
