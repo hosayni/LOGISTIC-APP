@@ -11,6 +11,13 @@
     <div class="flex flex-wrap items-center gap-2.5">
       <button
         type="button"
+        (click)="printSettingsOpen.set(true)"
+        class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+      >
+        Paramètres d'impression
+      </button>
+      <button
+        type="button"
         (click)="openBulkImportModal()"
         class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
       >
@@ -232,6 +239,14 @@
                 <td class="px-4 py-3.5 text-right space-x-1.5 whitespace-nowrap">
                   <button
                     type="button"
+                    (click)="printLabel(shipment)"
+                    class="rounded-lg bg-emsi px-2.5 py-1 text-xs font-semibold text-white hover:bg-emsi-dark transition-colors cursor-pointer"
+                    [title]="'Imprimer selon les préférences du poste (' + printFormat() + ')'"
+                  >
+                    Imprimer
+                  </button>
+                  <button
+                    type="button"
                     (click)="downloadLabel(shipment)"
                     class="rounded-lg bg-emsi-soft px-2.5 py-1 text-xs font-semibold text-emsi hover:bg-emsi hover:text-white transition-colors cursor-pointer"
                   >
@@ -243,6 +258,14 @@
                     class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
                   >
                     ZPL
+                  </button>
+                  <button
+                    type="button"
+                    (click)="copyLabelZpl(shipment)"
+                    class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                    title="Copier le code ZPL pour imprimante thermique ou aperçu Labelary"
+                  >
+                    Copier ZPL
                   </button>
                   @if (canEditCod(shipment)) {
                     <button
@@ -648,6 +671,63 @@
           class="rounded-lg bg-emsi px-4 py-2 text-xs font-semibold text-white hover:bg-emsi-dark disabled:opacity-50 cursor-pointer"
         >
           {{ importingCsv() ? 'Importation...' : "Lancer l'import" }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Modale Paramètres d'impression universelle -->
+@if (printSettingsOpen()) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-5">
+      <div>
+        <h3 class="text-lg font-bold text-slate-900">Paramètres d'impression</h3>
+        <p class="mt-1 text-xs text-slate-500">
+          Configuration universelle enregistrée pour ce poste (compatible imprimante classique et thermique).
+        </p>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-700">Format d'étiquette par défaut</label>
+          <select
+            [ngModel]="printFormat()"
+            (ngModelChange)="printFormat.set($event)"
+            class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emsi focus:outline-none focus:ring-1 focus:ring-emsi"
+          >
+            <option value="PDF_4X6">PDF 4×6 (10×15 cm) — Universel (A4 / Thermique)</option>
+            <option value="ZPL_203DPI">ZPL 203 dpi — Thermique industriel (Zebra, TSC, Honeywell)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-700">Action du bouton « Imprimer »</label>
+          <select
+            [ngModel]="printMode()"
+            (ngModelChange)="printMode.set($event)"
+            class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emsi focus:outline-none focus:ring-1 focus:ring-emsi"
+          >
+            <option value="PRINT">Aperçu d'impression navigateur / Copier ZPL</option>
+            <option value="DOWNLOAD">Télécharger le fichier directement</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button
+          type="button"
+          (click)="printSettingsOpen.set(false)"
+          class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
+        >
+          Annuler
+        </button>
+        <button
+          type="button"
+          (click)="savePrintSettings()"
+          class="rounded-lg bg-emsi px-4 py-2 text-xs font-semibold text-white hover:bg-emsi-dark cursor-pointer"
+        >
+          Enregistrer
         </button>
       </div>
     </div>

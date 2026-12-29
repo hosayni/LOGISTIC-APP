@@ -44,6 +44,11 @@ export class ShipmentListComponent implements OnInit {
 
   readonly isAdmin = computed(() => this.authService.userRole() === 'ADMIN');
 
+  // Préférences d'impression universelle (sauvegardées par poste)
+  readonly printSettingsOpen = signal(false);
+  readonly printFormat = signal<'PDF_4X6' | 'ZPL_203DPI'>(this.loadPrintFormat());
+  readonly printMode = signal<'PRINT' | 'DOWNLOAD'>(this.loadPrintMode());
+
   readonly activeTab = signal<'shipments' | 'notifications'>('shipments');
 
   readonly shipments = signal<ShipmentResponse[]>([]);
@@ -277,6 +282,88 @@ export class ShipmentListComponent implements OnInit {
         this.toast.error("Impossible de télécharger l'étiquette ZPL.");
       }
     });
+  }
+
+  printLabel(shipment: ShipmentResponse): void {
+    if (this.printFormat() === 'ZPL_203DPI') {
+      if (this.printMode() === 'PRINT') {
+        this.copyLabelZpl(shipment);
+      } else {
+        this.downloadLabelZpl(shipment);
+      }
+      return;
+    }
+
+    if (this.printMode() === 'DOWNLOAD') {
+      this.downloadLabel(shipment);
+      return;
+    }
+
+    this.shipmentService.downloadLabelPdf(shipment.id).subscribe({
+      next: (blob) => {
+        const url = window.URL.createObjectURL(blob);
+        const popup = window.open(url, '_blank', 'noopener,noreferrer');
+        if (!popup) {
+          this.triggerBlobDownload(blob, `label-${shipment.trackingCode}.pdf`);
+          this.toast.info('Popup bloquée : étiquette PDF téléchargée à la place.');
+        } else {
+          this.toast.success(`Aperçu d'impression PDF ouvert pour ${shipment.trackingCode}.`);
+          window.setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
+        }
+      },
+      error: () => {
+        this.toast.error("Impossible d'ouvrir l'aperçu d'impression PDF.");
+      }
+    });
+  }
+
+  copyLabelZpl(shipment: ShipmentResponse): void {
+    this.shipmentService.downloadLabelZpl(shipment.id).subscribe({
+      next: async (blob) => {
+        try {
+          const zpl = await blob.text();
+          await navigator.clipboard.writeText(zpl);
+          this.toast.success(`Code ZPL ${shipment.trackingCode} copié dans le presse-papiers.`);
+        } catch {
+          this.triggerBlobDownload(blob, `label-${shipment.trackingCode}.zpl`);
+          this.toast.info('Copie impossible : fichier ZPL téléchargé à la place.');
+        }
+      },
+      error: () => {
+        this.toast.error("Impossible de récupérer le code ZPL.");
+      }
+    });
+  }
+
+  savePrintSettings(): void {
+    try {
+      localStorage.setItem(
+        'smartlogistics_print_prefs',
+        JSON.stringify({ format: this.printFormat(), mode: this.printMode() })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+    this.printSettingsOpen.set(false);
+    this.toast.success("Préférences d'impression enregistrées pour ce poste.");
+  }
+
+  private loadPrintFormat(): 'PDF_4X6' | 'ZPL_203DPI' {
+    try {
+      const saved = JSON.parse(localStorage.getItem('smartlogistics_print_prefs') ?? '{}');
+      return saved.format === 'ZPL_203DPI' ? 'ZPL_203DPI' : 'PDF_4X6';
+    } catch {
+      return 'PDF_4X6';
+    }
+  }
+
+  private loadPrintMode(): 'PRINT' | 'DOWNLOAD' {
+    try {
+      const saved = JSON.parse(localStorage.getItem('smartlogistics_print_prefs') ?? '{}');
+      return saved.mode === 'DOWNLOAD' ? 'DOWNLOAD' : 'PRINT';
+    } catch {
+      return 'PRINT';
+    }
   }
 
   private triggerBlobDownload(blob: Blob, filename: string): void {
