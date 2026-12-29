@@ -48,6 +48,7 @@ public class InvoiceIssuanceService {
             fallback.lineTotalHt=invoice.amount; fallback.vatRate=new BigDecimal("0.20"); invoiceLines.add(fallback);
         }
         calculateTotals(invoice, invoiceLines);
+        invoice.pdfReference = InvoicePdfService.resolvePdfReference(invoice);
         byte[] pdf = pdfService.generate(invoice, invoiceLines);
         invoice.pdfSha256Hash = sha256(pdf);
         invoice.pdfStorageKey = invoice.invoiceNumber + ".pdf";
@@ -80,6 +81,7 @@ public class InvoiceIssuanceService {
             creditLines.add(line);
         }
         calculateTotals(credit, creditLines);
+        credit.pdfReference = InvoicePdfService.resolvePdfReference(credit);
         credit = invoices.save(credit);
         for (InvoiceLineItem line : creditLines) { line.invoiceId=credit.id; lines.save(line); }
         byte[] pdf=pdfService.generate(credit, creditLines);
@@ -89,12 +91,19 @@ public class InvoiceIssuanceService {
     }
 
     public byte[] download(Long id) {
-        Invoice invoice=invoices.findById(id).orElseThrow(() -> new NoSuchElementException("Invoice not found"));
+        return downloadWithReference(id).content();
+    }
+
+    public DownloadedInvoicePdf downloadWithReference(Long id) {
+        Invoice invoice = invoices.findById(id).orElseThrow(() -> new NoSuchElementException("Invoice not found"));
         if (invoice.pdfStorageKey == null) throw new IllegalStateException("Invoice has not been issued");
-        try (var object=minio.getObject(GetObjectArgs.builder().bucket(BUCKET).object(invoice.pdfStorageKey).build())) {
-            return object.readAllBytes();
+        String pdfReference = InvoicePdfService.resolvePdfReference(invoice);
+        try (var object = minio.getObject(GetObjectArgs.builder().bucket(BUCKET).object(invoice.pdfStorageKey).build())) {
+            return new DownloadedInvoicePdf(pdfReference, object.readAllBytes());
         } catch (Exception e) { throw new IllegalStateException("Unable to download invoice PDF", e); }
     }
+
+    public record DownloadedInvoicePdf(String pdfReference, byte[] content) {}
 
     private void assignNumber(Invoice invoice) {
         int year=invoice.issuedAt.getYear(); String prefix=invoice.documentType == Invoice.DocumentType.CREDIT_NOTE ? "AVO" : "FAC";
