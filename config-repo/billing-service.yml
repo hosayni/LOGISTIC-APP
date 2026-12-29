@@ -48,3 +48,18 @@ billing:
     ice: ${BILLING_SELLER_ICE:001234567000089}
     if: ${BILLING_SELLER_IF:12345678}
     rc: ${BILLING_SELLER_RC:RC-CASA-2026-001}
+  payment:
+    simulation-enabled: ${PAYMENT_SIMULATION_ENABLED:true}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+billing:
+  seller:
+    ice: ${BILLING_SELLER_ICE:}
+    if: ${BILLING_SELLER_IF:}
+    rc: ${BILLING_SELLER_RC:}
+  payment:
+    simulation-enabled: ${PAYMENT_SIMULATION_ENABLED:true}

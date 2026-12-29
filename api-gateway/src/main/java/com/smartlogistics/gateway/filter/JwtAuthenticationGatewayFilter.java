@@ -166,7 +166,10 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
     }
 
     private boolean isInternalOnlyPath(String path) {
-        if (path.startsWith("/api/billing/internal/") || path.startsWith("/api/shipments/internal/") || path.startsWith("/api/clients/internal/")
+        if (path.startsWith("/api/billing/internal/")
+                || path.startsWith("/api/shipments/internal/")
+                || path.startsWith("/api/clients/internal/")
+                || path.startsWith("/api/drivers/internal/")
                 || path.startsWith("/api/billing/cod/internal/")) return true;
         return path.equals("/api/users/authenticate") || path.startsWith("/api/users/authenticate/");
     }

@@ -111,4 +111,34 @@ class DriverShiftServiceTest {
         assertThat(res.clockOutAt()).isNotNull();
         assertThat(driving.getEndedAt()).isNotNull();
     }
+
+    @Test
+    void computeTodayDrivingMinutes_shouldResetToZeroWhenOnlyYesterdayShiftsExist() {
+        when(driverShiftRepository.findByDriverIdAndClockInAtGreaterThanEqual(eq(1L), any(Instant.class)))
+                .thenReturn(List.of());
+
+        int todayMinutes = driverShiftService.computeTodayDrivingMinutes(1L);
+
+        assertThat(todayMinutes).isZero();
+        verifyNoInteractions(dutyStatusLogRepository);
+    }
+
+    @Test
+    void computeTodayDrivingMinutes_shouldSumCompletedAndOpenDrivingLogsForToday() {
+        Instant now = Instant.now();
+        DriverShift todayShift = DriverShift.builder().id(20L).driverId(1L).clockInAt(now.minusSeconds(7200)).build();
+        DutyStatusLog closedDriving = DutyStatusLog.builder()
+                .id(1L).shiftId(20L).dutyStatus(DutyStatus.DRIVING)
+                .startedAt(now.minusSeconds(5400)).endedAt(now.minusSeconds(3600)).build(); // 30 min
+        DutyStatusLog openDriving = DutyStatusLog.builder()
+                .id(2L).shiftId(20L).dutyStatus(DutyStatus.DRIVING)
+                .startedAt(now.minusSeconds(1200)).endedAt(null).build(); // 20 min
+
+        when(driverShiftRepository.findByDriverIdAndClockInAtGreaterThanEqual(eq(1L), any(Instant.class)))
+                .thenReturn(List.of(todayShift));
+        when(dutyStatusLogRepository.findByShiftIdInAndDutyStatus(List.of(20L), DutyStatus.DRIVING))
+                .thenReturn(List.of(closedDriving, openDriving));
+
+        assertThat(driverShiftService.computeTodayDrivingMinutes(1L, now)).isEqualTo(50);
+    }
 }

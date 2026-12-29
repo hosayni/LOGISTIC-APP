@@ -6,6 +6,7 @@ import { DatePipe } from '@angular/common';
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../../core/services/auth.service';
+import { ConfirmDialogService } from '../../../../core/services/confirm-dialog.service';
 import {
   Assignment,
   AssignmentStatus,
@@ -36,6 +37,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly driverService = inject(DriverService);
   private readonly authService = inject(AuthService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private cameraRequest = 0;
   readonly openingCamera = signal(false);
   private mediaStream: MediaStream | null = null;
@@ -542,6 +544,8 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   openCreateDriver(): void {
     this.clearMessages();
     this.editingDriverId.set(null);
+    this.driverForm.controls.userId.setValidators([Validators.required]);
+    this.driverForm.controls.userId.updateValueAndValidity();
     this.driverForm.reset({
       fullName: '',
       email: '',
@@ -561,6 +565,8 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   openEditDriver(driver: Driver): void {
     this.clearMessages();
     this.editingDriverId.set(driver.id);
+    this.driverForm.controls.userId.clearValidators();
+    this.driverForm.controls.userId.updateValueAndValidity();
     this.driverForm.reset({
       fullName: driver.fullName,
       userId: driver.userId != null ? String(driver.userId) : '',
@@ -1437,6 +1443,32 @@ export class DriversPageComponent implements OnInit, OnDestroy {
       case 'PENDING':
         return 'bg-slate-100 text-slate-600 border-slate-200';
     }
+  }
+
+  async cancelMission(assignment: Assignment): Promise<void> {
+    const confirmed = await this.confirmDialog.confirm({
+      title: `Annuler la mission #${assignment.id}`,
+      message: `Le chauffeur et le véhicule seront libérés et l'expédition #${assignment.shipmentId} reviendra en file d'attente (Créée ou Au dépôt selon son état de scan).`,
+      confirmLabel: 'Annuler la mission',
+      cancelLabel: 'Conserver',
+      variant: 'danger'
+    });
+    if (!confirmed) return;
+    this.submitting.set(true);
+    this.clearMessages();
+    this.driverService.cancelAssignment(assignment.id, 'Annulation par l’exploitation').subscribe({
+      next: () => {
+        this.submitting.set(false);
+        this.successMessage.set(`Mission #${assignment.id} annulée. Chauffeur et véhicule libérés.`);
+        this.refreshCurrentView();
+      },
+      error: (err) => {
+        this.submitting.set(false);
+        this.errorMessage.set(
+          this.extractErrorMessage(err, "Impossible d'annuler cette mission.")
+        );
+      }
+    });
   }
 
   rescue(planId: number, driver: string, vehicle: string) {

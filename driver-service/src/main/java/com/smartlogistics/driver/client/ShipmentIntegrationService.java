@@ -20,6 +20,23 @@ public class ShipmentIntegrationService {
 
     public String recipient(Long id) { return shipmentFeignClient.recipient(id); }
 
+    @CircuitBreaker(name = "shipmentService", fallbackMethod = "releaseAssignmentFallback")
+    @Retry(name = "shipmentService")
+    public String releaseAssignment(Long shipmentId) {
+        try {
+            return shipmentFeignClient.releaseAssignment(shipmentId);
+        } catch (FeignException.NotFound ex) {
+            log.warn("Expédition #{} introuvable lors de la libération d'affectation", shipmentId);
+            return null;
+        }
+    }
+
+    public String releaseAssignmentFallback(Long shipmentId, Throwable cause) {
+        log.warn("Fallback Resilience4j [shipmentService#releaseAssignment] pour shipmentId={} : {}",
+                shipmentId, cause.getMessage());
+        return null;
+    }
+
     @CircuitBreaker(name = "shipmentService", fallbackMethod = "getShipmentByIdFallback")
     @Retry(name = "shipmentService")
     public ShipmentDto getShipmentById(Long shipmentId) {

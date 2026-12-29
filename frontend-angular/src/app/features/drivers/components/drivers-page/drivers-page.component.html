@@ -138,13 +138,18 @@
 
       <form [formGroup]="driverForm" (ngSubmit)="submitDriver()" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div class="md:col-span-2 lg:col-span-3">
-          <label for="driverUserId" class="block text-xs font-semibold text-slate-700 mb-1.5">Compte utilisateur lié (rôle Chauffeur)</label>
+          <label for="driverUserId" class="block text-xs font-semibold text-slate-700 mb-1.5">
+            Compte utilisateur lié (rôle Chauffeur) {{ editingDriverId() ? '' : '*' }}
+          </label>
           <select id="driverUserId" formControlName="userId" (change)="onDriverUserSelect($event)" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emsi/25 focus:border-emsi">
-            <option value="">— Aucun compte lié (à associer plus tard) —</option>
+            <option value="">{{ editingDriverId() ? '— Conserver / aucun compte lié —' : '— Choisir un compte chauffeur obligatoire —' }}</option>
             @for (u of driverUsers(); track u.id) {
               <option [value]="u.id">{{ u.fullName }} — {{ u.email }} (#{{ u.id }})</option>
             }
           </select>
+          @if (!editingDriverId() && driverForm.controls.userId.touched && driverForm.controls.userId.invalid) {
+            <p class="mt-1 text-xs text-rose-600">Un compte utilisateur avec le rôle Chauffeur est obligatoire pour la création.</p>
+          }
         </div>
         <div>
           <label for="fullName" class="block text-xs font-semibold text-slate-700 mb-1.5">Nom complet *</label>
@@ -591,6 +596,10 @@
                         <button type="button" (click)="openFailModal(item)"
                                 class="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer">
                           Échec
+                        </button>
+                        <button type="button" (click)="cancelMission(item)" [disabled]="submitting()"
+                                class="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer">
+                          Annuler la mission
                         </button>
                         <button type="button" (click)="completeAssignment(item)"
                                 class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 cursor-pointer">

@@ -28,6 +28,12 @@ public class DriverController {
     private final DriverService driverService;
     private final AssignmentService assignmentService;
 
+    @GetMapping("/internal/by-user/{userId}")
+    @Operation(summary = "Endpoint interne : récupérer l'identifiant chauffeur à partir de son userId")
+    public ResponseEntity<Long> findInternalDriverIdByUserId(@PathVariable Long userId) {
+        return ResponseEntity.ok(driverService.getDriverByUserId(userId).id());
+    }
+
     @GetMapping("/me/assignments")
     @Operation(summary = "Lister les missions du chauffeur connecté (via X-User-Id)")
     public ResponseEntity<List<AssignmentResponse>> findMyAssignments(

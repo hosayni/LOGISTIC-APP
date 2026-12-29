@@ -17,6 +17,8 @@ public interface DriverService {
 
     DriverResponse getDriverByEmail(String email);
 
+    DriverResponse getDriverByUserId(Long userId);
+
     List<DriverResponse> getAvailableDrivers();
 
     DriverResponse updateDriver(Long id, DriverRequest request);

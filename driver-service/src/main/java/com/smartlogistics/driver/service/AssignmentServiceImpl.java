@@ -83,6 +83,9 @@ public class AssignmentServiceImpl implements AssignmentService {
     @Autowired(required = false)
     private OtpMailService otpMailService;
 
+    @Autowired(required = false)
+    private DriverShiftService driverShiftService;
+
     @Value("${pod.upload-dir:./uploads/epod}")
     private String podUploadDir = "./uploads/epod";
 
@@ -355,12 +358,13 @@ public class AssignmentServiceImpl implements AssignmentService {
         }
 
         if (assignment.getRoutePlanId() != null) readyPlan(assignment);
-        String revertStatus = (assignment.getOriginHub() != null && !assignment.getOriginHub().isBlank())
-                ? "AT_HUB"
-                : "CREATED";
-        if (shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), revertStatus) == null
-                && assignment.getRoutePlanId() != null)
-            throw new BusinessRuleException("Annulation mission impossible pour cette etape");
+        String releasedStatus = shipmentIntegrationService.releaseAssignment(assignment.getShipmentId());
+        if (releasedStatus == null) {
+            if (assignment.getRoutePlanId() != null) {
+                throw new BusinessRuleException("Annulation mission impossible : échec de libération côté expéditions");
+            }
+            shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), "CREATED");
+        }
         // Libérer le véhicule et le chauffeur
         if (lastMission(assignment)) {
             compensateVehicleRelease(assignment.getVehicleId());
@@ -496,7 +500,13 @@ public class AssignmentServiceImpl implements AssignmentService {
                     "Le permis du chauffeur '" + driver.getFullName() + "' est expiré depuis le " + driver.getLicenseExpiryDate()
             );
         }
-        if (driver.getRemainingDrivingMinutes() <= 0) {
+        int maxDriving = driver.getMaxDailyDrivingMinutes() != null
+                ? driver.getMaxDailyDrivingMinutes()
+                : Driver.DEFAULT_MAX_DAILY_DRIVING_MINUTES;
+        int usedToday = (driverShiftService != null && driver.getId() != null)
+                ? driverShiftService.computeTodayDrivingMinutes(driver.getId())
+                : (driver.getUsedDrivingMinutesToday() != null ? driver.getUsedDrivingMinutesToday() : 0);
+        if (maxDriving - usedToday <= 0) {
             throw new BusinessRuleException(
                     "Le chauffeur '" + driver.getFullName() + "' a épuisé son temps de conduite journalier (HOS)"
             );

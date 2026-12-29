@@ -65,15 +65,17 @@ public class ClientController {
     @Operation(summary = "Lister les clients actifs")
     public ResponseEntity<List<ClientResponse>> listActive(
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
+            @RequestHeader(value = "X-Client-Id", required = false) Long clientIdHeader,
             @RequestHeader(value = "X-User-Email", required = false) String userEmail
     ) {
         List<ClientResponse> all = clientService.getAllActiveClients();
         if ("CLIENT".equals(userRole)) {
-            if (userEmail == null || userEmail.isBlank()) {
+            if (userId == null && clientIdHeader == null && (userEmail == null || userEmail.isBlank())) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé");
             }
             return ResponseEntity.ok(all.stream()
-                    .filter(c -> c.email() != null && userEmail.equalsIgnoreCase(c.email()))
+                    .filter(c -> isOwnedByClient(c.id(), c.email(), userId, clientIdHeader, userEmail))
                     .toList());
         }
         return ResponseEntity.ok(all);
@@ -84,10 +86,12 @@ public class ClientController {
     public ResponseEntity<ClientResponse> fetchById(
             @PathVariable Long id,
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
+            @RequestHeader(value = "X-Client-Id", required = false) Long clientIdHeader,
             @RequestHeader(value = "X-User-Email", required = false) String userEmail
     ) {
         ClientResponse client = clientService.getClientById(id);
-        assertClientOwnership(client.email(), userRole, userEmail);
+        assertClientOwnership(client.id(), client.email(), userRole, userId, clientIdHeader, userEmail);
         return ResponseEntity.ok(client);
     }
 
@@ -97,15 +101,28 @@ public class ClientController {
             @PathVariable Long id,
             @Valid @RequestBody ClientRequest body,
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
+            @RequestHeader(value = "X-Client-Id", required = false) Long clientIdHeader,
             @RequestHeader(value = "X-User-Email", required = false) String userEmail
     ) {
+        ClientRequest effectiveBody = body;
         if ("CLIENT".equals(userRole)) {
-            assertClientOwnership(clientService.getClientById(id).email(), userRole, userEmail);
+            ClientResponse existing = clientService.getClientById(id);
+            assertClientOwnership(existing.id(), existing.email(), userRole, userId, clientIdHeader, userEmail);
+            // Un CLIENT ne peut modifier ni son email de rattachement ni son companyId B2B
+            effectiveBody = new ClientRequest(
+                    body.fullName(),
+                    existing.email(),
+                    body.phone(),
+                    body.notificationPreference(),
+                    body.defaultCountry(),
+                    existing.companyId()
+            );
         } else if ("DRIVER".equals(userRole)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action refusée");
         }
         log.info("Mise à jour client #{} par {}", id, userEmail);
-        return ResponseEntity.ok(clientService.updateClient(id, body));
+        return ResponseEntity.ok(clientService.updateClient(id, effectiveBody));
     }
 
     @DeleteMapping("/{id}")
@@ -129,10 +146,13 @@ public class ClientController {
             @PathVariable Long id,
             @Valid @RequestBody AddressRequest body,
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
+            @RequestHeader(value = "X-Client-Id", required = false) Long clientIdHeader,
             @RequestHeader(value = "X-User-Email", required = false) String userEmail
     ) {
         if ("CLIENT".equals(userRole)) {
-            assertClientOwnership(clientService.getClientById(id).email(), userRole, userEmail);
+            ClientResponse existing = clientService.getClientById(id);
+            assertClientOwnership(existing.id(), existing.email(), userRole, userId, clientIdHeader, userEmail);
         } else if ("DRIVER".equals(userRole)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action refusée");
         }
@@ -144,18 +164,47 @@ public class ClientController {
     public ResponseEntity<List<AddressResponse>> getAddresses(
             @PathVariable Long id,
             @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
+            @RequestHeader(value = "X-Client-Id", required = false) Long clientIdHeader,
             @RequestHeader(value = "X-User-Email", required = false) String userEmail
     ) {
         if ("CLIENT".equals(userRole)) {
-            assertClientOwnership(clientService.getClientById(id).email(), userRole, userEmail);
+            ClientResponse existing = clientService.getClientById(id);
+            assertClientOwnership(existing.id(), existing.email(), userRole, userId, clientIdHeader, userEmail);
         }
         return ResponseEntity.ok(clientService.getClientAddresses(id));
     }
 
-    private void assertClientOwnership(String ownerEmail, String userRole, String userEmail) {
-        if ("CLIENT".equals(userRole) && (userEmail == null || ownerEmail == null || !userEmail.equalsIgnoreCase(ownerEmail))) {
+    private void assertClientOwnership(
+            Long targetClientId,
+            String ownerEmail,
+            String userRole,
+            Long userId,
+            Long clientIdHeader,
+            String userEmail
+    ) {
+        if ("CLIENT".equals(userRole) && !isOwnedByClient(targetClientId, ownerEmail, userId, clientIdHeader, userEmail)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès interdit aux données d'un autre client");
         }
+    }
+
+    private boolean isOwnedByClient(
+            Long targetClientId,
+            String ownerEmail,
+            Long userId,
+            Long clientIdHeader,
+            String userEmail
+    ) {
+        if (userId != null && profiles != null) {
+            var linked = profiles.findByUserIdAndActiveTrue(userId);
+            if (linked.isPresent()) {
+                return linked.get().getId() != null && linked.get().getId().equals(targetClientId);
+            }
+        }
+        if (clientIdHeader != null && targetClientId != null) {
+            return clientIdHeader.equals(targetClientId);
+        }
+        return userEmail != null && ownerEmail != null && userEmail.equalsIgnoreCase(ownerEmail);
     }
 
     @PostMapping("/addresses/validate")

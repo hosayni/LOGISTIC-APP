@@ -9,19 +9,34 @@ import com.smartlogistics.driver.exception.DuplicateResourceException;
 import com.smartlogistics.driver.exception.ResourceNotFoundException;
 import com.smartlogistics.driver.mapper.DriverMapper;
 import com.smartlogistics.driver.repository.DriverRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class DriverServiceImpl implements DriverService {
 
     private final DriverRepository driverRepository;
     private final DriverMapper driverMapper;
+    private final DriverShiftService driverShiftService;
+
+    public DriverServiceImpl(DriverRepository driverRepository, DriverMapper driverMapper) {
+        this(driverRepository, driverMapper, null);
+    }
+
+    @Autowired
+    public DriverServiceImpl(
+            DriverRepository driverRepository,
+            DriverMapper driverMapper,
+            @Autowired(required = false) DriverShiftService driverShiftService
+    ) {
+        this.driverRepository = driverRepository;
+        this.driverMapper = driverMapper;
+        this.driverShiftService = driverShiftService;
+    }
 
     @Override
     @Transactional
@@ -43,26 +58,33 @@ public class DriverServiceImpl implements DriverService {
     @Override
     public List<DriverResponse> getAllDrivers() {
         return driverRepository.findAll().stream()
-                .map(driverMapper::toResponse)
+                .map(this::toDriverResponseWithDailyHos)
                 .toList();
     }
 
     @Override
     public DriverResponse getDriverById(Long id) {
-        return driverMapper.toResponse(findDriverOrThrow(id));
+        return toDriverResponseWithDailyHos(findDriverOrThrow(id));
     }
 
     @Override
     public DriverResponse getDriverByEmail(String email) {
         Driver driver = driverRepository.findByEmailIgnoreCase(email.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Chauffeur introuvable avec l'email : " + email));
-        return driverMapper.toResponse(driver);
+        return toDriverResponseWithDailyHos(driver);
+    }
+
+    @Override
+    public DriverResponse getDriverByUserId(Long userId) {
+        Driver driver = driverRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Aucun chauffeur lié au compte userId=" + userId));
+        return toDriverResponseWithDailyHos(driver);
     }
 
     @Override
     public List<DriverResponse> getAvailableDrivers() {
         return driverRepository.findByStatus(DriverStatus.AVAILABLE).stream()
-                .map(driverMapper::toResponse)
+                .map(this::toDriverResponseWithDailyHos)
                 .toList();
     }
 
@@ -98,16 +120,52 @@ public class DriverServiceImpl implements DriverService {
         int max = driver.getMaxDailyDrivingMinutes() != null
                 ? driver.getMaxDailyDrivingMinutes()
                 : Driver.DEFAULT_MAX_DAILY_DRIVING_MINUTES;
-        int used = driver.getUsedDrivingMinutesToday() != null
-                ? driver.getUsedDrivingMinutesToday()
-                : 0;
+        int used = resolveUsedMinutesToday(driver);
+        int remaining = Math.max(0, max - used);
         return new HosRemainingResponse(
                 driver.getId(),
                 driver.getFullName(),
                 max,
                 used,
-                driver.getRemainingDrivingMinutes()
+                remaining
         );
+    }
+
+    private DriverResponse toDriverResponseWithDailyHos(Driver driver) {
+        DriverResponse base = driverMapper.toResponse(driver);
+        if (driverShiftService == null || driver.getId() == null) {
+            return base;
+        }
+        int used = driverShiftService.computeTodayDrivingMinutes(driver.getId());
+        int max = base.maxDailyDrivingMinutes() != null
+                ? base.maxDailyDrivingMinutes()
+                : Driver.DEFAULT_MAX_DAILY_DRIVING_MINUTES;
+        int remaining = Math.max(0, max - used);
+        return new DriverResponse(
+                base.id(),
+                base.userId(),
+                base.fullName(),
+                base.email(),
+                base.phone(),
+                base.licenseNumber(),
+                base.licenseCategory(),
+                base.licenseClasses(),
+                base.licenseExpiryDate(),
+                base.licenseExpired(),
+                max,
+                used,
+                remaining,
+                base.status(),
+                base.createdAt(),
+                base.updatedAt()
+        );
+    }
+
+    private int resolveUsedMinutesToday(Driver driver) {
+        if (driverShiftService != null && driver.getId() != null) {
+            return driverShiftService.computeTodayDrivingMinutes(driver.getId());
+        }
+        return driver.getUsedDrivingMinutesToday() != null ? driver.getUsedDrivingMinutesToday() : 0;
     }
 
     private Driver findDriverOrThrow(Long id) {

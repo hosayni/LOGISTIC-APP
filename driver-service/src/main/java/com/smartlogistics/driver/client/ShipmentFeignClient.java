@@ -24,6 +24,9 @@ public interface ShipmentFeignClient {
     @GetMapping("/internal/{id}/recipient")
     String recipient(@PathVariable("id") Long id);
 
+    @org.springframework.web.bind.annotation.PostMapping("/internal/{id}/release-assignment")
+    String releaseAssignment(@PathVariable("id") Long id);
+
     @GetMapping("/{id}")
     ShipmentDto getShipmentById(@PathVariable("id") Long id);
 

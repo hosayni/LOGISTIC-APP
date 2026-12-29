@@ -1,6 +1,7 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../core/services/auth.service';
 import { BillingService } from '../services/billing.service';
 import { Invoice, OverdueBuckets, OverdueInvoice } from '../models/billing.model';
@@ -69,7 +70,9 @@ import { Invoice, OverdueBuckets, OverdueInvoice } from '../models/billing.model
                     <label class="cursor-pointer rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-emsi hover:text-emsi">Joindre le reçu<input class="sr-only" type="file" accept="application/pdf,image/*" (change)="upload($event, invoice)" /></label>
                     @if (isAdmin()) {
                       <button type="button" (click)="confirmPay(invoice)" [disabled]="busyId() === invoice.id" class="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">Confirmer paiement</button>
-                      <button type="button" (click)="simulate(invoice)" [disabled]="busyId() === invoice.id" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emsi">Simuler paiement (Démo)</button>
+                      @if (!isProduction) {
+                        <button type="button" (click)="simulate(invoice)" [disabled]="busyId() === invoice.id" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emsi">Simuler paiement (Démo)</button>
+                      }
                     }
                   }
                 </div></td>
@@ -99,6 +102,7 @@ export class InvoicePanelComponent implements OnInit {
   private readonly auth = inject(AuthService);
   readonly metricsChanged = output<void>();
   readonly isAdmin = () => this.auth.userRole() === 'ADMIN';
+  readonly isProduction = environment.production;
   readonly invoices = signal<Invoice[]>([]);
   readonly loading = signal(true);
   readonly overdueLoading = signal(true);

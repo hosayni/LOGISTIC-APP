@@ -249,6 +249,7 @@ services:
       - "127.0.0.1:8080:8080"
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SPRING_PROFILES_ACTIVE: prod
       EUREKA_URI: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URI: http://config-server:8888
       REDIS_HOST: redis
@@ -289,11 +290,15 @@ services:
       - "127.0.0.1:8081:8081"
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SPRING_PROFILES_ACTIVE: prod
       EUREKA_URI: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URI: http://config-server:8888
       CLIENT_DB_URL: jdbc:postgresql://postgres:5432/client_db
       CLIENT_DB_USER: ${POSTGRES_USER:-smartlogistics}
       CLIENT_DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis dans .env.prod}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Administrateur}
     depends_on:
       postgres:
         condition: service_healthy
@@ -322,6 +327,7 @@ services:
       - "127.0.0.1:8082:8082"
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SPRING_PROFILES_ACTIVE: prod
       EUREKA_URI: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URI: http://config-server:8888
       SHIPMENT_DB_URL: jdbc:postgresql://postgres:5432/shipment_db
@@ -369,6 +375,7 @@ services:
       - "127.0.0.1:8083:8083"
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SPRING_PROFILES_ACTIVE: prod
       EUREKA_URI: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URI: http://config-server:8888
       VEHICLE_DB_URL: jdbc:postgresql://postgres:5432/vehicle_db
@@ -407,6 +414,7 @@ services:
       - "127.0.0.1:8084:8084"
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SPRING_PROFILES_ACTIVE: prod
       EUREKA_URI: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URI: http://config-server:8888
       DRIVER_DB_URL: jdbc:postgresql://postgres:5432/driver_db
@@ -451,6 +459,7 @@ services:
       - "127.0.0.1:8085:8085"
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SPRING_PROFILES_ACTIVE: prod
       EUREKA_ENABLED: "true"
       EUREKA_URI: http://discovery-server:8761/eureka/
       DB_URL: jdbc:postgresql://postgres:5432/tracking_db
@@ -460,7 +469,7 @@ services:
       TRACKING_SHIPMENT_URL: http://shipment-service:8082
       TRACKING_DRIVER_ASSIGNMENT_CHECK: "true"
       TRACKING_DRIVER_URL: http://driver-service:8084
-      TRACKING_DEMO_ENABLED: "true"
+      TRACKING_DEMO_ENABLED: "false"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-smartlogistics}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD est requis dans .env.prod}
@@ -498,12 +507,16 @@ services:
       - "127.0.0.1:8086:8086"
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SPRING_PROFILES_ACTIVE: prod
       EUREKA_URI: http://discovery-server:8761/eureka/
       CONFIG_SERVER_URI: http://config-server:8888
       BILLING_DB_URL: jdbc:postgresql://postgres:5432/billing_db
       DB_USERNAME: ${POSTGRES_USER:-smartlogistics}
       DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis dans .env.prod}
       HMAC_WEBHOOK_SECRET: ${HMAC_WEBHOOK_SECRET:-}
+      PAYMENT_SIMULATION_ENABLED: ${PAYMENT_SIMULATION_ENABLED:-true}
+      DRIVER_SERVICE_URL: http://driver-service:8084
+      SHIPMENT_SERVICE_URL: http://shipment-service:8082
       MAIL_HOST: mailpit
       BILLING_RABBITMQ_ENABLED: "true"
       RABBITMQ_HOST: rabbitmq
@@ -514,9 +527,9 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-smartlogistics}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD est requis dans .env.prod}
       REPORTS_OUTPUT_DIR: /tmp/reports-output
-      BILLING_SELLER_ICE: ${BILLING_SELLER_ICE:-001234567000089}
-      BILLING_SELLER_IF: ${BILLING_SELLER_IF:-12345678}
-      BILLING_SELLER_RC: ${BILLING_SELLER_RC:-RC-CASA-2026-001}
+      BILLING_SELLER_ICE: ${BILLING_SELLER_ICE:?BILLING_SELLER_ICE (15 chiffres) est requis dans .env.prod}
+      BILLING_SELLER_IF: ${BILLING_SELLER_IF:?BILLING_SELLER_IF est requis dans .env.prod}
+      BILLING_SELLER_RC: ${BILLING_SELLER_RC:?BILLING_SELLER_RC est requis dans .env.prod}
     depends_on:
       postgres:
         condition: service_healthy

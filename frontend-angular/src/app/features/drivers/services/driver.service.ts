@@ -175,6 +175,14 @@ export class DriverService {
     return this.http.post<Assignment>(`${this.assignmentsUrl}/${id}/reassign`, payload);
   }
 
+  cancelAssignment(id: number, reason?: string): Observable<Assignment> {
+    return this.http.patch<Assignment>(
+      `${this.assignmentsUrl}/${id}/cancel`,
+      {},
+      { params: reason?.trim() ? { reason: reason.trim() } : {} }
+    );
+  }
+
   getAvailableVehicles(): Observable<AvailableVehicle[]> {
     return this.http.get<AvailableVehicle[]>(`${this.vehiclesUrl}/available`).pipe(
       catchError(() => of([]))

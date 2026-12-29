@@ -516,6 +516,7 @@ class AssignmentServiceImplTest {
         Driver driver = Driver.builder().id(1L).fullName("Driver 1").status(DriverStatus.ON_DELIVERY).build();
 
         when(assignmentRepository.findById(50L)).thenReturn(Optional.of(active));
+        when(shipmentIntegrationService.releaseAssignment(100L)).thenReturn("CREATED");
         when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
         when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
         when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -527,6 +528,7 @@ class AssignmentServiceImplTest {
         assertThat(cancelled.notes()).contains("Annulation client");
         assertThat(driver.getStatus()).isEqualTo(DriverStatus.AVAILABLE);
         verify(vehicleIntegrationService).updateVehicleStatus(10L, "AVAILABLE");
-        verify(shipmentIntegrationService).updateShipmentStatus(100L, "CREATED");
+        verify(shipmentIntegrationService).releaseAssignment(100L);
+        verify(shipmentIntegrationService, never()).updateShipmentStatus(anyLong(), anyString());
     }
 }

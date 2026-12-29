@@ -33,6 +33,27 @@ public class ParcelOperations {
         return shipment.getRecipientEmail();
     }
 
+    @PostMapping("/internal/{id}/release-assignment")
+    public String releaseAssignment(@PathVariable Long id) {
+        Shipment shipment = em.find(Shipment.class, id, LockModeType.PESSIMISTIC_WRITE);
+        if (shipment == null) {
+            throw new BusinessRuleException("Expédition introuvable #" + id);
+        }
+        boolean physicallyAtHub = shipment.getParcels() != null && shipment.getParcels().stream()
+                .anyMatch(p -> (p.getCurrentHub() != null && !p.getCurrentHub().isBlank())
+                        || "RECEIVE".equals(p.getLastOperation())
+                        || "HUB_RECEIVE".equals(p.getLastOperation()));
+        ShipmentStatus targetStatus = physicallyAtHub ? AT_HUB : CREATED;
+        shipment.setDriverUserId(null);
+        shipment.setRoutePlanId(null);
+        shipment.setOriginHub(null);
+        shipment.setDestinationHub(null);
+        if (shipment.getStatus() == ASSIGNED) {
+            shipments.updateStatus(id, targetStatus);
+        }
+        return targetStatus.name();
+    }
+
     @PostMapping("/internal/manifest")
     public void reserve(@Valid @RequestBody Manifest manifest) {
         for (Long id : manifest.shipmentIds().stream().sorted().toList()) {

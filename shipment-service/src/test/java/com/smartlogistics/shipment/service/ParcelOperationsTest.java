@@ -65,6 +65,31 @@ class ParcelOperationsTest {
         assertThrows(BusinessRuleException.class, () -> operations.reserve(manifest));
     }
 
+    @Test void releaseAssignmentReturnsCreatedWhenUnscannedAndAtHubWhenScanned() {
+        var em = mock(EntityManager.class);
+        var service = mock(ShipmentService.class);
+        var operations = new ParcelOperations(em, service);
+
+        var unscanned = Parcel.builder().id(10L).lastOperation(null).currentHub(null).build();
+        var sUnscanned = Shipment.builder().id(30L).status(ASSIGNED).routePlanId(7L)
+                .driverUserId(4L).originHub("CASA-01").parcels(List.of(unscanned)).build();
+        when(em.find(Shipment.class, 30L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(sUnscanned);
+
+        assertEquals("CREATED", operations.releaseAssignment(30L));
+        assertNull(sUnscanned.getDriverUserId());
+        assertNull(sUnscanned.getRoutePlanId());
+        assertNull(sUnscanned.getOriginHub());
+        verify(service).updateStatus(30L, CREATED);
+
+        var scanned = Parcel.builder().id(11L).lastOperation("RECEIVE").currentHub("CASA-01").build();
+        var sScanned = Shipment.builder().id(31L).status(ASSIGNED).routePlanId(8L)
+                .driverUserId(4L).originHub("CASA-01").parcels(List.of(scanned)).build();
+        when(em.find(Shipment.class, 31L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(sScanned);
+
+        assertEquals("AT_HUB", operations.releaseAssignment(31L));
+        verify(service).updateStatus(31L, AT_HUB);
+    }
+
     private ParcelOperations.Scan load(long parcel, long route) {
         return new ParcelOperations.Scan(UUID.randomUUID(), "SLP:1:PCL-"+parcel, "LOAD", "CASA", route);
     }

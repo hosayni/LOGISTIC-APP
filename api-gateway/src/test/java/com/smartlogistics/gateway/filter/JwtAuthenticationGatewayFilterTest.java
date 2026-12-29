@@ -329,4 +329,21 @@ class JwtAuthenticationGatewayFilterTest {
         })).verifyComplete();
         assertThat(updateAllowed.get()).isTrue();
     }
+
+    @Test
+    void internalDriverLookupShouldBeForbiddenExternallyEvenForAdmin() {
+        String adminToken = jwtService.generateToken(admin);
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/drivers/internal/by-user/3")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .build()
+        );
+        AtomicBoolean chained = new AtomicBoolean(false);
+        StepVerifier.create(filter.filter(exchange, ex -> {
+            chained.set(true);
+            return Mono.empty();
+        })).verifyComplete();
+        assertThat(chained.get()).isFalse();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
 }

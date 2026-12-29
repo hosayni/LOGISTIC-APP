@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 @Slf4j
@@ -21,6 +23,8 @@ import java.util.List;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class DriverShiftService {
+
+    public static final ZoneId CASABLANCA_ZONE = ZoneId.of("Africa/Casablanca");
 
     private final DriverRepository driverRepository;
     private final DriverShiftRepository driverShiftRepository;
@@ -126,13 +130,38 @@ public class DriverShiftService {
                 .toList();
     }
 
-    private void accumulateDrivingMinutes(Long driverId, long addedMinutes) {
-        if (addedMinutes <= 0) {
-            return;
+    public int computeTodayDrivingMinutes(Long driverId) {
+        return computeTodayDrivingMinutes(driverId, Instant.now());
+    }
+
+    public int computeTodayDrivingMinutes(Long driverId, Instant referenceNow) {
+        Instant startOfDay = LocalDate.now(CASABLANCA_ZONE).atStartOfDay(CASABLANCA_ZONE).toInstant();
+        List<DriverShift> todayShifts = driverShiftRepository.findByDriverIdAndClockInAtGreaterThanEqual(driverId, startOfDay);
+        if (todayShifts == null || todayShifts.isEmpty()) {
+            return 0;
         }
+        List<Long> shiftIds = todayShifts.stream().map(DriverShift::getId).toList();
+        List<DutyStatusLog> drivingLogs = dutyStatusLogRepository.findByShiftIdInAndDutyStatus(shiftIds, DutyStatus.DRIVING);
+        if (drivingLogs == null || drivingLogs.isEmpty()) {
+            return 0;
+        }
+        long totalMinutes = 0;
+        for (DutyStatusLog logEntry : drivingLogs) {
+            if (logEntry.getStartedAt() == null) {
+                continue;
+            }
+            Instant effectiveEnd = logEntry.getEndedAt() != null ? logEntry.getEndedAt() : referenceNow;
+            if (effectiveEnd.isAfter(logEntry.getStartedAt())) {
+                totalMinutes += Duration.between(logEntry.getStartedAt(), effectiveEnd).toMinutes();
+            }
+        }
+        return (int) Math.max(0, totalMinutes);
+    }
+
+    private void accumulateDrivingMinutes(Long driverId, long addedMinutes) {
         driverRepository.findById(driverId).ifPresent(driver -> {
-            int current = driver.getUsedDrivingMinutesToday() != null ? driver.getUsedDrivingMinutesToday() : 0;
-            driver.setUsedDrivingMinutesToday(current + (int) addedMinutes);
+            int computedToday = computeTodayDrivingMinutes(driverId);
+            driver.setUsedDrivingMinutesToday(computedToday > 0 ? computedToday : (int) Math.max(0, addedMinutes));
             driverRepository.save(driver);
         });
     }

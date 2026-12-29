@@ -89,3 +89,43 @@ Dans **GitHub → Settings → Secrets and variables → Actions** :
 2. Ajoutez la **Variable** de dépôt :
    - `ENABLE_AUTO_DEPLOY` = `true` (déclenche automatiquement le déploiement après chaque succès de `Docker Publish` sur `main`).
 3. Vous pouvez aussi lancer un déploiement à la demande depuis **Actions → Deploy to Production VM → Run workflow**.
+
+---
+
+## Mode d'exploitation actuel : HTTP sur adresse IP (sans nom de domaine)
+
+> **Décision projet :** la production tourne actuellement en **HTTP (`http://<IP_PUBLIQUE>`)** sans nom de domaine ni TLS/HTTPS.
+
+### Risques connus & acceptés temporairement
+- **Transit non chiffré :** les identifiants de connexion, jetons JWT, liens publics de suivi/paiement et données clients (emails, téléphones, adresses) circulent en clair entre le navigateur et la VM.
+- **API navigateur bloquées hors contexte sécurisé (`https://` ou `localhost`) :**
+  - Caméra temps réel (`navigator.mediaDevices.getUserMedia`) bloquée → utiliser le mode saisie manuelle / douchette USB pour le scan et `<input type="file" capture="environment">` pour la photo ePOD.
+  - Géolocalisation GPS navigateur (`navigator.geolocation`) bloquée.
+  - Presse-papiers (`navigator.clipboard.writeText`) bloqué → repli automatique en téléchargement de fichier `.zpl`.
+- **Recommandation future :** dès l'obtention d'un nom de domaine, activer Caddy + Let's Encrypt (Étapes 3 et 4 ci-dessus).
+
+---
+
+## Mise à jour des images Docker Hub (`latest`)
+
+`docker-compose.prod.yml` consomme les images pré-construites `${DOCKERHUB_USERNAME}/smartlogistics-<service>:latest`. Tant que de nouvelles images ne sont pas construites et publiées sur Docker Hub, la VM continue d'exécuter l'ancien code.
+
+1. **Via GitHub Actions (recommandé) :** après validation et push sur `main`, le workflow `.github/workflows/docker-publish.yml` construit et pousse les 10 images vers Docker Hub (ou déclenchement manuel via `workflow_dispatch`).
+2. **Manuellement (si besoin) :**
+   ```bash
+   docker login
+   export DOCKERHUB_USERNAME=<votre_compte>
+   for svc in config-server discovery-server api-gateway client-service shipment-service vehicle-service driver-service tracking-service billing-service frontend-angular; do
+     docker build -t "$DOCKERHUB_USERNAME/smartlogistics-$svc:latest" "./$svc"
+     docker push "$DOCKERHUB_USERNAME/smartlogistics-$svc:latest"
+   done
+   ```
+3. **Sur la VM de production (après publication des images) :**
+   ```bash
+   cd /opt/smartlogistics
+   git fetch origin main && git reset --hard origin/main
+   # Renseigner BOOTSTRAP_ADMIN_*, BILLING_SELLER_*, PAYMENT_SIMULATION_ENABLED dans .env.prod
+   docker compose -f docker-compose.prod.yml --env-file .env.prod pull
+   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans
+   ```
+
