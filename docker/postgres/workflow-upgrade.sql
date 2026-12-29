@@ -36,6 +36,8 @@ BEGIN;
 ALTER TABLE route_plans ADD COLUMN IF NOT EXISTS vehicle_awaiting_maintenance bigint,
     ADD COLUMN IF NOT EXISTS manifest_pending boolean,
     ADD COLUMN IF NOT EXISTS rescue_previous_user bigint;
+ALTER TABLE route_plans DROP CONSTRAINT IF EXISTS route_plans_status_check,
+    ADD CONSTRAINT route_plans_status_check CHECK (status IN ('PENDING','SOLVING','OPTIMIZED','DISPATCHED','COMPLETED'));
 COMMIT;
 
 \connect client_db
