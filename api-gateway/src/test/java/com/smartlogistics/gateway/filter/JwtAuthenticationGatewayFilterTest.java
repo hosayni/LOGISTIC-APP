@@ -42,6 +42,18 @@ class JwtAuthenticationGatewayFilterTest {
     }
 
     @Test
+    void planningAndDispatchRequireAnAdministrator() {
+        var token = jwtService.generateToken(new UserAccount(3L, "Driver", "driver@test.ma", Role.DRIVER));
+        for (String path : new String[]{"/api/route-plans/dispatch", "/api/route-plans/hubs",
+                "/api/shipments/planning", "/api/shipments/planning/1/review"}) {
+            var exchange = MockServerWebExchange.from(MockServerHttpRequest.post(path)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token).build());
+            StepVerifier.create(filter.filter(exchange, ex -> Mono.empty())).verifyComplete();
+            assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        }
+    }
+
+    @Test
     void filterShouldRejectBlacklistedJtiWith401() {
         String token = jwtService.generateToken(admin);
         String jti = jwtService.extractJti(token);

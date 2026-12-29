@@ -18,6 +18,13 @@ class DispatchServiceTest {
     private final VehicleDto truck = new VehicleDto(1L,"A","A","B","C","TRUCK",1000d,8d,"AVAILABLE");
     private final ShipmentDto first = new ShipmentDto(1L,"A","CREATED",700d,6.5);
 
+    @Test void modeAndVehicleMustMatchEvenForManualDispatch() {
+        DispatchService.checkMode("VAN", null);
+        DispatchService.checkMode("TRUCK", "RABAT-01");
+        assertThrows(BusinessRuleException.class, () -> DispatchService.checkMode("TRUCK", null));
+        assertThrows(BusinessRuleException.class, () -> DispatchService.checkMode("VAN", "RABAT-01"));
+    }
+
     @Test void cumulativeLimits() {
         var exact = new ShipmentDto(2L,"B","CREATED",300d,1.5);
         assertEquals(8d, DispatchService.capacity(truck, List.of(first, exact)).volumeM3());
@@ -38,10 +45,11 @@ class DispatchServiceTest {
         Driver driver = Driver.builder().id(1L).userId(3L).status(DriverStatus.AVAILABLE).build();
         when(em.find(Driver.class, 1L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(driver);
         when(eligibility.eligibleVehicle(driver, 1L)).thenReturn(truck);
-        when(shipments.getShipmentById(50L)).thenReturn(
-                new ShipmentDto(50L, "SL-50", "CREATED", 10d, 0.2d, "PREPAID", null, "UNPAID"));
+        HubDirectory hubs = mock(HubDirectory.class);
+        when(shipments.selected(List.of(50L))).thenReturn(List.of(
+                new ShipmentFeignClient.Candidate(50L, "STANDARD", 10d, 0.2d, "CASA-01", null, null, null, "PREPAID", "UNPAID")));
 
-        DispatchService service = new DispatchService(em, eligibility, assignments, vehicles, shipments, attempts);
+        DispatchService service = new DispatchService(em, hubs, eligibility, assignments, vehicles, shipments, attempts);
         var req = new DispatchController.Request(1L, 1L, List.of(50L), "CASA-01", null, null);
         assertThrows(BusinessRuleException.class, () -> service.create(req));
         verify(em, never()).persist(any());

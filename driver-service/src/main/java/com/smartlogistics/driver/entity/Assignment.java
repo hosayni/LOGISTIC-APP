@@ -18,6 +18,7 @@ public class Assignment {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private Long routePlanId;
+    private Integer stopNumber;
     private String originHub;
     private String destinationHub;
 

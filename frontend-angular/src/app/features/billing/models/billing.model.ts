@@ -26,6 +26,8 @@ export interface DailyReport {
   currency: string;
   totalShipments: number;
   deliveredCount: number;
+  failedCount?: number | null;
+  datedDeliveries?: number | null;
   delayedCount: number;
   onTimeRatePercent: number;
   totalRevenue: number;

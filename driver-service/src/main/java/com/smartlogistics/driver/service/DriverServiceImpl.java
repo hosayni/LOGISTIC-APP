@@ -41,6 +41,7 @@ public class DriverServiceImpl implements DriverService {
     @Override
     @Transactional
     public DriverResponse createDriver(DriverRequest request) {
+        checkAccount(request.userId());
         String normalizedEmail = request.email().trim().toLowerCase();
         String normalizedLicense = request.licenseNumber().trim().toUpperCase();
 
@@ -92,6 +93,11 @@ public class DriverServiceImpl implements DriverService {
     @Transactional
     public DriverResponse updateDriver(Long id, DriverRequest request) {
         Driver driver = findDriverOrThrow(id);
+        if (request.userId() != null && !request.userId().equals(driver.getUserId())) {
+            if (driver.getStatus() == DriverStatus.ON_DELIVERY)
+                throw new com.smartlogistics.driver.exception.BusinessRuleException("Chauffeur en tournée");
+            checkAccount(request.userId());
+        }
         String normalizedEmail = request.email().trim().toLowerCase();
         String normalizedLicense = request.licenseNumber().trim().toUpperCase();
 
@@ -166,6 +172,11 @@ public class DriverServiceImpl implements DriverService {
             return driverShiftService.computeTodayDrivingMinutes(driver.getId());
         }
         return driver.getUsedDrivingMinutesToday() != null ? driver.getUsedDrivingMinutesToday() : 0;
+    }
+
+    private void checkAccount(Long userId) {
+        if (userId != null && driverRepository.findByUserId(userId).isPresent())
+            throw new DuplicateResourceException("Compte déjà lié à un chauffeur");
     }
 
     private Driver findDriverOrThrow(Long id) {

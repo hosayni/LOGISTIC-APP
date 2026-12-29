@@ -6,7 +6,7 @@ export type FailureReason =
   | 'INVALID_ADDRESS'
   | 'COD_UNAVAILABLE'
   | 'DAMAGED';
-export type NextAction = 'REATTEMPT_NEXT_DAY' | 'RETURN_TO_SENDER';
+export type NextAction = 'ADDRESS_REVIEW' | 'DAMAGE_REVIEW' | 'REATTEMPT_NEXT_DAY' | 'RETURN_TO_SENDER';
 export type ProofType = 'PHOTO' | 'SIGNATURE' | 'OTP_PIN' | 'BARCODE' | 'FAILURE_EVIDENCE';
 
 export interface DeliveryProof {
@@ -69,6 +69,7 @@ export interface DriverRequest {
 }
 
 export interface Assignment {
+  stopNumber?: number;
   routePlanId?: number;
   originHub?: string;
   destinationHub?: string;
@@ -132,7 +133,36 @@ export interface AvailableVehicle {
   status: string;
 }
 
+export interface RouteProposal {
+  shipmentIds: number[];
+  driverId: number;
+  vehicleId: number;
+  weightKg: number;
+  volumeM3: number;
+}
+
+export interface DispatchPreview {
+  routes: RouteProposal[];
+  excluded: {shipmentId: number; reason: string}[];
+  driverIds: number[];
+  vehicleIds: number[];
+}
+
+export interface DispatchHub {
+  code: string;
+  label: string;
+  lat: number | null;
+  lng: number | null;
+}
+
 export interface ShipmentSummary {
+  priority?: string;
+  hub?: string;
+  blocked?: string;
+  reviewReason?: string;
+  retryOn?: string;
+  deliveryLat?: number | null;
+  deliveryLng?: number | null;
   totalWeightKg?: number;
   totalVolumeM3?: number;
   destinationAddress?: string;

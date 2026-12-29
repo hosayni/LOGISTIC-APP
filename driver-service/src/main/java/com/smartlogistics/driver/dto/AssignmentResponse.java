@@ -10,6 +10,7 @@ public record AssignmentResponse(
         Long vehicleId,
         Long shipmentId,
         Long routePlanId,
+        Integer stopNumber,
         String originHub,
         String destinationHub,
         String idempotencyKey,

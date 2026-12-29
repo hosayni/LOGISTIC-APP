@@ -183,6 +183,7 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         if (role == Role.ADMIN) {
             return true;
         }
+        if (path.startsWith("/api/route-plans/") || path.startsWith("/api/shipments/planning")) return false;
         if (path.equals("/api/shipments") || path.startsWith("/api/shipments/")) {
             if (path.endsWith("/cancel")) {
                 return role == Role.CLIENT;

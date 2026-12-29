@@ -325,6 +325,20 @@ class AssignmentServiceImplTest {
     }
 
     @Test
+    void badAddressDoesNotScheduleASecondTrip() {
+        Assignment active = Assignment.builder().id(50L).driverId(1L).vehicleId(10L).shipmentId(100L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        when(assignmentRepository.findById(50L)).thenReturn(Optional.of(active));
+        when(deliveryAttemptRepository.save(any(DeliveryAttempt.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(shipmentIntegrationService.recordFailure(100L, "INVALID_ADDRESS", null))
+                .thenReturn(new com.smartlogistics.driver.dto.ShipmentDto(100L, "T", "FAILED", 1d, 1d));
+        var result = assignmentService.failAssignment(50L,
+                new FailDeliveryRequest(FailureReason.INVALID_ADDRESS, null, LocalDate.now().plusDays(1)));
+        assertThat(result.nextAction()).isEqualTo(NextAction.ADDRESS_REVIEW);
+        assertThat(result.rescheduledDate()).isNull();
+    }
+
+    @Test
     void failAssignment_shouldScheduleReattemptOnFirstAbsenceAndReleaseResources() {
         Assignment active = Assignment.builder()
                 .id(50L).driverId(1L).vehicleId(10L).shipmentId(100L)
@@ -342,6 +356,8 @@ class AssignmentServiceImplTest {
         when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
         when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> inv.getArgument(0));
 
+        when(shipmentIntegrationService.recordFailure(100L, "CUSTOMER_ABSENT", LocalDate.now().plusDays(1)))
+                .thenReturn(new com.smartlogistics.driver.dto.ShipmentDto(100L, "T", "FAILED", 1d, 1d));
         DeliveryAttemptResponse result = assignmentService.failAssignment(
                 50L, new FailDeliveryRequest(FailureReason.CUSTOMER_ABSENT, "Client injoignable", null)
         );
@@ -368,6 +384,8 @@ class AssignmentServiceImplTest {
         when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
         when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> inv.getArgument(0));
 
+        when(shipmentIntegrationService.updateShipmentStatus(100L, "RETURN_IN_PROGRESS"))
+                .thenReturn(new com.smartlogistics.driver.dto.ShipmentDto(100L, "T", "RETURN_IN_PROGRESS", 1d, 1d));
         DeliveryAttemptResponse result = assignmentService.failAssignment(
                 50L, new FailDeliveryRequest(FailureReason.REFUSED, "Colis refusé par le destinataire", null)
         );

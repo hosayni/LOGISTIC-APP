@@ -57,6 +57,13 @@ public class DeliveryAttempt {
     @Column(name = "occurred_at", nullable = false, updatable = false)
     private Instant occurredAt;
 
+    public NextAction actionForDisplay() {
+        if (nextAction != null) return nextAction;
+        if (failureReason == FailureReason.INVALID_ADDRESS) return NextAction.ADDRESS_REVIEW;
+        if (failureReason == FailureReason.DAMAGED) return NextAction.DAMAGE_REVIEW;
+        return null;
+    }
+
     @PrePersist
     void onCreate() {
         if (this.occurredAt == null) {

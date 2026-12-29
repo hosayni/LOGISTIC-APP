@@ -26,36 +26,32 @@ public class DailyReportBatchConfig {
 
     @Bean
     @StepScope
-    ItemReader<DailyReport> dailyReader(InvoiceRepository invoices) {
-        return new ListItemReader<>(List.of(new DailyReport()));
+    ItemReader<DailyReport> dailyReader(@Value("#{jobParameters['reportDate']}") LocalDate reportDate) {
+        var report = new DailyReport();
+        report.reportDate = reportDate;
+        return new ListItemReader<>(List.of(report));
     }
 
     @Bean
-    ItemProcessor<DailyReport, DailyReport> dailyProcessor(InvoiceRepository invoices) {
+    ItemProcessor<DailyReport, DailyReport> dailyProcessor(InvoiceRepository invoices, DeliveryMetricsClient metrics) {
         return r -> {
-            LocalDate d = LocalDate.now();
-            List<Invoice> todayInvoices = invoices.findAll().stream()
-                    .filter(i -> i.documentType == Invoice.DocumentType.INVOICE && "MAD".equals(i.currency))
-                    .filter(i -> (i.issuedAt != null && i.issuedAt.toLocalDate().equals(d))
-                            || (i.paidAt != null && i.paidAt.toLocalDate().equals(d)))
-                    .toList();
-            int paidToday = (int) todayInvoices.stream()
-                    .filter(i -> i.status == Invoice.Status.PAID && i.paidAt != null && i.paidAt.toLocalDate().equals(d))
-                    .count();
-            int overdueToday = (int) todayInvoices.stream()
-                    .filter(i -> i.status == Invoice.Status.OVERDUE)
-                    .count();
-
+            LocalDate d = Objects.requireNonNull(r.reportDate);
+            var todayInvoices = invoices.findByPaidAtGreaterThanEqualAndPaidAtLessThan(
+                    d.atStartOfDay(), d.plusDays(1).atStartOfDay());
+            var activity = metrics.day(d);
             r.reportDate = d;
             r.currency = "MAD";
-            r.totalShipments = todayInvoices.size();
-            r.deliveredCount = paidToday;
-            r.delayedCount = overdueToday;
-            r.onTimeRatePercent = todayInvoices.isEmpty()
-                    ? BigDecimal.ZERO
-                    : BigDecimal.valueOf(paidToday * 100.0 / todayInvoices.size()).setScale(2, RoundingMode.HALF_UP);
+            r.totalShipments = activity.total();
+            r.deliveredCount = activity.delivered();
+            r.delayedCount = activity.delayed();
+            r.failedCount = activity.failed();
+            r.datedDeliveries = activity.datedDeliveries();
+            r.onTimeRatePercent = activity.datedDeliveries() == 0 ? null
+                    : BigDecimal.valueOf(activity.onTime() * 100L)
+                        .divide(BigDecimal.valueOf(activity.datedDeliveries()), 2, RoundingMode.HALF_UP);
             r.totalRevenue = todayInvoices.stream()
-                    .filter(i -> i.status == Invoice.Status.PAID && i.paidAt != null && i.paidAt.toLocalDate().equals(d))
+                    .filter(i -> i.status == Invoice.Status.PAID && i.documentType == Invoice.DocumentType.INVOICE
+                            && "MAD".equals(i.currency))
                     .map(i -> i.totalTtc != null ? i.totalTtc : i.amount)
                     .filter(Objects::nonNull)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -76,9 +72,10 @@ public class DailyReportBatchConfig {
                     Files.createDirectories(folder);
                     Path path = folder.resolve("daily-report-" + r.reportDate + "-" + r.currency + ".csv");
                     Files.writeString(path,
-                            "date,currency,totalShipments,deliveredCount,delayedCount,onTimeRatePercent,totalRevenue\n"
+                            "date,currency,totalShipments,deliveredCount,delayedCount,failedCount,datedDeliveries,onTimeRatePercent,totalRevenue\n"
                                     + r.reportDate + "," + r.currency + "," + r.totalShipments + ","
-                                    + r.deliveredCount + "," + r.delayedCount + "," + r.onTimeRatePercent + ","
+                                    + r.deliveredCount + "," + r.delayedCount + "," + r.failedCount + "," + r.datedDeliveries + ","
+                                    + Objects.toString(r.onTimeRatePercent, "") + ","
                                     + r.totalRevenue + "\n");
                     r.csvFilePath = path.toAbsolutePath().toString();
                     DailyReport old = reports.findByReportDateAndCurrency(r.reportDate, r.currency).orElse(null);

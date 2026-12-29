@@ -68,6 +68,11 @@ public class ShipmentIntegrationService {
         }
     }
 
+    public ShipmentDto recordFailure(Long id, String reason, java.time.LocalDate retryOn) {
+        return shipmentFeignClient.updateShipmentStatus(id,
+                new ShipmentStatusUpdateRequest("FAILED", reason, retryOn));
+    }
+
     public ShipmentDto updateShipmentStatusFallback(Long shipmentId, String status, Throwable cause) {
         log.warn("Fallback Resilience4j [shipmentService#updateShipmentStatus] pour shipmentId={} -> {} : {}",
                 shipmentId, status, cause.getMessage());

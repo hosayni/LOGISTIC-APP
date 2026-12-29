@@ -30,6 +30,10 @@ public class Shipment {
     private String originHub;
     private String destinationHub;
     private String recipientEmail;
+    private LocalDate retryOn;
+    private String reviewReason;
+    private Double deliveryLat;
+    private Double deliveryLng;
     @Column(precision = 12, scale = 2)
     private BigDecimal shippingPrice;
 

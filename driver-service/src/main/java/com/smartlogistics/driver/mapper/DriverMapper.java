@@ -100,6 +100,7 @@ public class DriverMapper {
                 assignment.getVehicleId(),
                 assignment.getShipmentId(),
                 assignment.getRoutePlanId(),
+                assignment.getStopNumber(),
                 assignment.getOriginHub(),
                 assignment.getDestinationHub(),
                 assignment.getIdempotencyKey(),
@@ -122,7 +123,7 @@ public class DriverMapper {
                 attempt.getFailureReason(),
                 attempt.getFailureNotes(),
                 attempt.getEvidencePhotoKey(),
-                attempt.getNextAction(),
+                attempt.actionForDisplay(),
                 attempt.getRescheduledDate(),
                 attempt.getOccurredAt()
         );

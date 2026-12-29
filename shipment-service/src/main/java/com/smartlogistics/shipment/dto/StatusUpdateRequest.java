@@ -10,8 +10,13 @@ public record StatusUpdateRequest(
         ShipmentStatus status,
         String reasonCode,
         String actorId,
-        LocalDateTime occurredAt
+        LocalDateTime occurredAt,
+        java.time.LocalDate retryOn
 ) {
+    public StatusUpdateRequest(ShipmentStatus status, String reasonCode, String actorId, LocalDateTime occurredAt) {
+        this(status, reasonCode, actorId, occurredAt, null);
+    }
+
     public StatusUpdateRequest(ShipmentStatus status) {
         this(status, null, null, null);
     }

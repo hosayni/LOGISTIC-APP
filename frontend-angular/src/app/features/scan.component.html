@@ -49,14 +49,12 @@
         <label for="scan-hub">Dépôt / Hub</label>
         <input id="scan-hub" name="hub" list="scan-hub-options" [(ngModel)]="hub" placeholder="Ex. CASA-01" required />
         <datalist id="scan-hub-options">
-          <option value="CASA-01"></option>
-          <option value="RAB-01"></option>
-          <option value="TNG-01"></option>
-          <option value="MAR-01"></option>
-          <option value="FES-01"></option>
+          @for (depot of hubs(); track depot.code) {
+            <option [value]="depot.code">{{ depot.label }}</option>
+          }
         </datalist>
 
-        @if (operation !== 'RECEIVE' && operation !== 'HUB_RECEIVE') {
+        @if (operation !== 'RECEIVE') {
           <label for="scan-route">Tournée</label>
           <input id="scan-route" type="number" min="1" name="route" [(ngModel)]="route" placeholder="Numéro de tournée" required />
         }

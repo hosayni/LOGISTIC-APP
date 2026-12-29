@@ -4,6 +4,7 @@ import { FormBuilder } from '@angular/forms';
 import { Router } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import { ClientService } from '../../../clients/services/client.service';
 import { ShipmentFormComponent } from './shipment-form.component';
 import { ShipmentService } from '../../services/shipment.service';
 import { AuthService } from '../../../../core/services/auth.service';
@@ -24,6 +25,10 @@ describe('ShipmentFormComponent', () => {
       providers: [
         { provide: FormBuilder, useValue: new FormBuilder() },
         { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ClientService, useValue: { getAll: () => of([
+          {id: 9, addresses: [{type: 'SHIPPING', street: 'Rue A', city: 'Rabat', country: 'Maroc'}]},
+          {id: 10, addresses: []}
+        ]) } },
         { provide: ShipmentService, useValue: mockService },
         { provide: AuthService, useValue: mockAuth },
         { provide: ToastService, useValue: mockToast }
@@ -31,6 +36,11 @@ describe('ShipmentFormComponent', () => {
     });
 
     const component = runInInjectionContext(injector, () => new ShipmentFormComponent());
+    expect(component.form.controls.clientId.invalid).toBe(true);
+    component.selectSender(9);
+    expect(component.form.controls.originAddress.value).toBe('Rue A, Rabat, Maroc');
+    component.selectSender(10);
+    expect(component.form.controls.originAddress.value).toBe('');
     component.parcels.at(0).patchValue({ weightKg: 2, lengthCm: 40, widthCm: 20, heightCm: 20 });
 
     expect(component.parcelVolumetricWeight(0)).toBe(3.2);

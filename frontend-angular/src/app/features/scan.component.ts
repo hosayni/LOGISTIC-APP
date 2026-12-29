@@ -1,4 +1,5 @@
 import { Component, ElementRef, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
+import { preferredDepot } from './drivers/models/depot-preference';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
@@ -56,6 +57,23 @@ export class ScanComponent implements OnInit, OnDestroy {
   message = signal('');
   error = signal(false);
   events = signal<ParcelEvent[]>([]);
+
+  readonly hubs = signal<{code: string; label: string}[]>([]);
+
+  constructor() {
+    if (!this.driver) {
+      this.http.get<{code: string; label: string}[]>(environment.apiUrl + '/route-plans/hubs')
+        .subscribe({
+          next: hubs => {
+            this.hubs.set(hubs);
+            if (!this.hub && this.operation === 'RECEIVE') {
+              this.hub = preferredDepot(this.auth.currentUser()?.userId, hubs);
+            }
+          },
+          error: () => this.message.set('Liste des dépôts indisponible. Saisissez le code du dépôt.')
+        });
+    }
+  }
 
   submit() {
     const needsRoute = this.operation !== 'RECEIVE';

@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Observable, catchError, map, of } from 'rxjs';
+import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
   Assignment,
@@ -10,6 +10,8 @@ import {
   DeliveryProof,
   Driver,
   DriverRequest,
+  DispatchHub,
+  DispatchPreview,
   DriverStatus,
   FailDeliveryRequest,
   OtpStatusResponse,
@@ -38,10 +40,6 @@ export interface DriverIncident {
   vehicleId: number;
   driverId: number;
   reportedAt: string;
-}
-
-interface PageResponse<T> {
-  content?: T[];
 }
 
 @Injectable({
@@ -108,8 +106,12 @@ export class DriverService {
     return this.http.post<Assignment>(this.assignmentsUrl, payload, { headers });
   }
 
+  preview(payload: {originHub: string; destinationHub: string; shipmentIds: number[]; maxStops: number}) {
+    return this.http.post<DispatchPreview>(this.routePlansUrl + '/preview', payload);
+  }
+
   dispatch(payload: {driverId: number; vehicleId: number; shipmentIds: number[]; originHub: string; destinationHub: string; notes?: string}) {
-    return this.http.post<{id: number}>(this.routePlansUrl + '/dispatch', payload);
+    return this.http.post<{id: number; pending: boolean}>(this.routePlansUrl + '/dispatch', payload);
   }
 
   rescue(planId: number, driverId: number, vehicleId: number) {
@@ -184,16 +186,32 @@ export class DriverService {
   }
 
   getAvailableVehicles(): Observable<AvailableVehicle[]> {
-    return this.http.get<AvailableVehicle[]>(`${this.vehiclesUrl}/available`).pipe(
-      catchError(() => of([]))
-    );
+    return this.http.get<AvailableVehicle[]>(`${this.vehiclesUrl}/available`);
   }
 
-  getShipments(): Observable<ShipmentSummary[]> {
-    return this.http.get<PageResponse<ShipmentSummary> | ShipmentSummary[]>(this.shipmentsUrl, {params: {size: 500}}).pipe(
-      map((res) => (Array.isArray(res) ? res : (res?.content ?? []))),
-      catchError(() => of([]))
-    );
+  getShipments() {
+    return this.http.get<ShipmentSummary[]>(`${this.shipmentsUrl}/planning`);
+  }
+
+  driverAccounts() {
+    return this.http.get<import('../../users/models/user.model').UserAccount[]>(environment.apiUrl + '/users',
+      {params: {role: 'DRIVER', active: true}});
+  }
+
+  getHubs() {
+    return this.http.get<DispatchHub[]>(`${this.routePlansUrl}/hubs`);
+  }
+
+  saveHub(hub: DispatchHub) {
+    return this.http.put<DispatchHub>(`${this.routePlansUrl}/hubs`, hub);
+  }
+
+  review(id: number, input: {address: string; retryOn: string | null; inspected: boolean; returnToSender: boolean}) {
+    return this.http.post<void>(`${this.shipmentsUrl}/planning/${id}/review`, input);
+  }
+
+  savePosition(id: number, address: string, lat: number, lng: number) {
+    return this.http.put<void>(`${this.shipmentsUrl}/planning/${id}/position`, {address, lat, lng});
   }
 
   optimizeRoutePlan(payload: RouteOptimizeRequest): Observable<RoutePlanResponse> {

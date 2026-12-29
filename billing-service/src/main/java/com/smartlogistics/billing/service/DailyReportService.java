@@ -1,3 +1,57 @@
 package com.smartlogistics.billing.service;
-import com.smartlogistics.billing.entity.DailyReport;import com.smartlogistics.billing.repository.DailyReportRepository;import java.io.IOException;import java.nio.file.*;import java.time.*;import java.util.*;import org.springframework.batch.core.*;import org.springframework.batch.core.launch.JobLauncher;import org.springframework.scheduling.annotation.Scheduled;import org.springframework.stereotype.Service;
-@Service public class DailyReportService{private final JobLauncher launcher;private final Job job;private final DailyReportRepository reports;public DailyReportService(JobLauncher l,Job j,DailyReportRepository r){launcher=l;job=j;reports=r;}public DailyReport trigger(){LocalDate today=LocalDate.now();DailyReport existing=reports.findByReportDateAndCurrency(today,"MAD").orElse(null);if(existing!=null)return existing;try{JobExecution e=launcher.run(job,new JobParametersBuilder().addLocalDate("reportDate",today,true).toJobParameters());if(e.getStatus()!=BatchStatus.COMPLETED)throw new IllegalStateException("Report job failed: "+e.getStatus());return reports.findByReportDateAndCurrency(today,"MAD").orElseThrow();}catch(Exception e){throw new IllegalStateException("Could not run report job",e);}}@Scheduled(cron="0 55 23 * * *") public void scheduled(){trigger();}public List<DailyReport> all(){return reports.findAll();}public byte[] csv(Long id)throws IOException{DailyReport r=reports.findById(id).orElseThrow(()->new NoSuchElementException("Report not found"));return Files.readAllBytes(Path.of(r.csvFilePath));}}
+
+import com.smartlogistics.billing.entity.DailyReport;
+import com.smartlogistics.billing.repository.DailyReportRepository;
+import java.io.IOException;
+import java.nio.file.*;
+import java.time.LocalDate;
+import java.util.*;
+import org.springframework.batch.core.*;
+import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
+@Service
+public class DailyReportService {
+    private final JobLauncher launcher;
+    private final Job job;
+    private final DailyReportRepository reports;
+
+    public DailyReportService(JobLauncher launcher, Job job, DailyReportRepository reports) {
+        this.launcher = launcher;
+        this.job = job;
+        this.reports = reports;
+    }
+
+    public DailyReport trigger() {
+        return generate(LocalDate.now());
+    }
+
+    // Finalize the previous calendar day, including activity after a manual preview.
+    @Scheduled(cron = "0 5 0 * * *")
+    public void scheduled() {
+        generate(LocalDate.now().minusDays(1));
+    }
+
+    private synchronized DailyReport generate(LocalDate day) {
+        var params = new JobParametersBuilder().addLocalDate("reportDate", day)
+                .addString("run", UUID.randomUUID().toString()).toJobParameters();
+        try {
+            JobExecution execution = launcher.run(job, params);
+            if (execution.getStatus() != BatchStatus.COMPLETED)
+                throw new IllegalStateException("Report job failed: " + execution.getStatus());
+            return reports.findByReportDateAndCurrency(day, "MAD").orElseThrow();
+        } catch (Exception e) {
+            throw new IllegalStateException("Could not generate report for " + day, e);
+        }
+    }
+
+    public List<DailyReport> all() {
+        return reports.findAll(org.springframework.data.domain.Sort.by("reportDate").descending());
+    }
+
+    public byte[] csv(Long id) throws IOException {
+        DailyReport report = reports.findById(id).orElseThrow(() -> new NoSuchElementException("Report not found"));
+        return Files.readAllBytes(Path.of(report.csvFilePath));
+    }
+}

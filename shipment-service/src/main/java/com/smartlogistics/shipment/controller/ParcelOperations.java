@@ -62,18 +62,12 @@ public class ParcelOperations {
                     && Objects.equals(manifest.driverUserId(), shipment.getDriverUserId())
                     && shipment.getStatus() == ASSIGNED && manifest.originHub().equals(shipment.getOriginHub())
                     && Objects.equals(manifest.destinationHub(), shipment.getDestinationHub())) continue;
-            if (shipment == null || !Set.of(CREATED, FAILED, AT_HUB).contains(shipment.getStatus())
-                    || shipment.getParcels().isEmpty())
-                throw new BusinessRuleException("Expedition indisponible #" + id);
+            String block = shipment == null ? "Expédition inconnue" :
+                    com.smartlogistics.shipment.service.DispatchRules.block(shipment, manifest.originHub(), java.time.LocalDate.now());
+            if (block != null) throw new BusinessRuleException(block + " #" + id);
             if ((shipment.getPaymentMode() == null || shipment.getPaymentMode() == PaymentMode.PREPAID)
                     && shipment.getPaymentStatus() != PaymentStatus.PAID) {
                 throw new BusinessRuleException("Expédition PREPAID non payée : paiement requis avant affectation #" + id);
-            }
-            for (Parcel parcel : shipment.getParcels()) {
-                if (parcel.getAnomaly() != null) throw new BusinessRuleException("Écart non résolu sur PCL-" + parcel.getId());
-                if (parcel.getCurrentHub() != null && !manifest.originHub().equals(parcel.getCurrentHub()))
-                    throw new BusinessRuleException("Mauvais centre pour PCL-" + parcel.getId());
-                if (shipment.getStatus() == FAILED) parcel.setLastOperation(null);
             }
             shipment.setRoutePlanId(manifest.routePlanId());
             shipment.setDriverUserId(manifest.driverUserId());
@@ -156,7 +150,8 @@ public class ParcelOperations {
                 throw new BusinessRuleException("Résolvez les écarts avant de poursuivre");
             parcel.setRescueScanDriver(null);
             boolean allowed = switch (op) {
-                case "RECEIVE" -> previous == null && (sh.getStatus() == CREATED || sh.getStatus() == ASSIGNED);
+                case "RECEIVE" -> (previous == null && (sh.getStatus() == CREATED || sh.getStatus() == ASSIGNED))
+                        || (sh.getStatus() == FAILED && "DELIVERY_SCAN".equals(previous));
                 case "RETURN_RECEIVE" -> sh.getStatus() == RETURN_IN_PROGRESS;
                 case "RETURN_HANDOVER" -> sh.getStatus() == RETURN_IN_PROGRESS && "RETURN_RECEIVE".equals(previous);
                 case "LOAD" -> sh.getStatus() == ASSIGNED && ("RECEIVE".equals(previous) || "HUB_RECEIVE".equals(previous));

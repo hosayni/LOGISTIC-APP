@@ -298,10 +298,19 @@ public class AssignmentServiceImpl implements AssignmentService {
         int attemptNumber = deliveryAttemptRepository.countByShipmentId(assignment.getShipmentId()) + 1;
         boolean forceRts = request.failureReason() == FailureReason.REFUSED
                 || attemptNumber >= DeliveryAttempt.DEFAULT_MAX_ATTEMPTS;
-        NextAction nextAction = forceRts ? NextAction.RETURN_TO_SENDER : NextAction.REATTEMPT_NEXT_DAY;
-        LocalDate rescheduledDate = forceRts
-                ? null
-                : (request.rescheduledDate() != null ? request.rescheduledDate() : LocalDate.now().plusDays(1));
+        NextAction nextAction = forceRts ? NextAction.RETURN_TO_SENDER : switch (request.failureReason()) {
+            case INVALID_ADDRESS -> NextAction.ADDRESS_REVIEW;
+            case DAMAGED -> NextAction.DAMAGE_REVIEW;
+            default -> NextAction.REATTEMPT_NEXT_DAY;
+        };
+        LocalDate rescheduledDate = null;
+        if (nextAction == NextAction.REATTEMPT_NEXT_DAY) {
+            if (request.failureReason() == FailureReason.COD_UNAVAILABLE && request.rescheduledDate() == null)
+                throw new BusinessRuleException("Indiquez la date convenue pour le paiement");
+            rescheduledDate = request.rescheduledDate() == null ? LocalDate.now().plusDays(1) : request.rescheduledDate();
+            if (rescheduledDate.isBefore(LocalDate.now()))
+                throw new BusinessRuleException("La date de reprise est passée");
+        }
 
         DeliveryAttempt attempt = DeliveryAttempt.builder()
                 .assignmentId(assignment.getId())
@@ -312,7 +321,8 @@ public class AssignmentServiceImpl implements AssignmentService {
                 .failureReason(request.failureReason())
                 .failureNotes(request.failureNotes())
                 .evidencePhotoKey(request.evidencePhotoKey())
-                .nextAction(nextAction)
+                // No routing decision until a blocked delivery has been reviewed.
+                .nextAction(rescheduledDate != null || forceRts ? nextAction : null)
                 .rescheduledDate(rescheduledDate)
                 .occurredAt(Instant.now())
                 .build();
@@ -320,9 +330,10 @@ public class AssignmentServiceImpl implements AssignmentService {
 
         // Synchroniser le statut vers shipment-service : ne jamais marquer RETURNED
         // avant le retour physique du colis au dépôt / à l'expéditeur
-        String shipmentStatus = forceRts ? "RETURN_IN_PROGRESS" : "FAILED";
-        if (shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), shipmentStatus) == null
-                && assignment.getRoutePlanId() != null)
+        var updated = forceRts
+                ? shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), "RETURN_IN_PROGRESS")
+                : shipmentIntegrationService.recordFailure(assignment.getShipmentId(), request.failureReason().name(), rescheduledDate);
+        if (updated == null || !(forceRts ? "RETURN_IN_PROGRESS" : "FAILED").equals(updated.status()))
             throw new BusinessRuleException("Echec non synchronise avec le service expeditions");
 
         // Libérer le véhicule et le chauffeur pour qu'ils ne restent pas bloqués
@@ -337,11 +348,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         assignment.setAttemptCount(attemptNumber);
         assignment.setStatus(forceRts ? AssignmentStatus.RETURN_TO_SENDER : AssignmentStatus.FAILED);
         assignment.setCompletedAt(Instant.now());
-        String summaryNote = "Échec tentative " + attemptNumber + "/" + DeliveryAttempt.DEFAULT_MAX_ATTEMPTS
-                + " (" + request.failureReason() + ") -> " + nextAction;
-        assignment.setNotes(assignment.getNotes() != null && !assignment.getNotes().isBlank()
-                ? assignment.getNotes() + " | " + summaryNote
-                : summaryNote);
+        // The attempt keeps the failure history. Preserve the dispatcher’s original instructions.
         assignmentRepository.save(assignment);
 
         log.info("Affectation #{} en échec (tentative {}/{}, motif={}, action={})",

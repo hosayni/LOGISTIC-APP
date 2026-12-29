@@ -18,6 +18,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class DispatchService {
     private final EntityManager em;
+    private final HubDirectory hubs;
     private final AssignmentServiceImpl eligibility;
     private final AssignmentRepository assignments;
     private final VehicleIntegrationService vehicles;
@@ -30,30 +31,39 @@ public class DispatchService {
         if (new HashSet<>(ids).size() != ids.size()) throw new BusinessRuleException("Expedition en double");
         Driver driver = em.find(Driver.class, request.driverId(), LockModeType.PESSIMISTIC_WRITE);
         if (driver == null) throw new BusinessRuleException("Chauffeur inconnu");
+        if (driver.getUserId() == null) throw new BusinessRuleException("Liez le chauffeur à un compte avant le départ");
         eligibility.validateDriverEligibility(driver, null);
         VehicleDto vehicle = eligibility.eligibleVehicle(driver, request.vehicleId());
         if (assignments.existsByVehicleIdAndStatus(request.vehicleId(), AssignmentStatus.ACTIVE)
                 || assignments.existsByDriverIdAndStatus(driver.getId(), AssignmentStatus.ACTIVE))
             throw new BusinessRuleException("Ressource deja reservee");
-        List<ShipmentDto> selectedShipments = ids.stream().map(shipments::getShipmentById).toList();
-        for (ShipmentDto sh : selectedShipments) {
-            if ((sh.paymentMode() == null || "PREPAID".equalsIgnoreCase(sh.paymentMode()))
-                    && "UNPAID".equalsIgnoreCase(sh.paymentStatus())) {
-                throw new BusinessRuleException("Expédition PREPAID non payée #" + sh.id() + " : règlement requis avant affectation.");
+        var selection = shipments.selected(ids);
+        if (selection.size() != ids.size()) throw new BusinessRuleException("Sélection modifiée, actualisez les expéditions");
+        var load = capacity(vehicle, selection.stream().map(s -> {
+            String reason = BatchPlanner.blocked(s, request.originHub().trim());
+            if (reason != null) throw new BusinessRuleException(reason + " #" + s.id());
+            if ((s.paymentMode() == null || "PREPAID".equalsIgnoreCase(s.paymentMode()))
+                    && "UNPAID".equalsIgnoreCase(s.paymentStatus())) {
+                throw new BusinessRuleException("Expédition PREPAID non payée #" + s.id() + " : règlement requis avant affectation.");
             }
-        }
-        var load = capacity(vehicle, selectedShipments);
+            return new ShipmentDto(s.id(), null, null, s.totalWeightKg(), s.totalVolumeM3(),
+                    s.paymentMode(), null, s.paymentStatus());
+        }).toList());
         String destination = request.destinationHub() == null || request.destinationHub().isBlank()
                 ? null : request.destinationHub().trim();
         if (request.originHub().trim().equals(destination)) throw new BusinessRuleException("Centres identiques");
+        hubs.requireKnown(request.originHub().trim());
+        if (destination != null) hubs.requireKnown(destination);
+        checkMode(vehicle.type(), destination);
         RoutePlan plan = RoutePlan.builder().driverId(driver.getId()).vehicleId(vehicle.id())
                 .originHub(request.originHub().trim()).destinationHub(destination).status(RoutePlanStatus.DISPATCHED).build();
         em.persist(plan);
+        int sequence = 0;
         for (Long id : ids) {
             if (assignments.existsByShipmentIdAndStatus(id, AssignmentStatus.ACTIVE))
                 throw new BusinessRuleException("Expedition deja affectee #" + id);
             em.persist(Assignment.builder().driverId(driver.getId()).vehicleId(vehicle.id()).shipmentId(id)
-                    .routePlanId(plan.getId()).originHub(plan.getOriginHub())
+                    .routePlanId(plan.getId()).stopNumber(++sequence).originHub(plan.getOriginHub())
                     .destinationHub(destination).status(AssignmentStatus.ACTIVE).notes(request.notes())
                     .attemptCount(attempts.countByShipmentId(id)).assignedAt(Instant.now()).build());
         }
@@ -71,7 +81,7 @@ public class DispatchService {
             plan.setManifestPending(true);
             log.warn("Réservation à réconcilier, tournée {}", plan.getId());
         }
-        return new Result(plan.getId(), load.weightKg(), load.volumeM3());
+        return new Result(plan.getId(), load.weightKg(), load.volumeM3(), Boolean.TRUE.equals(plan.getManifestPending()));
     }
 
     private void syncManifest(RoutePlan plan, Driver driver, List<Long> ids) {
@@ -97,6 +107,7 @@ public class DispatchService {
                 || assignments.existsByVehicleIdAndStatus(request.vehicleId(), AssignmentStatus.ACTIVE))
             throw new BusinessRuleException("Ressource déjà occupée");
         var vehicle = eligibility.eligibleVehicle(next, request.vehicleId());
+        checkMode(vehicle.type(), plan.getDestinationHub());
         var ids = remaining.stream().map(Assignment::getShipmentId).toList();
         var load = capacity(vehicle, ids.stream().map(shipments::getShipmentById).toList());
         for (Assignment mission : remaining) {
@@ -159,6 +170,15 @@ public class DispatchService {
         }
     }
 
+    static boolean matchesMode(String type, String destination) {
+        return destination != null ? "TRUCK".equals(type) : "VAN".equals(type) || "MOTORCYCLE".equals(type);
+    }
+
+    static void checkMode(String type, String destination) {
+        if (!matchesMode(type, destination))
+            throw new BusinessRuleException("Type de véhicule incompatible avec la tournée");
+    }
+
     static Result capacity(VehicleDto vehicle, List<ShipmentDto> shipments) {
         double weight = 0, volume = 0;
         for (ShipmentDto shipment : shipments) {
@@ -174,7 +194,7 @@ public class DispatchService {
         return new Result(null, weight, volume);
     }
 
-    private static boolean positive(Double n) {
+    static boolean positive(Double n) {
         return n != null && Double.isFinite(n) && n > 0;
     }
 }

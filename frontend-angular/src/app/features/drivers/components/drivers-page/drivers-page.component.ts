@@ -1,3 +1,8 @@
+import { BatchPlanningComponent } from './batch-planning.component';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { preferredDepot, saveDepot } from '../../models/depot-preference';
+import { available, compatible, licensed, suggest } from '../../models/dispatch';
+import { UserAccount } from '../../../users/models/user.model';
 import type { DriverIncident, DriverShift } from '../../services/driver.service';
 import { forkJoin, catchError, of } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -15,6 +20,7 @@ import {
   DeliveryProof,
   Driver,
   DriverStatus,
+  DispatchHub,
   FailureReason,
   RoutePlanResponse,
   RoutePlanStatus,
@@ -28,7 +34,7 @@ type ActiveTab = 'drivers' | 'assignments' | 'missions' | 'routes';
 @Component({
   selector: 'app-drivers-page',
   standalone: true,
-  imports: [ReactiveFormsModule, DatePipe, RouterLink, MissionShipmentComponent],
+  imports: [BatchPlanningComponent, ReactiveFormsModule, DatePipe, RouterLink, MissionShipmentComponent],
   templateUrl: './drivers-page.component.html'
 })
 export class DriversPageComponent implements OnInit, OnDestroy {
@@ -105,15 +111,32 @@ export class DriversPageComponent implements OnInit, OnDestroy {
 
   readonly driverStatuses: DriverStatus[] = ['AVAILABLE', 'ON_DELIVERY', 'OFF_DUTY'];
   readonly dispatchMode = signal<'DELIVERY' | 'TRANSFER'>('DELIVERY');
-  readonly hubOptions: { code: string; label: string }[] = [
-    { code: 'CASA-01', label: 'Casablanca (CASA-01)' },
-    { code: 'RABAT-01', label: 'Rabat (RABAT-01)' },
-    { code: 'TANGER-01', label: 'Tanger (TANGER-01)' },
-    { code: 'MARRAKECH-01', label: 'Marrakech (MARRAKECH-01)' },
-    { code: 'AGADIR-01', label: 'Agadir (AGADIR-01)' },
-    { code: 'FES-01', label: 'Fès (FES-01)' },
-    { code: 'OUJDA-01', label: 'Oujda (OUJDA-01)' }
-  ];
+  readonly hubs = signal<DispatchHub[]>([]);
+  readonly preferredHub = signal('');
+
+  rememberHub(checked: boolean): void {
+    const userId = this.currentUser()?.userId;
+    if (!userId) return;
+    const code = checked ? this.assignmentForm.controls.originHub.value : '';
+    try {
+      saveDepot(userId, code);
+      this.preferredHub.set(code);
+    } catch {
+      this.errorMessage.set('Ce navigateur ne permet pas de mémoriser le dépôt.');
+    }
+  }
+  readonly accounts = signal<UserAccount[]>([]);
+  readonly planningBusy = signal(false);
+  readonly planningError = signal(false);
+  readonly searchAddress = signal('');
+  readonly reviewTarget = signal<ShipmentSummary | null>(null);
+  readonly reviewForm = this.fb.nonNullable.group({address: '', retryOn: '', inspected: false});
+  readonly hubForm = this.fb.group({
+    code: ['', [Validators.required, Validators.pattern(/^[A-Za-z0-9_-]{1,50}$/)]],
+    label: ['', [Validators.required, Validators.maxLength(100)]],
+    lat: [null as number | null, [Validators.required, Validators.min(-90), Validators.max(90)]],
+    lng: [null as number | null, [Validators.required, Validators.min(-180), Validators.max(180)]]
+  });
   readonly failureReasons: { value: FailureReason; label: string }[] = [
     { value: 'CUSTOMER_ABSENT', label: 'Client absent' },
     { value: 'REFUSED', label: 'Colis refusé (retour à l’expéditeur)' },
@@ -161,16 +184,16 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     planDate: [new Date().toISOString().slice(0, 10)],
     driverId: [''],
     vehicleId: [''],
-    maxPayloadKg: [3500],
-    depotLat: [33.5731],
-    depotLng: [-7.5898]
+    maxPayloadKg: [null as number | null],
+    originHub: [''],
+    depotLat: [null as number | null],
+    depotLng: [null as number | null]
   });
 
   readonly stopForm = this.fb.nonNullable.group({
-    shipmentId: ['', [Validators.required, Validators.min(1)]],
-    lat: [33.5898, Validators.required],
-    lng: [-7.6038, Validators.required],
-    weightKg: [50]
+    shipmentId: ['', Validators.required],
+    lat: [null as number | null, [Validators.required, Validators.min(-90), Validators.max(90)]],
+    lng: [null as number | null, [Validators.required, Validators.min(-180), Validators.max(180)]]
   });
 
   readonly routeStopsInput = signal<RouteStopInput[]>([]);
@@ -178,56 +201,140 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   readonly routeLoading = signal(false);
   readonly lookupPlanId = signal('');
 
-  readonly availableDrivers = computed(() =>
-    this.drivers().filter((d) => d.status === 'AVAILABLE')
-  );
-
+  private readonly selection = toSignal(this.assignmentForm.valueChanges, {initialValue: this.assignmentForm.value});
+  readonly availableDrivers = computed(() => this.drivers().filter(available));
+  readonly destinationHubOptions = computed(() => this.hubs().filter(h => h.code !== this.selection().originHub));
+  readonly blocked = computed(() => this.shipments().filter(s => s.blocked));
+  readonly eligible = computed(() => {
+    const origin = this.selection().originHub;
+    return this.shipments().filter(s => !s.blocked && (!origin || !s.hub || origin === s.hub));
+  });
+  readonly visibleShipments = computed(() => {
+    const term = this.searchAddress().trim().toLowerCase();
+    return this.eligible().filter(s => [s.trackingCode, s.destinationAddress, s.hub]
+      .some(value => value?.toLowerCase().includes(term)) || !term);
+  });
+  readonly selectedIds = computed(() => new Set(this.selection().shipmentIds));
+  readonly selectedRows = computed(() => this.eligible().filter(s => this.selectedIds().has(s.id)));
+  readonly fittingVehicles = computed(() => compatible(this.availableVehicles(),
+    this.dispatchMode() === 'TRANSFER', this.selectedRows()));
+  readonly dispatchDrivers = computed(() => this.availableDrivers().filter(d =>
+    this.fittingVehicles().some(v => licensed(d, v))));
   readonly filteredDispatchVehicles = computed(() => {
-    const mode = this.dispatchMode();
-    const vehicles = this.availableVehicles();
-    if (mode === 'TRANSFER') {
-      return vehicles.filter((v) => v.type === 'TRUCK');
-    }
-    return vehicles.filter((v) => v.type === 'MOTORCYCLE' || v.type === 'VAN');
+    const id = this.selection().driverId;
+    const driver = this.dispatchDrivers().find(d => d.id === Number(id));
+    return this.fittingVehicles().filter(v => !id || (driver && licensed(driver, v)));
   });
 
-  setDispatchMode(mode: 'DELIVERY' | 'TRANSFER'): void {
-    if (this.dispatchMode() === mode) {
-      return;
-    }
-    this.dispatchMode.set(mode);
-    if (mode === 'DELIVERY') {
-      this.assignmentForm.controls.destinationHub.setValue('');
-    }
-    const currentVehicleId = Number(this.assignmentForm.controls.vehicleId.value);
-    const allowed = this.filteredDispatchVehicles().some((v) => v.id === currentVehicleId);
-    if (!allowed) {
-      this.assignmentForm.controls.vehicleId.setValue('');
-    }
+  linkAccount(id: string): void {
+    const account = this.accounts().find(a => a.id === Number(id));
+    if (account) this.driverForm.patchValue({email: account.email, fullName: account.fullName});
   }
 
-  get destinationHubOptions(): { code: string; label: string }[] {
-    const origin = this.assignmentForm.controls.originHub.value;
-    return this.hubOptions.filter((h) => h.code !== origin);
+  saveHub(): void {
+    const {code, label, lat, lng} = this.hubForm.getRawValue();
+    if (this.hubForm.invalid || !code || !label?.trim() || lat == null || lng == null) return;
+    this.submitting.set(true);
+    this.driverService.saveHub({code: code.toUpperCase(), label: label.trim(), lat, lng}).subscribe({
+      next: hub => {
+        this.submitting.set(false);
+        this.hubs.update(list => [...list.filter(h => h.code !== hub.code), hub]);
+        this.assignmentForm.controls.originHub.setValue(hub.code);
+        this.onOriginHubChange();
+        this.successMessage.set('Dépôt enregistré et sélectionné.');
+      },
+      error: err => this.actionError(err)
+    });
+  }
+
+  private actionError(err: unknown): void {
+    this.submitting.set(false);
+    this.errorMessage.set(this.extractErrorMessage(err, 'Enregistrement impossible. Vérifiez les données.'));
+  }
+
+  startReview(s: ShipmentSummary): void {
+    this.reviewTarget.set(s);
+    this.reviewForm.reset({address: s.destinationAddress, retryOn: s.retryOn ?? '', inspected: false});
+  }
+
+  review(returnToSender: boolean): void {
+    const s = this.reviewTarget();
+    if (!s) return;
+    const raw = this.reviewForm.getRawValue();
+    this.submitting.set(true);
+    this.driverService.review(s.id, {...raw, retryOn: returnToSender ? null : raw.retryOn, returnToSender}).subscribe({
+      next: () => {
+        this.submitting.set(false);
+        this.reviewTarget.set(null);
+        this.successMessage.set(returnToSender ? 'Retour à l’expéditeur engagé.' : 'Reprise enregistrée.');
+        this.loadAssignmentReferences();
+      },
+      error: err => this.actionError(err)
+    });
+  }
+
+  setDispatchMode(mode: 'DELIVERY' | 'TRANSFER'): void {
+    if (this.dispatchMode() === mode) return;
+    this.dispatchMode.set(mode);
+    this.assignmentForm.patchValue({destinationHub: '', driverId: '', vehicleId: ''});
   }
 
   onOriginHubChange(): void {
-    if (
-      this.assignmentForm.controls.destinationHub.value &&
-      this.assignmentForm.controls.destinationHub.value === this.assignmentForm.controls.originHub.value
-    ) {
-      this.assignmentForm.controls.destinationHub.setValue('');
+    const {originHub, destinationHub} = this.assignmentForm.getRawValue();
+    if (destinationHub === originHub) this.assignmentForm.controls.destinationHub.setValue('');
+    this.reconcileSelection();
+  }
+
+  reconcileSelection(): void {
+    const raw = this.assignmentForm.getRawValue();
+    const eligible = new Set(this.eligible().map(s => s.id));
+    const ids = raw.shipmentIds.filter(id => eligible.has(id));
+    if (ids.length !== raw.shipmentIds.length) {
+      this.assignmentForm.controls.shipmentIds.setValue(ids);
+      this.errorMessage.set('Certaines expéditions ne sont plus disponibles dans ce dépôt. Vérifiez la sélection.');
     }
+    if (raw.driverId && !this.dispatchDrivers().some(d => d.id === Number(raw.driverId)))
+      this.assignmentForm.controls.driverId.setValue('');
+    if (raw.vehicleId && !this.filteredDispatchVehicles().some(v => v.id === Number(raw.vehicleId)))
+      this.assignmentForm.controls.vehicleId.setValue('');
+  }
+
+  selectVisible(): void {
+    this.assignmentForm.controls.shipmentIds.setValue([...new Set([
+      ...this.selectedIds(), ...this.visibleShipments().map(s => s.id)
+    ])]);
+    this.reconcileSelection();
+  }
+
+  finishBatch(processed: number[]): void {
+    const removed = new Set(processed);
+    this.assignmentForm.patchValue({driverId: '', vehicleId: '',
+      shipmentIds: [...this.selectedIds()].filter(id => !removed.has(id))});
+    this.routeStopsInput.set([]);
+    this.pendingStops.set([]);
+    this.routePlan.set(null);
+    this.clearMessages();
+    this.loadAdminData();
+  }
+
+  suggestPair(): void {
+    this.clearMessages();
+    const pair = suggest(this.availableDrivers(), this.fittingVehicles());
+    if (pair) {
+      this.assignmentForm.patchValue(pair);
+      this.successMessage.set('Proposition modifiable selon la capacité, le permis et le temps de conduite restant.');
+    } else this.errorMessage.set('Aucun binôme compatible. Réduisez la charge ou vérifiez les comptes et permis.');
   }
 
   isShipmentSelected(id: number): boolean {
-    return this.assignmentForm.controls.shipmentIds.value.includes(id);
+    return this.selectedIds().has(id);
   }
 
   toggleShipmentSelection(id: number): void {
     const current = this.assignmentForm.controls.shipmentIds.value;
     const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
     this.assignmentForm.controls.shipmentIds.setValue(next);
+    this.reconcileSelection();
     this.assignmentForm.controls.shipmentIds.markAsTouched();
   }
 
@@ -265,7 +372,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   });
 
   readonly activeMissions = computed(() =>
-    this.myMissions().filter((m) => m.status === 'ACTIVE')
+    this.myMissions().filter((m) => m.status === 'ACTIVE').sort((a,b) => (a.stopNumber ?? 0) - (b.stopNumber ?? 0))
   );
 
   readonly completedMissions = computed(() =>
@@ -447,6 +554,10 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   }
 
   loadAdminData(): void {
+    this.driverService.driverAccounts().subscribe({
+      next: users => this.accounts.set(users),
+      error: () => this.errorMessage.set('Comptes chauffeurs indisponibles.')
+    });
     this.driverService.recentIncidents().subscribe({
       next: rows => { this.incidents.set(rows); this.incidentError.set(false); },
       error: () => this.incidentError.set(true)
@@ -473,11 +584,33 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   }
 
   loadAssignmentReferences(): void {
-    this.driverService.getAvailableVehicles().subscribe({
-      next: (vehicles) => this.availableVehicles.set(vehicles)
-    });
-    this.driverService.getShipments().subscribe({
-      next: (shipments) => this.shipments.set(shipments.filter(s => ['CREATED','AT_HUB','FAILED'].includes(s.status ?? '')))
+    if (this.planningBusy()) return;
+    this.planningBusy.set(true);
+    this.planningError.set(false);
+    forkJoin({
+      vehicles: this.driverService.getAvailableVehicles(),
+      shipments: this.driverService.getShipments(),
+      hubs: this.driverService.getHubs()
+    }).subscribe({
+      next: ({vehicles, shipments, hubs}) => {
+        this.planningBusy.set(false);
+        this.availableVehicles.set(vehicles);
+        this.shipments.set(shipments.sort((a,b) => Number(b.priority === 'EXPRESS') - Number(a.priority === 'EXPRESS')));
+        this.hubs.set(hubs);
+        const depot = preferredDepot(this.currentUser()?.userId, hubs);
+        this.preferredHub.set(depot);
+        if (depot && !this.assignmentForm.controls.originHub.value) {
+          this.assignmentForm.controls.originHub.setValue(depot);
+          this.onOriginHubChange();
+        }
+        if (depot && !this.routeForm.controls.originHub.value) this.chooseDepot(depot);
+        this.reconcileSelection();
+      },
+      error: () => {
+        this.planningBusy.set(false);
+        this.planningError.set(true);
+        this.errorMessage.set('Impossible de charger les dépôts, véhicules ou expéditions. Actualisez la liste.');
+      }
     });
   }
 
@@ -569,8 +702,8 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     this.driverForm.controls.userId.clearValidators();
     this.driverForm.controls.userId.updateValueAndValidity();
     this.driverForm.reset({
-      fullName: driver.fullName,
       userId: driver.userId != null ? String(driver.userId) : '',
+      fullName: driver.fullName,
       email: driver.email,
       phone: driver.phone,
       licenseNumber: driver.licenseNumber,
@@ -663,7 +796,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
 
   get loadSummary() {
     const raw = this.assignmentForm.getRawValue();
-    const selected = this.shipments().filter(s => raw.shipmentIds.includes(s.id));
+    const selected = this.selectedRows();
     const vehicle = this.availableVehicles().find(v => v.id === Number(raw.vehicleId));
     const weight = +selected.reduce((sum, s) => sum + (s.totalWeightKg ?? 0), 0).toFixed(2);
     const volume = +selected.reduce((sum, s) => sum + (s.totalVolumeM3 ?? 0), 0).toFixed(4);
@@ -699,7 +832,10 @@ export class DriversPageComponent implements OnInit, OnDestroy {
         return false;
       }
     }
-    return !this.loadSummary.overloaded;
+    return !this.planningBusy() && !this.planningError() && !this.loadSummary.overloaded
+      && this.selectedRows().length === raw.shipmentIds.length
+      && this.dispatchDrivers().some(d => d.id === Number(raw.driverId))
+      && this.filteredDispatchVehicles().some(v => v.id === Number(raw.vehicleId));
   }
 
   submitAssignment(): void {
@@ -724,15 +860,20 @@ export class DriversPageComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (created) => {
           this.submitting.set(false);
+          this.routeStopsInput.set([]);
+          this.pendingStops.set([]);
+          this.routePlan.set(null);
           this.assignmentForm.reset({
             driverId: '',
             vehicleId: '',
             shipmentIds: [],
-            originHub: '',
+            originHub: raw.originHub,
             destinationHub: '',
             notes: ''
           });
-          this.successMessage.set('Tournee #' + created.id + ' : ' + raw.shipmentIds.length + ' expedition(s) affectee(s).');
+          this.successMessage.set(created.pending
+            ? 'Tournée #' + created.id + ' en attente de synchronisation. Ne relancez pas l’affectation.'
+            : 'Tournée #' + created.id + ' · ' + raw.shipmentIds.length + ' expédition(s) affectée(s).');
           this.loadAdminData();
         },
         error: (err) => {
@@ -1183,7 +1324,11 @@ export class DriversPageComponent implements OnInit, OnDestroy {
             this.failPhotoFile.set(null);
             this.failingAssignment.set(null);
             this.successMessage.set(
-              `Échec enregistré (tentative ${attempt.attemptNumber}/${attempt.maxAttempts}) · ${attempt.nextAction === 'RETURN_TO_SENDER' ? 'Retour à l’expéditeur' : 'Nouvelle tentative le lendemain'}. Chauffeur et véhicule libérés.`
+              `Tentative ${attempt.attemptNumber}/${attempt.maxAttempts} · ` +
+              (attempt.nextAction === 'RETURN_TO_SENDER' ? 'Retour à l’expéditeur'
+                : attempt.nextAction === 'ADDRESS_REVIEW' ? 'Adresse à corriger'
+                : attempt.nextAction === 'DAMAGE_REVIEW' ? 'Contrôle du colis requis'
+                : 'Reprise le ' + attempt.rescheduledDate)
             );
             this.refreshCurrentView();
           },
@@ -1356,30 +1501,88 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     }
   }
 
+  readonly pendingStops = signal<ShipmentSummary[]>([]);
+
+  chooseStop(id: string): void {
+    const item = this.eligible().find(s => s.id === Number(id));
+    this.stopForm.reset({shipmentId: id, lat: item?.deliveryLat ?? null, lng: item?.deliveryLng ?? null});
+  }
+
+  chooseDepot(code: string): void {
+    const hub = this.hubs().find(h => h.code === code);
+    this.routeForm.patchValue({originHub: code, depotLat: hub?.lat ?? null, depotLng: hub?.lng ?? null});
+  }
+
+  chooseVehicle(id: string): void {
+    const vehicle = this.availableVehicles().find(v => v.id === Number(id));
+    this.routeForm.patchValue({vehicleId: id, maxPayloadKg: vehicle?.maxWeightKg ?? null});
+  }
+
+  prepareRoute(): void {
+    const raw = this.assignmentForm.getRawValue();
+    this.switchTab('routes');
+    this.routePlan.set(null);
+    this.chooseDepot(raw.originHub);
+    this.chooseVehicle(raw.vehicleId);
+    this.routeForm.patchValue({driverId: raw.driverId});
+    const pending: ShipmentSummary[] = [];
+    const stops: RouteStopInput[] = [];
+    for (const s of this.selectedRows()) {
+      if (s.deliveryLat == null || s.deliveryLng == null) pending.push(s);
+      else stops.push({shipmentId: s.id, weightKg: s.totalWeightKg, lat: s.deliveryLat, lng: s.deliveryLng});
+    }
+    this.routeStopsInput.set(stops);
+    this.pendingStops.set(pending);
+    this.chooseStop(pending.length ? String(pending[0].id) : '');
+  }
+
   addRouteStop(): void {
-    if (this.stopForm.invalid) {
-      this.stopForm.markAllAsTouched();
+    const {shipmentId, lat, lng} = this.stopForm.getRawValue();
+    const item = this.eligible().find(s => s.id === Number(shipmentId));
+    if (!item?.destinationAddress || this.stopForm.invalid || lat == null || lng == null) return;
+    if (this.routeStopsInput().some(s => s.shipmentId === item.id)) {
+      this.errorMessage.set('Arrêt déjà ajouté.');
       return;
     }
-    const raw = this.stopForm.getRawValue();
-    this.routeStopsInput.update((stops) => [
-      ...stops,
-      {
-        shipmentId: Number(raw.shipmentId),
-        lat: Number(raw.lat),
-        lng: Number(raw.lng),
-        weightKg: raw.weightKg !== null ? Number(raw.weightKg) : null
-      }
-    ]);
-    this.stopForm.patchValue({ shipmentId: '' });
+    this.submitting.set(true);
+    this.driverService.savePosition(item.id, item.destinationAddress, lat, lng).subscribe({
+      next: () => {
+        this.submitting.set(false);
+        this.clearMessages();
+        this.routePlan.set(null);
+        this.shipments.update(rows => rows.map(s => s.id === item.id ? {...s, deliveryLat: lat, deliveryLng: lng} : s));
+        this.routeStopsInput.update(stops => [...stops, {shipmentId: item.id, lat, lng, weightKg: item.totalWeightKg}]);
+        this.pendingStops.update(list => list.filter(s => s.id !== item.id));
+        this.chooseStop(this.pendingStops().length ? String(this.pendingStops()[0].id) : '');
+      },
+      error: err => this.actionError(err)
+    });
+  }
+
+  useOrder(plan: RoutePlanResponse): void {
+    const ids = [...plan.stops].sort((a,b) => a.sequenceOrder - b.sequenceOrder).map(s => s.shipmentId);
+    if (!ids.length || new Set(ids).size !== ids.length || ids.some(id => !this.selectedIds().has(id)) ||
+        ids.length !== this.selectedIds().size || this.dispatchMode() !== 'DELIVERY') {
+      this.errorMessage.set('Le plan doit contenir exactement les expéditions sélectionnées en livraison finale.');
+      return;
+    }
+    this.assignmentForm.controls.shipmentIds.setValue(ids);
+    this.switchTab('assignments');
+    this.successMessage.set('Ordre appliqué. Vérifiez la tournée puis confirmez l’affectation.');
   }
 
   removeRouteStop(index: number): void {
+    this.routePlan.set(null);
     this.routeStopsInput.update((stops) => stops.filter((_, i) => i !== index));
   }
 
   optimizeRoute(): void {
     const stops = this.routeStopsInput();
+    if (this.pendingStops().length || !this.routeForm.controls.originHub.value ||
+        this.routeForm.controls.depotLat.value == null || this.routeForm.controls.depotLng.value == null) {
+      this.errorMessage.set('Renseignez les positions manquantes et les coordonnées du dépôt.');
+      return;
+    }
     if (stops.length === 0) {
       this.errorMessage.set('Ajoutez au moins un arrêt avant de lancer l’optimisation VRP.');
       return;

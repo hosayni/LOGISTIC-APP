@@ -11,6 +11,19 @@ import org.springframework.web.bind.annotation.RequestBody;
 @FeignClient(name = "shipment-service", path = "/api/shipments")
 public interface ShipmentFeignClient {
 
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    record Candidate(Long id, String priority, Double totalWeightKg, Double totalVolumeM3,
+                     String hub, String blocked, Double deliveryLat, Double deliveryLng,
+                     String paymentMode, String paymentStatus) {
+        public Candidate(Long id, String priority, Double totalWeightKg, Double totalVolumeM3,
+                         String hub, String blocked, Double deliveryLat, Double deliveryLng) {
+            this(id, priority, totalWeightKg, totalVolumeM3, hub, blocked, deliveryLat, deliveryLng, "PREPAID", "PAID");
+        }
+    }
+
+    @org.springframework.web.bind.annotation.PostMapping("/internal/planning")
+    java.util.List<Candidate> selected(@RequestBody java.util.List<Long> ids);
+
     record Rescue(Long planId, Long previousUser, Long nextUser, java.util.List<Long> shipments) {}
 
     @org.springframework.web.bind.annotation.PostMapping("/internal/rescue")

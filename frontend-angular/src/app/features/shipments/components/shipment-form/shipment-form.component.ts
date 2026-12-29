@@ -25,6 +25,32 @@ export class ShipmentFormComponent implements OnInit {
   private readonly router = inject(Router);
 
   readonly clients = signal<Client[]>([]);
+  readonly directoryError = signal(false);
+  readonly addressBook = signal<string[]>([]);
+
+  constructor() {
+    this.clientService?.getAll().subscribe({
+      next: clients => {
+        this.clients.set(clients);
+        if (this.ownAccount && clients.length === 1) {
+          this.form.controls.clientId.setValue(clients[0].id);
+          this.selectSender(clients[0].id);
+        }
+      },
+      error: () => this.directoryError.set(true)
+    });
+  }
+
+  selectSender(id: number): void {
+    const client = this.clients().find(c => c.id === id);
+    const addresses = (client?.addresses ?? []).filter(a => a.type === 'SHIPPING' && a.validationStatus !== 'INVALID')
+      .map(a => [a.street, a.city, a.postalCode, a.country].map(p => p?.trim()).filter(Boolean).join(', '));
+    if (this.addressBook().includes(this.form.controls.destinationAddress.value))
+      this.form.controls.destinationAddress.setValue('');
+    if (!this.form.controls.originAddress.dirty || this.addressBook().includes(this.form.controls.originAddress.value))
+      this.form.controls.originAddress.setValue(addresses.length === 1 ? addresses[0] : '');
+    this.addressBook.set(addresses);
+  }
   readonly submitting = signal(false);
   readonly quoting = signal(false);
   readonly serverQuote = signal<ShipmentQuoteResponse | null>(null);
@@ -32,7 +58,7 @@ export class ShipmentFormComponent implements OnInit {
   readonly idempotencyKey = signal(this.generateIdempotencyKey());
 
   readonly form = this.fb.nonNullable.group({
-    clientId: [this.authService.currentUser()?.userId ?? 1, [Validators.required, Validators.min(1)]],
+    clientId: [this.ownAccount ? (this.authService.currentUser()?.userId ?? 0) : 0, [Validators.required, Validators.min(1)]],
     originAddress: ['', [Validators.required, Validators.minLength(3)]],
     recipientEmail: ['', [Validators.email, Validators.maxLength(254)]],
     destinationAddress: ['', [Validators.required, Validators.minLength(3)]],
@@ -44,15 +70,16 @@ export class ShipmentFormComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    if (!this.ownAccount && this.clientService) {
+    if (!this.ownAccount && this.clientService && this.clients().length === 0) {
       this.clientService.getAll().subscribe({
         next: (rows) => {
           this.clients.set(rows);
           if (rows.length > 0 && !rows.some((c) => c.id === this.form.controls.clientId.value)) {
             this.form.controls.clientId.setValue(rows[0].id);
+            this.selectSender(rows[0].id);
           }
         },
-        error: () => this.clients.set([])
+        error: () => this.directoryError.set(true)
       });
     }
   }

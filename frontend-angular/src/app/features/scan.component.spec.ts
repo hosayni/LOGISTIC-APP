@@ -11,13 +11,14 @@ describe('Hub parcel scan', () => {
     TestBed.configureTestingModule({
       imports: [ScanComponent],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
-        { provide: AuthService, useValue: { userRole: () => 'ADMIN' } },
+        { provide: AuthService, useValue: { userRole: () => 'ADMIN', currentUser: () => ({userId: 1}) } },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } }]
     });
     const fixture = TestBed.createComponent(ScanComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance;
     const http = TestBed.inject(HttpTestingController);
+    http.expectOne(r => r.url.endsWith('/route-plans/hubs')).flush([{code: 'RABAT-01', label: 'Rabat'}]);
     component.operation = 'HUB_RECEIVE';
     component.hub = 'RABAT-01';
     component.code = 'PCL-123';

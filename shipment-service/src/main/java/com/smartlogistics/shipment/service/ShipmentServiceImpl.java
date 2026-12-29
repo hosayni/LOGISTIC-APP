@@ -95,7 +95,7 @@ public class ShipmentServiceImpl implements ShipmentService {
             record = idempotencyRecordRepository.save(record);
         }
 
-        validateClient(request.clientId());
+        ClientDto client = validateClient(request.clientId());
 
         PaymentMode paymentMode = request.paymentMode() != null ? request.paymentMode() : PaymentMode.PREPAID;
         BigDecimal codAmount = null;
@@ -126,6 +126,11 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .codAmount(codAmount)
                 .codFeeAmount(codFeeAmount)
                 .build();
+
+        client.positionFor(shipment.getDestinationAddress()).ifPresent(address -> {
+            shipment.setDeliveryLat(address.latitude());
+            shipment.setDeliveryLng(address.longitude());
+        });
 
         BigDecimal totalBillableWeight = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         for (ParcelRequest parcelReq : request.parcels()) {
@@ -274,6 +279,16 @@ public class ShipmentServiceImpl implements ShipmentService {
                     String.format("Transition de statut interdite : %s -> %s", currentStatus, newStatus));
         }
 
+        if (currentStatus == ShipmentStatus.FAILED &&
+                (newStatus == ShipmentStatus.ASSIGNED || newStatus == ShipmentStatus.OUT_FOR_DELIVERY)) {
+            String block = DispatchRules.retryBlock(shipment, LocalDate.now());
+            if (block != null) throw new BusinessRuleException(block);
+        }
+        if (newStatus == ShipmentStatus.FAILED) {
+            String reason = request.reasonCode();
+            shipment.setReviewReason("INVALID_ADDRESS".equals(reason) || "DAMAGED".equals(reason) ? reason : null);
+            shipment.setRetryOn(request.retryOn());
+        }
         shipment.setStatus(newStatus);
         if (currentStatus == ShipmentStatus.ASSIGNED
                 && (newStatus == ShipmentStatus.CREATED || newStatus == ShipmentStatus.AT_HUB)) {
@@ -613,11 +628,12 @@ public class ShipmentServiceImpl implements ShipmentService {
         return calculated.max(COD_MIN_FEE);
     }
 
-    private void validateClient(Long clientId) {
+    private ClientDto validateClient(Long clientId) {
         ClientDto client = clientIntegrationService.getClientById(clientId);
         if (client == null || !client.active()) {
             throw new ClientValidationException("Le client #" + clientId + " est introuvable ou inactif.");
         }
+        return client;
     }
 
     private void recordStatusHistory(

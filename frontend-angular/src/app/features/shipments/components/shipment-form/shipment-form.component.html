@@ -28,25 +28,18 @@
         <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700">Informations générales</h3>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <datalist id="saved-addresses">
+            @for (address of addressBook(); track $index) { <option [value]="address"></option> }
+          </datalist>
           @if (!ownAccount) {
           <div>
-            <label class="mb-1 block text-xs font-semibold text-slate-700">Client *</label>
-            @if (clients().length > 0) {
-              <select
-                formControlName="clientId"
-                class="h-10 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
-              >
-                @for (c of clients(); track c.id) {
-                  <option [ngValue]="c.id">{{ c.fullName }} (#{{ c.id }})</option>
-                }
-              </select>
-            } @else {
-              <input
-                type="number"
-                formControlName="clientId"
-                class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
-              />
-            }
+            <label for="sender" class="mb-1 block text-xs font-semibold text-slate-700">Expéditeur *</label>
+            <select id="sender" formControlName="clientId" (change)="selectSender(+$any($event.target).value)"
+                    class="h-10 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi">
+              <option value="0">Choisir un client</option>
+              @for (c of clients(); track c.id) { <option [value]="c.id">{{ c.fullName }} · {{ c.email }} (#{{ c.id }})</option> }
+            </select>
+            @if (directoryError()) { <p class="text-sm text-red-700">Clients indisponibles. Actualisez la page.</p> }
           </div>
           }
 
@@ -65,7 +58,7 @@
             <label class="mb-1 block text-xs font-semibold text-slate-700">Adresse d'origine *</label>
             <input
               type="text"
-              formControlName="originAddress"
+              formControlName="originAddress" list="saved-addresses"
               placeholder="Ex: Casablanca, Maarif"
               class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
             />
@@ -75,7 +68,7 @@
             <label class="mb-1 block text-xs font-semibold text-slate-700">Adresse de destination *</label>
             <input
               type="text"
-              formControlName="destinationAddress" autocomplete="street-address"
+              formControlName="destinationAddress" list="saved-addresses" autocomplete="street-address"
               placeholder="Ex: Rabat, Agdal"
               class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
             />

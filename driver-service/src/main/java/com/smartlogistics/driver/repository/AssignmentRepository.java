@@ -12,6 +12,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
     List<Assignment> findByDriverIdOrderByAssignedAtDesc(Long driverId);
 
     List<Assignment> findAllByOrderByAssignedAtDesc();
+    List<Assignment> findByStatus(AssignmentStatus status);
 
     Optional<Assignment> findByIdempotencyKey(String idempotencyKey);
 

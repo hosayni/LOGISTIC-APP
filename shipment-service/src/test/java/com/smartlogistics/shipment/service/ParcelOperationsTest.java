@@ -94,7 +94,7 @@ class ParcelOperationsTest {
         var em = mock(EntityManager.class);
         var service = mock(ShipmentService.class);
         var operations = new ParcelOperations(em, service);
-        var parcel = Parcel.builder().id(5L).build();
+        var parcel = Parcel.builder().id(5L).weightKg(2d).volumeM3(0.5d).build();
         var unpaid = Shipment.builder().id(50L).status(CREATED).paymentMode(PaymentMode.PREPAID)
                 .paymentStatus(PaymentStatus.UNPAID).parcels(List.of(parcel)).build();
         when(em.find(Shipment.class, 50L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(unpaid);

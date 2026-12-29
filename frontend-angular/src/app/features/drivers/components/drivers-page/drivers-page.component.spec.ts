@@ -62,7 +62,7 @@ describe('Driver missions', () => {
     search.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(page.textContent).not.toContain('Expédition #56');
-    click('Valider avec photo');
+    click('Preuve et encaissement');
     expect(page.textContent).toContain('Valider le colis #12');
     expect(page.textContent).toContain('Ouvrir la caméra');
     click('Fermer');
