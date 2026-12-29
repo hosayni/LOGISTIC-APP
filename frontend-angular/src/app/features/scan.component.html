@@ -41,10 +41,17 @@
           <option value="DELIVERY_SCAN">Remise au destinataire</option>
         </select>
 
-        <label for="scan-hub">Centre de traitement</label>
-        <input id="scan-hub" name="hub" [(ngModel)]="hub" placeholder="Ex. CASA-01" required />
+        <label for="scan-hub">Dépôt / Hub</label>
+        <input id="scan-hub" name="hub" list="scan-hub-options" [(ngModel)]="hub" placeholder="Ex. CASA-01" required />
+        <datalist id="scan-hub-options">
+          <option value="CASA-01"></option>
+          <option value="RAB-01"></option>
+          <option value="TNG-01"></option>
+          <option value="MAR-01"></option>
+          <option value="FES-01"></option>
+        </datalist>
 
-        @if (operation !== 'RECEIVE') {
+        @if (operation !== 'RECEIVE' && operation !== 'HUB_RECEIVE') {
           <label for="scan-route">Tournée</label>
           <input id="scan-route" type="number" min="1" name="route" [(ngModel)]="route" placeholder="Numéro de tournée" required />
         }
