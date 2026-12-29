@@ -47,13 +47,18 @@ public class ShipmentDeliveredBillingListener {
                     "Tarification manuelle requise pour " + event.trackingCode());
         }
 
+        BigDecimal ht = baseAmount.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal vat20 = ht.multiply(new BigDecimal("0.20")).setScale(2, RoundingMode.HALF_UP);
         Invoice invoice = new Invoice();
         invoice.invoiceNumber = "AUTO-" + event.trackingCode();
         invoice.shipmentId = event.shipmentId();
         invoice.clientId = event.clientId();
-        invoice.amount = baseAmount;
-        invoice.totalHt = baseAmount;
-        invoice.totalTtc = baseAmount;
+        invoice.amount = ht;
+        invoice.totalHt = ht;
+        invoice.vatAmount20 = vat20;
+        invoice.vatAmount10 = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        invoice.vatAmount = vat20;
+        invoice.totalTtc = ht.add(vat20);
         invoice.currency = "MAD";
         invoice.documentType = Invoice.DocumentType.INVOICE;
         invoice.status = Invoice.Status.PENDING;

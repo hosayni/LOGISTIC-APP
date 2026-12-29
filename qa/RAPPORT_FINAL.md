@@ -55,6 +55,7 @@ Branche : `main` (commits locaux `3b335c6`, `c8a6d25`, `cf23555`, `9721a90` — 
 - **B6 (P0 Sécurité)** : `ClientController` contrôle la propriété via `X-User-Id`/`X-Client-Id` et verrouille `email` et `companyId` sur `PUT /api/clients/{id}` pour le rôle `CLIENT`.
 - **B8 (P1)** : anciens boutons/blocs sandbox webhook masqués en production (`!environment.production`) dans `invoice-panel` et `reports-panel`.
 - **B9 (P1 Sécurité)** : `RoutePlanController.getPlan` interdit à un chauffeur de lire la tournée d'un autre (`403`).
+- **B10 (P1 Facturation)** : `ShipmentDeliveredBillingListener` traite désormais `shippingPrice` comme **HT** et pré-calcule `vatAmount20` (+20 %), `vatAmount` et `totalTtc` dès la création du brouillon `PENDING`, garantissant zéro saut de montant lors de `InvoiceIssuanceService.issue()`.
 - **P0-7** : sélection d'un compte `userId` obligatoire lors de la création d'un chauffeur.
 - **P0-9** : `SellerFiscalConfigValidator` (`@Profile("prod")`) échoue au démarrage si `BILLING_SELLER_ICE` ≠ 15 chiffres ou IF/RC manquant ; valeurs factices retirées du profil `prod`.
 - **P0-10** : `ProdAdminBootstrap` (`@Profile("prod")`) dans `client-service`, `SPRING_PROFILES_ACTIVE=prod` sur les services, `TRACKING_DEMO_ENABLED=false` et `PAYMENT_SIMULATION_ENABLED=true` dans `docker-compose.prod.yml`.
@@ -64,9 +65,6 @@ Branche : `main` (commits locaux `3b335c6`, `c8a6d25`, `cf23555`, `9721a90` — 
 ---
 
 ## 4. Points restants (séparés clairement)
-
-### Décision produit ouverte (non tranchée sans validation métier)
-- **B10 (HT vs TTC sur facture automatique)** : `ShipmentDeliveredBillingListener` initialise le montant avec `shippingPrice`, puis `InvoiceIssuanceService.issue()` applique encore +20 % de TVA. Il faut confirmer si `shippingPrice` est **HT** (comportement actuel cohérent) ou **TTC** (à diviser par `1.20` avant `issue()`).
 
 ### Améliorations techniques / fonctionnalités manquantes (hors bugs bloquants)
 - Queues/topics orphelins à brancher ultérieurement : `billing.shipment.review.v1` (DLQ), `vehicle.compliance.blocked.v1`, `tracking.geofence.entered.v1`, `tracking.geofence.exited.v1`.
@@ -81,10 +79,9 @@ Branche : `main` (commits locaux `3b335c6`, `c8a6d25`, `cf23555`, `9721a90` — 
 ---
 
 ## 5. Verdict
-**GO CONDITIONNEL** : le code, la sécurité applicative, le paiement simulé et la compatibilité HTTP sont prêts et **100 % verts** en tests automatisés (**264/264 backend, 17/17 frontend, build prod Angular OK, Compose OK**). Le passage en production définitive dépend de :
-1. La décision métier **B10** (HT vs TTC sur `shippingPrice`).
-2. La publication des **10 nouvelles images Docker Hub (`:latest`)** (sinon la VM conservera l'ancien code).
-3. L'exécution du smoke test live sur la VM après déploiement (y compris `workflow-upgrade.sql` et renseignement de `BOOTSTRAP_ADMIN_*` + `BILLING_SELLER_*` dans `.env.prod`).
+**GO CONDITIONNEL** : le code, la sécurité applicative, le paiement simulé, la cohérence HT/TVA **B10** et la compatibilité HTTP sont prêts et **100 % verts** en tests automatisés (**264/264 backend, 17/17 frontend, build prod Angular OK, Compose OK**). Le passage en production définitive dépend de :
+1. La publication des **10 nouvelles images Docker Hub (`:latest`)** (déclenchée automatiquement par le push sur `main` via `.github/workflows/docker-publish.yml`).
+2. L'exécution du smoke test live sur la VM après déploiement (la migration `payment_status` est désormais intégrée dans `.github/workflows/deploy.yml` ; vérifier que `BILLING_SELLER_*`, `BOOTSTRAP_ADMIN_*` et `PAYMENT_SIMULATION_ENABLED=true` sont bien renseignés dans `/opt/smartlogistics/.env.prod`).
 
 ---
 

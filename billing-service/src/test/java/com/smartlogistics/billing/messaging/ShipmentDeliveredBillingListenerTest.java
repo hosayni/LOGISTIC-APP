@@ -31,6 +31,9 @@ class ShipmentDeliveredBillingListenerTest {
         assertEquals(42L, saved.shipmentId);
         assertEquals(7L, saved.clientId);
         assertEquals(new BigDecimal("68.25"), saved.amount);
+        assertEquals(new BigDecimal("68.25"), saved.totalHt);
+        assertEquals(new BigDecimal("13.65"), saved.vatAmount20);
+        assertEquals(new BigDecimal("81.90"), saved.totalTtc);
         assertEquals(Invoice.Status.PENDING, saved.status);
     }
 

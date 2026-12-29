@@ -43,6 +43,7 @@ jobs:
               sleep 3
             done
             docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T postgres sh -c 'psql -U "${POSTGRES_USER:-smartlogistics}" -d postgres -tc "SELECT 1 FROM pg_database WHERE datname = '\''tracking_db'\''" | grep -q 1 || psql -U "${POSTGRES_USER:-smartlogistics}" -d postgres -c "CREATE DATABASE tracking_db"'
+            docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T postgres sh -c 'psql -U "${POSTGRES_USER:-smartlogistics}" -d shipment_db -c "ALTER TABLE IF EXISTS shipments ADD COLUMN IF NOT EXISTS payment_status VARCHAR(20) NOT NULL DEFAULT '\''UNPAID'\'';"' || true
             docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans
 
             echo "Vérification de santé de api-gateway (http://localhost:8080/actuator/health)..."
