@@ -55,6 +55,9 @@ public class Assignment {
     @Builder.Default
     private Integer otpAttempts = 0;
 
+    @Column(name = "otp_expires_at")
+    private Instant otpExpiresAt;
+
     @Column(name = "assigned_at", nullable = false, updatable = false)
     private Instant assignedAt;
 

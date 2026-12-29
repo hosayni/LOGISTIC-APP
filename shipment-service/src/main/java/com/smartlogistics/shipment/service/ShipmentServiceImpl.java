@@ -285,6 +285,12 @@ public class ShipmentServiceImpl implements ShipmentService {
                     "Annulation impossible au statut " + currentStatus
                             + " (autorisée uniquement aux statuts CREATED ou ASSIGNED).");
         }
+        if (shipment.getRoutePlanId() != null) {
+            throw new ShipmentCancellationException(
+                    "Annulation impossible : l'expédition " + shipment.getTrackingCode()
+                            + " est rattachée à la tournée active #" + shipment.getRoutePlanId()
+                            + ". Veuillez d'abord annuler ou retirer la mission côté exploitation.");
+        }
 
         shipment.setStatus(ShipmentStatus.CANCELLED);
         Shipment cancelled = shipmentRepository.save(shipment);

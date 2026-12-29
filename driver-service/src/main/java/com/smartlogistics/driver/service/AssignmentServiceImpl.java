@@ -272,8 +272,9 @@ public class AssignmentServiceImpl implements AssignmentService {
                 .build();
         DeliveryAttempt savedAttempt = deliveryAttemptRepository.save(attempt);
 
-        // Synchroniser le statut vers shipment-service (non bloquant en cas de fallback)
-        String shipmentStatus = forceRts ? "RETURNED" : "FAILED";
+        // Synchroniser le statut vers shipment-service : ne jamais marquer RETURNED
+        // avant le retour physique du colis au dépôt / à l'expéditeur
+        String shipmentStatus = "FAILED";
         if (shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), shipmentStatus) == null
                 && assignment.getRoutePlanId() != null)
             throw new BusinessRuleException("Echec non synchronise avec le service expeditions");
@@ -594,6 +595,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         String code = String.format("%06d", secureRandom.nextInt(1_000_000));
         assignment.setOtpHash(passwordEncoder.encode(code));
         assignment.setOtpAttempts(0);
+        assignment.setOtpExpiresAt(Instant.now().plus(java.time.Duration.ofMinutes(15)));
         assignmentRepository.save(assignment);
 
         boolean mailed = otpMailService != null
@@ -612,6 +614,13 @@ public class AssignmentServiceImpl implements AssignmentService {
 
         if (assignment.getOtpHash() == null || assignment.getOtpHash().isBlank()) {
             throw new BusinessRuleException("Aucun code OTP actif pour cette mission. Veuillez d'abord envoyer un code.");
+        }
+        if (assignment.getOtpExpiresAt() != null && Instant.now().isAfter(assignment.getOtpExpiresAt())) {
+            assignment.setOtpHash(null);
+            assignment.setOtpAttempts(0);
+            assignment.setOtpExpiresAt(null);
+            assignmentRepository.save(assignment);
+            throw new BusinessRuleException("Code OTP expiré. Veuillez demander un nouveau code.");
         }
 
         int currentAttempts = assignment.getOtpAttempts() != null ? assignment.getOtpAttempts() : 0;
@@ -636,6 +645,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         // OTP valide : on enregistre une preuve OTP_PIN et on efface le hash
         assignment.setOtpHash(null);
         assignment.setOtpAttempts(0);
+        assignment.setOtpExpiresAt(null);
         assignmentRepository.save(assignment);
 
         DeliveryProof otpProof = DeliveryProof.builder()
