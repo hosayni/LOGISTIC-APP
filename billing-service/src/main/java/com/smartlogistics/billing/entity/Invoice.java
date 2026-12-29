@@ -27,7 +27,7 @@ public class Invoice {
     @Column(precision = 12, scale = 2) public BigDecimal vatAmount10 = BigDecimal.ZERO;
     @Column(precision = 12, scale = 2) public BigDecimal totalTtc = BigDecimal.ZERO;
     public LocalDate dueDate;
-    public String pdfStorageKey, pdfSha256Hash;
+    public String pdfStorageKey, pdfSha256Hash, pdfReference;
     public LocalDateTime issuedAt = LocalDateTime.now(), paidAt;
     @Transient private Status loadedStatus;
     @Transient private boolean authorizedPaymentConfirmation;

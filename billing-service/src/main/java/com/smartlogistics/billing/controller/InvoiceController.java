@@ -39,9 +39,11 @@ public class InvoiceController {
     @PostMapping("/{id}/credit-note") public Invoice creditNote(@PathVariable Long id) { return issuance.createCreditNote(id); }
     @GetMapping(value="/{id}/pdf", produces=MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<byte[]> pdf(@PathVariable Long id) {
-        byte[] body=issuance.download(id);
+        InvoiceIssuanceService.DownloadedInvoicePdf doc = issuance.downloadWithReference(id);
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=invoice-" + id + ".pdf").body(body);
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=invoice-" + id + ".pdf")
+                .header("X-Document-Reference", doc.pdfReference())
+                .body(doc.content());
     }
 
     @PostMapping(value="/{id}/bank-transfer-proof", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
