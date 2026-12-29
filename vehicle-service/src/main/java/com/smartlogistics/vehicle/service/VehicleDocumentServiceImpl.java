@@ -102,12 +102,22 @@ public class VehicleDocumentServiceImpl implements VehicleDocumentService {
 
         List<VehicleDocument> docs = vehicleDocumentRepository.findByVehicleIdOrderByExpiryDateAsc(vehicleId);
 
-        List<VehicleDocumentResponse> expiredDocuments = docs.stream()
+        // Conserver le document le plus récent (date d'expiration la plus lointaine) par type
+        java.util.Map<VehicleDocumentType, VehicleDocument> latestByType = new java.util.LinkedHashMap<>();
+        for (VehicleDocument doc : docs) {
+            latestByType.merge(
+                    doc.getDocType(),
+                    doc,
+                    (existing, candidate) -> candidate.getExpiryDate().isAfter(existing.getExpiryDate()) ? candidate : existing
+            );
+        }
+
+        List<VehicleDocumentResponse> expiredDocuments = latestByType.values().stream()
                 .filter(doc -> !doc.getExpiryDate().isAfter(today))
                 .map(doc -> toResponse(doc, today))
                 .toList();
 
-        List<VehicleDocumentResponse> expiringSoonDocuments = docs.stream()
+        List<VehicleDocumentResponse> expiringSoonDocuments = latestByType.values().stream()
                 .filter(doc -> doc.getExpiryDate().isAfter(today) && !doc.getExpiryDate().isAfter(soonThreshold))
                 .map(doc -> toResponse(doc, today))
                 .toList();

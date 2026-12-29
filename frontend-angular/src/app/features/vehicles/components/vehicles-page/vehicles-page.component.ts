@@ -266,7 +266,8 @@ export class VehiclesPageComponent implements OnInit, OnDestroy {
   }
 
   changeStatus(vehicle: Vehicle, event: Event): void {
-    const newStatus = (event.target as HTMLSelectElement).value as VehicleStatus;
+    const selectEl = event.target as HTMLSelectElement;
+    const newStatus = selectEl.value as VehicleStatus;
     if (newStatus === vehicle.status) {
       return;
     }
@@ -282,7 +283,7 @@ export class VehiclesPageComponent implements OnInit, OnDestroy {
         );
       },
       error: (err) => {
-        (event.target as HTMLSelectElement).value = vehicle.status;
+        selectEl.value = vehicle.status;
         this.errorMessage.set(
           err?.error?.message ?? 'Transition de statut refusée.'
         );
