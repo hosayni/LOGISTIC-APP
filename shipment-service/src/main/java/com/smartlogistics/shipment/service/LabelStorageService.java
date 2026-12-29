@@ -12,18 +12,28 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Service
 public class LabelStorageService {
 
+    private static final int MAX_CACHE_ENTRIES = 128;
+
     private final MinioClient minioClient;
     private final String bucket;
     private final boolean minioEnabled;
     private final Path fallbackRootDir;
-    private final Map<String, byte[]> localFallbackStore = new ConcurrentHashMap<>();
+    private final Map<String, byte[]> localFallbackStore = Collections.synchronizedMap(
+            new LinkedHashMap<>(MAX_CACHE_ENTRIES, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, byte[]> eldest) {
+                    return size() > MAX_CACHE_ENTRIES;
+                }
+            }
+    );
 
     public LabelStorageService(MinioClient minioClient, String bucket, boolean minioEnabled) {
         this(minioClient, bucket, minioEnabled, "./storage/labels");

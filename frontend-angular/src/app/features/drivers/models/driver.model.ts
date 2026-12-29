@@ -68,6 +68,9 @@ export interface DriverRequest {
 }
 
 export interface Assignment {
+  routePlanId?: number;
+  originHub?: string;
+  destinationHub?: string;
   id: number;
   driverId: number;
   vehicleId: number;
@@ -129,6 +132,9 @@ export interface AvailableVehicle {
 }
 
 export interface ShipmentSummary {
+  totalWeightKg?: number;
+  totalVolumeM3?: number;
+  destinationAddress?: string;
   id: number;
   trackingCode?: string;
   status?: string;

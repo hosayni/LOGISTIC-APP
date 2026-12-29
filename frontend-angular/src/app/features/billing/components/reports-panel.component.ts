@@ -56,7 +56,7 @@ export class ReportsPanelComponent implements OnInit {
   simulateWebhook(): void {
     if (!this.invoiceId || !this.isAdmin()) return;
     this.webhookLoading.set(true); this.error.set(null); this.message.set(null);
-    this.billing.simulatePayment(Number(this.invoiceId), this.auth.userRole()).subscribe({ next: () => { this.message.set('Webhook HMAC-SHA256 signé et accepté · paiement sandbox de 0 MAD.'); this.webhookLoading.set(false); }, error: () => { this.error.set('La simulation du webhook a échoué. Vérifiez le rôle ADMIN et l’identifiant de facture.'); this.webhookLoading.set(false); } });
+    this.billing.simulatePayment(Number(this.invoiceId)).subscribe({ next: () => { this.message.set('Webhook HMAC-SHA256 signé et accepté · paiement sandbox de 0 MAD.'); this.webhookLoading.set(false); }, error: () => { this.error.set('La simulation du webhook a échoué. Vérifiez le rôle ADMIN et l’identifiant de facture.'); this.webhookLoading.set(false); } });
   }
   private save(blob: Blob, filename: string): void { const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url); }
 }

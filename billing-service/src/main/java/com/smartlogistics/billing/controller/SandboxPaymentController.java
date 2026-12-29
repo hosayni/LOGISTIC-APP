@@ -3,10 +3,12 @@ package com.smartlogistics.billing.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartlogistics.billing.service.SandboxPaymentWebhookService;
 import java.util.*;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@Profile("!prod")
 @RequestMapping("/api/billing")
 public class SandboxPaymentController {
     private final SandboxPaymentWebhookService webhook;

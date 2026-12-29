@@ -17,13 +17,11 @@ export class RegisterComponent {
 
   readonly loading = signal(false);
   readonly errorMessage = signal<string | null>(null);
-  readonly roles: Role[] = ['CLIENT', 'DRIVER', 'ADMIN'];
 
   readonly registerForm = this.fb.nonNullable.group({
     fullName: ['', [Validators.required, Validators.minLength(2)]],
     email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required, Validators.minLength(6)]],
-    role: ['CLIENT' as Role, [Validators.required]]
+    password: ['', [Validators.required, Validators.minLength(6)]]
   });
 
   onSubmit(): void {
@@ -35,7 +33,7 @@ export class RegisterComponent {
     this.loading.set(true);
     this.errorMessage.set(null);
 
-    this.authService.register(this.registerForm.getRawValue()).subscribe({
+    this.authService.register({ ...this.registerForm.getRawValue(), role: 'CLIENT' as Role }).subscribe({
       next: () => {
         this.loading.set(false);
         this.router.navigate(['/dashboard']);

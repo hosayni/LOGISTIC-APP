@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ShipmentService } from '../../services/shipment.service';
+import { AuthService } from '../../../../core/services/auth.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { PaymentMode, Priority, ShipmentQuoteResponse } from '../../models/shipment.model';
 
@@ -15,6 +16,7 @@ import { PaymentMode, Priority, ShipmentQuoteResponse } from '../../models/shipm
 export class ShipmentFormComponent {
   private readonly fb = inject(FormBuilder);
   private readonly shipmentService = inject(ShipmentService);
+  private readonly authService = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 
@@ -25,7 +27,7 @@ export class ShipmentFormComponent {
   readonly idempotencyKey = signal(this.generateIdempotencyKey());
 
   readonly form = this.fb.nonNullable.group({
-    clientId: [1, [Validators.required, Validators.min(1)]],
+    clientId: [this.authService.currentUser()?.userId ?? 1, [Validators.required, Validators.min(1)]],
     originAddress: ['', [Validators.required, Validators.minLength(3)]],
     destinationAddress: ['', [Validators.required, Validators.minLength(3)]],
     priority: ['STANDARD' as Priority, [Validators.required]],

@@ -4,7 +4,7 @@ export const driverSections = [
     links: [
       { label: 'Mes missions', route: '/drivers', description: 'Vérifier les adresses et les consignes, valider par photo ou signaler un échec.' },
       { label: 'Suivi en direct', route: '/tracking', description: 'Retrouver la position et les étapes du trajet avec un code de suivi.' },
-      { label: 'Expéditions', route: '/shipments', description: 'Rechercher une expédition et mettre à jour son statut.' }
+      { label: 'Expéditions', route: '/shipments', description: 'Consulter le détail et le suivi des expéditions.' }
     ]
   },
   {

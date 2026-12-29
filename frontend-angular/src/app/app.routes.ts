@@ -51,6 +51,16 @@ export const routes: Routes = [
           import('./features/vehicles/vehicles.routes').then((m) => m.VEHICLES_ROUTES)
       },
       {
+        path: 'scan',
+        canActivate: [roleGuard(['ADMIN', 'DRIVER'])],
+        loadComponent: () => import('./features/scan.component').then(m => m.ScanComponent)
+      },
+      {
+        path: 'dispatch',
+        canActivate: [roleGuard(['ADMIN'])],
+        loadComponent: () => import('./features/drivers/components/drivers-page/drivers-page.component').then(m => m.DriversPageComponent)
+      },
+      {
         path: 'drivers',
         canActivate: [roleGuard(['ADMIN', 'DRIVER'])],
         loadChildren: () =>

@@ -40,32 +40,34 @@
         {{ loading() ? 'Connexion en cours...' : 'Se connecter' }}
       </button>
 
-      <div class="pt-2 border-t border-slate-100">
-        <p class="text-xs font-medium text-slate-500 mb-2">Comptes démo (pré-configurés sur la Gateway) :</p>
-        <div class="flex flex-wrap gap-2">
-          <button
-            type="button"
-            (click)="fillDemo('admin@smartlogistics.com', 'admin123')"
-            class="text-xs px-2.5 py-1 rounded bg-emsi-soft text-emsi font-medium hover:bg-emsi hover:text-white transition-colors cursor-pointer"
-          >
-            ADMIN
-          </button>
-          <button
-            type="button"
-            (click)="fillDemo('client@smartlogistics.com', 'client123')"
-            class="text-xs px-2.5 py-1 rounded bg-emsi-soft text-emsi font-medium hover:bg-emsi hover:text-white transition-colors cursor-pointer"
-          >
-            CLIENT
-          </button>
-          <button
-            type="button"
-            (click)="fillDemo('driver@smartlogistics.com', 'driver123')"
-            class="text-xs px-2.5 py-1 rounded bg-emsi-soft text-emsi font-medium hover:bg-emsi hover:text-white transition-colors cursor-pointer"
-          >
-            DRIVER
-          </button>
+      @if (!isProduction) {
+        <div class="pt-2 border-t border-slate-100">
+          <p class="text-xs font-medium text-slate-500 mb-2">Comptes démo (pré-configurés sur la Gateway) :</p>
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              (click)="fillDemo('admin@smartlogistics.com', 'admin123')"
+              class="text-xs px-2.5 py-1 rounded bg-emsi-soft text-emsi font-medium hover:bg-emsi hover:text-white transition-colors cursor-pointer"
+            >
+              ADMIN
+            </button>
+            <button
+              type="button"
+              (click)="fillDemo('client@smartlogistics.com', 'client123')"
+              class="text-xs px-2.5 py-1 rounded bg-emsi-soft text-emsi font-medium hover:bg-emsi hover:text-white transition-colors cursor-pointer"
+            >
+              CLIENT
+            </button>
+            <button
+              type="button"
+              (click)="fillDemo('driver@smartlogistics.com', 'driver123')"
+              class="text-xs px-2.5 py-1 rounded bg-emsi-soft text-emsi font-medium hover:bg-emsi hover:text-white transition-colors cursor-pointer"
+            >
+              DRIVER
+            </button>
+          </div>
         </div>
-      </div>
+      }
 
       <p class="text-center text-sm text-slate-600 pt-2">
         Pas encore de compte ?

@@ -1,3 +1,4 @@
+import type { DriverIncident } from '../../services/driver.service';
 import { forkJoin, catchError, of } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MissionShipmentComponent } from './mission-shipment.component';
@@ -124,7 +125,9 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   readonly assignmentForm = this.fb.nonNullable.group({
     driverId: ['', [Validators.required, Validators.min(1)]],
     vehicleId: ['', [Validators.required, Validators.min(1)]],
-    shipmentId: ['', [Validators.required, Validators.min(1)]],
+    shipmentIds: this.fb.nonNullable.control<number[]>([], Validators.required),
+    originHub: ['', Validators.required],
+    destinationHub: [''],
     notes: ['', [Validators.maxLength(500)]]
   });
 
@@ -156,10 +159,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     weightKg: [50]
   });
 
-  readonly routeStopsInput = signal<RouteStopInput[]>([
-    { shipmentId: 101, lat: 33.5951, lng: -7.6187, weightKg: 120 },
-    { shipmentId: 102, lat: 33.5682, lng: -7.6324, weightKg: 85 }
-  ]);
+  readonly routeStopsInput = signal<RouteStopInput[]>([]);
   readonly routePlan = signal<RoutePlanResponse | null>(null);
   readonly routeLoading = signal(false);
   readonly lookupPlanId = signal('');
@@ -248,7 +248,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
       this.activeTab.set('missions');
       this.loadDriverMissions();
     } else {
-      this.activeTab.set('drivers');
+      this.activeTab.set(this.router.url.startsWith('/dispatch') ? 'assignments' : 'drivers');
       this.loadAdminData();
     }
   }
@@ -275,7 +275,45 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     }
   }
 
+  readonly incidents = signal<DriverIncident[]>([]);
+  readonly incidentError = signal(false);
+  readonly selectedIncident = signal('');
+  readonly reporting = signal<number | null>(null);
+  readonly incidentTypes = [
+    { code: 'MECHANICAL', label: 'Panne m\u00e9canique' },
+    { code: 'FLAT_TIRE', label: 'Crevaison' },
+    { code: 'ACCIDENT', label: 'Accident' },
+    { code: 'NO_FUEL', label: 'Panne de carburant' },
+    { code: 'DAMAGED_PARCEL', label: 'Colis endommag\u00e9' },
+    { code: 'OTHER', label: 'Autre incident' }
+  ];
+
+  incidentLabel(code: string) {
+    return this.incidentTypes.find(item => item.code === code)?.label ?? code;
+  }
+
+  reportIncident(id: number, type: string) {
+    if (!type || this.submitting()) return;
+    this.clearMessages();
+    this.submitting.set(true);
+    this.driverService.reportIncident(id, type).subscribe({
+      next: () => {
+        this.submitting.set(false);
+        this.reporting.set(null);
+        this.successMessage.set('Incident transmis : ' + this.incidentLabel(type));
+      },
+      error: () => {
+        this.submitting.set(false);
+        this.errorMessage.set("Impossible de transmettre l'incident.");
+      }
+    });
+  }
+
   loadAdminData(): void {
+    this.driverService.recentIncidents().subscribe({
+      next: rows => { this.incidents.set(rows); this.incidentError.set(false); },
+      error: () => this.incidentError.set(true)
+    });
     this.loading.set(true);
     this.clearMessages();
     this.driverService.getAllDrivers().subscribe({
@@ -302,7 +340,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
       next: (vehicles) => this.availableVehicles.set(vehicles)
     });
     this.driverService.getShipments().subscribe({
-      next: (shipments) => this.shipments.set(shipments)
+      next: (shipments) => this.shipments.set(shipments.filter(s => ['CREATED','AT_HUB','FAILED'].includes(s.status ?? '')))
     });
   }
 
@@ -465,6 +503,17 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     });
   }
 
+  get loadSummary() {
+    const raw = this.assignmentForm.getRawValue();
+    const selected = this.shipments().filter(s => raw.shipmentIds.includes(s.id));
+    const vehicle = this.availableVehicles().find(v => v.id === Number(raw.vehicleId));
+    return {
+      weight: +selected.reduce((sum,s) => sum + (s.totalWeightKg ?? 0), 0).toFixed(2),
+      volume: +selected.reduce((sum,s) => sum + (s.totalVolumeM3 ?? 0), 0).toFixed(4),
+      vehicle
+    };
+  }
+
   submitAssignment(): void {
     if (this.assignmentForm.invalid) {
       this.assignmentForm.markAllAsTouched();
@@ -475,19 +524,19 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     const raw = this.assignmentForm.getRawValue();
 
     this.driverService
-      .createAssignment({
+      .dispatch({
         driverId: Number(raw.driverId),
         vehicleId: Number(raw.vehicleId),
-        shipmentId: Number(raw.shipmentId),
+        shipmentIds: raw.shipmentIds,
+        originHub: raw.originHub.trim(),
+        destinationHub: raw.destinationHub.trim(),
         notes: raw.notes?.trim() || undefined
       })
       .subscribe({
         next: (created) => {
           this.submitting.set(false);
-          this.assignmentForm.reset({ driverId: '', vehicleId: '', shipmentId: '', notes: '' });
-          this.successMessage.set(
-            `Affectation #${created.id} créée avec succès ! Statuts synchronisés (avec protection Saga rollback & idempotence).`
-          );
+          this.assignmentForm.reset();
+          this.successMessage.set('Tournee #' + created.id + ' : ' + raw.shipmentIds.length + ' expedition(s) affectee(s).');
           this.loadAdminData();
         },
         error: (err) => {
@@ -503,7 +552,8 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   }
 
   completeAssignment(assignment: Assignment): void {
-    this.openPodModal(assignment);
+    if (assignment.destinationHub) this.finalizeCompletion(assignment);
+    else this.openPodModal(assignment);
   }
 
   openPodModal(assignment: Assignment): void {
@@ -820,12 +870,12 @@ export class DriversPageComponent implements OnInit, OnDestroy {
 
   finalizeCompletion(target: Assignment): void {
     this.submitting.set(true);
-    this.driverService.completeAssignment(target.id, true).subscribe({
+    this.driverService.completeAssignment(target.id).subscribe({
       next: () => {
         this.submitting.set(false);
         this.closePodModal();
         this.successMessage.set(
-          `Livraison #${target.id} confirmée. Photo enregistrée.`
+          target.destinationHub ? 'Transfert confirme au hub ' + target.destinationHub : 'Livraison confirmee.'
         );
         this.refreshCurrentView();
       },
@@ -919,7 +969,12 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     if (photo) {
       this.driverService.uploadDeliveryProof(target.id, photo, undefined, 'PHOTO').subscribe({
         next: (proof) => finishFail(proof.storageKey ?? proof.originalFilename),
-        error: () => finishFail(undefined)
+        error: (err) => {
+          this.submitting.set(false);
+          this.errorMessage.set(
+            this.extractErrorMessage(err, "Échec de l'upload de la photo justificative. Veuillez réessayer.")
+          );
+        }
       });
     } else {
       finishFail(undefined);

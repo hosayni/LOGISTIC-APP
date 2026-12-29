@@ -15,6 +15,8 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
 
     Optional<Assignment> findByIdempotencyKey(String idempotencyKey);
 
+    long countByRoutePlanIdAndStatus(Long routePlanId, AssignmentStatus status);
+
     boolean existsByDriverIdAndStatus(Long driverId, AssignmentStatus status);
 
     boolean existsByVehicleIdAndStatus(Long vehicleId, AssignmentStatus status);

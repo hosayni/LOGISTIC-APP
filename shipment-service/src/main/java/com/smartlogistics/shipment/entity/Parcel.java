@@ -17,6 +17,8 @@ public class Parcel {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    private String lastOperation;
+    private String currentHub;
 
     @Column(nullable = false)
     private Double weightKg;

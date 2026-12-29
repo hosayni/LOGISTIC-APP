@@ -36,7 +36,9 @@ import { Invoice, OverdueBuckets, OverdueInvoice } from '../models/billing.model
                 <td class="px-4 py-3"><div class="flex min-w-52 flex-wrap gap-2">
                   @if (invoice.status === 'ISSUED' || invoice.status === 'PAID') {
                     <button type="button" (click)="download(invoice)" class="rounded-lg bg-emsi-soft px-2.5 py-1.5 text-xs font-semibold text-emsi hover:bg-emsi hover:text-white">PDF officiel</button>
-                    <button type="button" (click)="creditNote(invoice)" [disabled]="busyId() === invoice.id" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-emsi hover:text-emsi">Créer un avoir</button>
+                    @if (isAdmin()) {
+                      <button type="button" (click)="creditNote(invoice)" [disabled]="busyId() === invoice.id" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-emsi hover:text-emsi">Créer un avoir</button>
+                    }
                   }
                   @if (invoice.status === 'ISSUED') {
                     <label class="cursor-pointer rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-emsi hover:text-emsi">Joindre le reçu<input class="sr-only" type="file" accept="application/pdf,image/*" (change)="upload($event, invoice)" /></label>
@@ -114,7 +116,7 @@ export class InvoicePanelComponent implements OnInit {
   }
   simulate(invoice: Invoice): void {
     this.busyId.set(invoice.id); this.error.set(null);
-    this.billing.simulatePayment(invoice.id, this.auth.userRole()).subscribe({ next: () => { this.message.set('Webhook HMAC sandbox accepté · montant de démonstration : 0 MAD.'); this.busyId.set(null); this.load(); }, error: () => { this.error.set('La simulation sandbox est réservée à un administrateur ou le service est indisponible.'); this.busyId.set(null); } });
+    this.billing.simulatePayment(invoice.id).subscribe({ next: () => { this.message.set('Webhook HMAC sandbox accepté · montant de démonstration : 0 MAD.'); this.busyId.set(null); this.load(); }, error: () => { this.error.set('La simulation sandbox est réservée à un administrateur ou le service est indisponible.'); this.busyId.set(null); } });
   }
   private save(blob: Blob, filename: string): void { const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url); }
 }

@@ -50,7 +50,9 @@ public class DunningScheduler {
 
     private List<Invoice> overdueInvoices() {
         return invoices.findByDueDateLessThanEqualAndIsDisputedFalseAndStatusIn(LocalDate.now(),
-                List.of(Invoice.Status.ISSUED, Invoice.Status.OVERDUE));
+                List.of(Invoice.Status.ISSUED, Invoice.Status.OVERDUE)).stream()
+                .filter(invoice -> invoice.documentType == Invoice.DocumentType.INVOICE)
+                .toList();
     }
     private static long daysOverdue(Invoice invoice, LocalDate today) { return Math.max(0, ChronoUnit.DAYS.between(invoice.dueDate, today)); }
     public record OverdueInvoice(Long id, String invoiceNumber, Long clientId, java.math.BigDecimal amount,

@@ -84,7 +84,10 @@ public class VehicleServiceImpl implements VehicleService {
     @Override
     @Transactional
     public VehicleResponse updateVehicleStatus(Long id, VehicleStatus newStatus) {
-        Vehicle vehicle = findVehicleOrThrow(id);
+        Vehicle vehicle = vehicleRepository.lockForStatusChange(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Vehicule inconnu #" + id));
+        if (newStatus == VehicleStatus.IN_USE && vehicle.getStatus() == VehicleStatus.IN_USE)
+            throw new BusinessRuleException("Vehicule deja reserve");
         if (vehicle.getStatus() == VehicleStatus.MAINTENANCE && newStatus == VehicleStatus.IN_USE) {
             throw new BusinessRuleException(
                     "Le véhicule '" + vehicle.getLicensePlate() + "' est en MAINTENANCE et ne peut pas être affecté (IN_USE)."

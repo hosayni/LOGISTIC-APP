@@ -101,7 +101,7 @@ class VehicleServiceImplTest {
         Vehicle maintenance = Vehicle.builder()
                 .id(2L).licensePlate("222-B-2").type(VehicleType.VAN)
                 .maxWeightKg(3000.0).maxVolumeM3(12.0).status(VehicleStatus.MAINTENANCE).build();
-        when(vehicleRepository.findById(2L)).thenReturn(Optional.of(maintenance));
+        when(vehicleRepository.lockForStatusChange(2L)).thenReturn(Optional.of(maintenance));
 
         assertThatThrownBy(() -> vehicleService.updateVehicleStatus(2L, VehicleStatus.IN_USE))
                 .isInstanceOf(BusinessRuleException.class)

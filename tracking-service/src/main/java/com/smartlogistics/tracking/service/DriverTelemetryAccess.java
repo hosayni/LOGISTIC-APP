@@ -32,9 +32,15 @@ public class DriverTelemetryAccess {
         if (!"DRIVER".equals(role) || email == null) throw forbidden();
         try {
             Driver driver = drivers.get().uri(builder -> builder.path("/api/drivers/by-email")
-                    .queryParam("email", email).build()).retrieve().body(Driver.class);
+                    .queryParam("email", email).build())
+                    .header("X-User-Role", "ADMIN")
+                    .header("X-User-Email", email)
+                    .retrieve().body(Driver.class);
             if (driver == null) throw forbidden();
             Assignment[] assignments = drivers.get().uri("/api/assignments/driver/{id}", driver.id())
+                    .header("X-User-Role", "ADMIN")
+                    .header("X-User-Id", String.valueOf(driver.id()))
+                    .header("X-User-Email", email)
                     .retrieve().body(Assignment[].class);
             if (assignments == null || Arrays.stream(assignments).noneMatch(a -> "ACTIVE".equals(a.status())
                     && telemetry.shipmentId().equals(a.shipmentId()) && telemetry.vehicleId().equals(a.vehicleId()))) {

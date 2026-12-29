@@ -473,6 +473,24 @@ class AssignmentServiceImplTest {
     }
 
     @Test
+    void transferDoesNotReleaseResourcesUntilLastMission() {
+        var em = mock(jakarta.persistence.EntityManager.class);
+        ReflectionTestUtils.setField(assignmentService, "em", em);
+        var plan = RoutePlan.builder().id(7L).destinationHub("RAB").status(RoutePlanStatus.DISPATCHED).build();
+        var mission = Assignment.builder().id(1L).routePlanId(7L).driverId(2L).vehicleId(3L).shipmentId(4L).build();
+        when(em.find(RoutePlan.class,7L)).thenReturn(plan);
+        when(em.find(RoutePlan.class,7L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(plan);
+        when(assignmentRepository.findById(1L)).thenReturn(Optional.of(mission));
+        when(assignmentRepository.save(mission)).thenReturn(mission);
+        when(assignmentRepository.countByRoutePlanIdAndStatus(7L,AssignmentStatus.ACTIVE)).thenReturn(2L);
+        when(shipmentIntegrationService.getShipmentById(4L)).thenReturn(new ShipmentDto(4L,"ABC","AT_HUB",1d,1d));
+        assignmentService.completeAssignment(1L,true);
+        assertThat(plan.getStatus()).isEqualTo(RoutePlanStatus.DISPATCHED);
+        verifyNoInteractions(vehicleIntegrationService, driverRepository, deliveryProofRepository);
+        verify(shipmentIntegrationService, never()).updateShipmentStatus(4L,"DELIVERED");
+    }
+
+    @Test
     void cancelAssignment_shouldCancelReleaseResourcesAndNotifyShipmentService() {
         Assignment active = Assignment.builder()
                 .id(50L).driverId(1L).vehicleId(10L).shipmentId(100L)

@@ -2,6 +2,8 @@ package com.smartlogistics.shipment.exception;
 
 import com.smartlogistics.shipment.dto.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
@@ -13,6 +15,7 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -53,9 +56,16 @@ public class GlobalExceptionHandler {
         return buildError(HttpStatus.BAD_REQUEST, "Erreur de validation des données", request.getRequestURI(), errors);
     }
 
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
+        log.warn("Conflit d'intégrité des données sur {}", request.getRequestURI(), ex);
+        return buildError(HttpStatus.CONFLICT, "Conflit de données ou clé d'idempotence déjà utilisée", request.getRequestURI(), null);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneric(Exception ex, HttpServletRequest request) {
-        return buildError(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage(), request.getRequestURI(), null);
+        log.error("Erreur interne non gérée dans shipment-service sur {}", request.getRequestURI(), ex);
+        return buildError(HttpStatus.INTERNAL_SERVER_ERROR, "Une erreur interne est survenue", request.getRequestURI(), null);
     }
 
     private ResponseEntity<ErrorResponse> buildError(

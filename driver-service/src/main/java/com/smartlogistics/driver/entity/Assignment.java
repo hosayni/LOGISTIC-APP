@@ -17,6 +17,9 @@ public class Assignment {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    private Long routePlanId;
+    private String originHub;
+    private String destinationHub;
 
     @Column(name = "driver_id", nullable = false)
     private Long driverId;

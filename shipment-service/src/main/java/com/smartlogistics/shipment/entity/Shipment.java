@@ -25,6 +25,10 @@ public class Shipment {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    private Long routePlanId;
+    private Long driverUserId;
+    private String originHub;
+    private String destinationHub;
 
     @Column(nullable = false, unique = true, length = 32)
     private String trackingCode;

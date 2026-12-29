@@ -39,6 +39,17 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class AssignmentServiceImpl implements AssignmentService {
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
+
+    private boolean lastMission(Assignment mission) {
+        if (mission.getRoutePlanId() == null) return true;
+        RoutePlan plan = em.find(RoutePlan.class, mission.getRoutePlanId(), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        if (assignmentRepository.countByRoutePlanIdAndStatus(plan.getId(), AssignmentStatus.ACTIVE) > 1) return false;
+        plan.setStatus(RoutePlanStatus.COMPLETED);
+        return true;
+    }
+
     private static final long MAX_POD_FILE_SIZE_BYTES = 5L * 1024L * 1024L; // 5 Mo
     private static final int MAX_OTP_ATTEMPTS = 5;
     private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of(
@@ -101,33 +112,7 @@ public class AssignmentServiceImpl implements AssignmentService {
             throw new BusinessRuleException("L'expédition #" + request.shipmentId() + " est déjà affectée");
         }
 
-        // 3. Vérification véhicule via OpenFeign + Resilience4j
-        VehicleDto vehicle = vehicleIntegrationService.getVehicleById(request.vehicleId());
-        if (vehicle == null || !vehicle.isAvailable()) {
-            String currentStatus = vehicle != null ? vehicle.status() : "INCONNU";
-            throw new BusinessRuleException(
-                    "Le véhicule #" + request.vehicleId() + " n'est pas disponible (statut actuel : " + currentStatus + ")"
-            );
-        }
-
-        // 3b. Vérification conformité documentaire véhicule (si l'endpoint compliance-status répond)
-        VehicleComplianceDto compliance = vehicleIntegrationService.getVehicleComplianceStatus(request.vehicleId());
-        if (compliance != null && !compliance.compliant()) {
-            throw new BusinessRuleException(
-                    "Le véhicule #" + request.vehicleId() + " n'est pas conforme : "
-                            + (compliance.reason() != null ? compliance.reason() : "document expiré ou manquant")
-            );
-        }
-
-        // 4. Vérification compatibilité permis <-> type véhicule
-        if (!driver.canDriveVehicleType(vehicle.type())) {
-            throw new BusinessRuleException(
-                    "Le chauffeur '" + driver.getFullName() + "' (permis "
-                            + (driver.getLicenseClasses() != null ? driver.getLicenseClasses() : driver.getLicenseCategory())
-                            + ") n'est pas habilité à conduire un véhicule de type " + vehicle.type()
-            );
-        }
-
+        VehicleDto vehicle = eligibleVehicle(driver, request.vehicleId());
         // 5. Vérification capacité poids/volume (si les métriques d'expédition sont renseignées)
         ShipmentDto shipment = null;
         try {
@@ -218,25 +203,37 @@ public class AssignmentServiceImpl implements AssignmentService {
             );
         }
 
-        if (podRequired && !deliveryProofRepository.existsByAssignmentId(id)) {
+        boolean transfer = false;
+        if (assignment.getRoutePlanId() != null) {
+            RoutePlan plan = em.find(RoutePlan.class, assignment.getRoutePlanId());
+            transfer = plan.getDestinationHub() != null;
+            ShipmentDto shipment = shipmentIntegrationService.getShipmentById(assignment.getShipmentId());
+            if (!(transfer ? "AT_HUB" : "OUT_FOR_DELIVERY").equals(shipment.status()))
+                throw new BusinessRuleException("Scannez tous les colis avant la cloture");
+        }
+        if (!transfer && podRequired && !deliveryProofRepository.existsByAssignmentId(id)) {
             throw new BusinessRuleException(
                     "Photo du colis obligatoire avant de clôturer la livraison #" + id + ". Veuillez uploader une preuve (ePOD)."
             );
         }
 
-        vehicleIntegrationService.updateVehicleStatus(assignment.getVehicleId(), "AVAILABLE");
+        if (!transfer && assignment.getRoutePlanId() != null
+                && shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), "DELIVERED") == null)
+            throw new BusinessRuleException("Synchronisation de livraison impossible");
+        if (lastMission(assignment)) {
+            vehicleIntegrationService.updateVehicleStatus(assignment.getVehicleId(), "AVAILABLE");
 
-        Driver driver = driverRepository.findById(assignment.getDriverId())
-                .orElseThrow(() -> new ResourceNotFoundException("Chauffeur introuvable avec l'id : " + assignment.getDriverId()));
-        driver.setStatus(DriverStatus.AVAILABLE);
-        driverRepository.save(driver);
+            Driver driver = driverRepository.findById(assignment.getDriverId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Chauffeur introuvable avec l'id : " + assignment.getDriverId()));
+            driver.setStatus(DriverStatus.AVAILABLE);
+            driverRepository.save(driver);
+        }
 
         assignment.setStatus(AssignmentStatus.COMPLETED);
         assignment.setCompletedAt(Instant.now());
 
         Assignment saved = assignmentRepository.save(assignment);
-        log.info("Affectation #{} clôturée — chauffeur #{} et véhicule #{} libérés",
-                saved.getId(), saved.getDriverId(), saved.getVehicleId());
+        log.info("Mission #{} terminee", saved.getId());
         return driverMapper.toResponse(saved);
     }
 
@@ -277,14 +274,18 @@ public class AssignmentServiceImpl implements AssignmentService {
 
         // Synchroniser le statut vers shipment-service (non bloquant en cas de fallback)
         String shipmentStatus = forceRts ? "RETURNED" : "FAILED";
-        shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), shipmentStatus);
+        if (shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), shipmentStatus) == null
+                && assignment.getRoutePlanId() != null)
+            throw new BusinessRuleException("Echec non synchronise avec le service expeditions");
 
         // Libérer le véhicule et le chauffeur pour qu'ils ne restent pas bloqués
-        compensateVehicleRelease(assignment.getVehicleId());
-        driverRepository.findById(assignment.getDriverId()).ifPresent(driver -> {
-            driver.setStatus(DriverStatus.AVAILABLE);
-            driverRepository.save(driver);
-        });
+        if (lastMission(assignment)) {
+            compensateVehicleRelease(assignment.getVehicleId());
+            driverRepository.findById(assignment.getDriverId()).ifPresent(driver -> {
+                driver.setStatus(DriverStatus.AVAILABLE);
+                driverRepository.save(driver);
+            });
+        }
 
         assignment.setAttemptCount(attemptNumber);
         assignment.setStatus(forceRts ? AssignmentStatus.RETURN_TO_SENDER : AssignmentStatus.FAILED);
@@ -313,15 +314,17 @@ public class AssignmentServiceImpl implements AssignmentService {
             );
         }
 
+        if (shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), "CANCELLED") == null
+                && assignment.getRoutePlanId() != null)
+            throw new BusinessRuleException("Annulation impossible pour cette etape");
         // Libérer le véhicule et le chauffeur
-        compensateVehicleRelease(assignment.getVehicleId());
-        driverRepository.findById(assignment.getDriverId()).ifPresent(driver -> {
-            driver.setStatus(DriverStatus.AVAILABLE);
-            driverRepository.save(driver);
-        });
-
-        // Synchroniser best-effort avec shipment-service (CANCELLED)
-        shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), "CANCELLED");
+        if (lastMission(assignment)) {
+            compensateVehicleRelease(assignment.getVehicleId());
+            driverRepository.findById(assignment.getDriverId()).ifPresent(driver -> {
+                driver.setStatus(DriverStatus.AVAILABLE);
+                driverRepository.save(driver);
+            });
+        }
 
         assignment.setStatus(AssignmentStatus.CANCELLED);
         assignment.setCompletedAt(Instant.now());
@@ -352,6 +355,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         Assignment assignment = assignmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Affectation introuvable avec l'id : " + id));
 
+        if (assignment.getRoutePlanId() != null) throw new BusinessRuleException("Reaffectation individuelle interdite en tournee");
         if (assignment.getStatus() != AssignmentStatus.ACTIVE) {
             throw new BusinessRuleException(
                     "Impossible de réaffecter une mission non active (statut actuel : " + assignment.getStatus() + ")"
@@ -406,7 +410,37 @@ public class AssignmentServiceImpl implements AssignmentService {
         return driverMapper.toResponse(saved);
     }
 
-    private void validateDriverEligibility(Driver driver, Long allowedCurrentDriverId) {
+    VehicleDto eligibleVehicle(Driver driver, Long vehicleId) {
+        VehicleDto vehicle = vehicleIntegrationService.getVehicleById(vehicleId);
+        if (vehicle == null || !vehicle.isAvailable()) {
+            String currentStatus = vehicle != null ? vehicle.status() : "INCONNU";
+            throw new BusinessRuleException(
+                    "Le véhicule #" + vehicleId + " n'est pas disponible (statut actuel : " + currentStatus + ")"
+            );
+        }
+
+        // 3b. Vérification conformité documentaire véhicule (si l'endpoint compliance-status répond)
+        VehicleComplianceDto compliance = vehicleIntegrationService.getVehicleComplianceStatus(vehicleId);
+        if (compliance != null && !compliance.compliant()) {
+            throw new BusinessRuleException(
+                    "Le véhicule #" + vehicleId + " n'est pas conforme : "
+                            + (compliance.reason() != null ? compliance.reason() : "document expiré ou manquant")
+            );
+        }
+
+        // 4. Vérification compatibilité permis <-> type véhicule
+        if (!driver.canDriveVehicleType(vehicle.type())) {
+            throw new BusinessRuleException(
+                    "Le chauffeur '" + driver.getFullName() + "' (permis "
+                            + (driver.getLicenseClasses() != null ? driver.getLicenseClasses() : driver.getLicenseCategory())
+                            + ") n'est pas habilité à conduire un véhicule de type " + vehicle.type()
+            );
+        }
+
+        return vehicle;
+    }
+
+    void validateDriverEligibility(Driver driver, Long allowedCurrentDriverId) {
         boolean isSameDriver = allowedCurrentDriverId != null && allowedCurrentDriverId.equals(driver.getId());
         if (!isSameDriver && driver.getStatus() != DriverStatus.AVAILABLE) {
             throw new BusinessRuleException(

@@ -55,7 +55,7 @@ public class LabelGenerationService {
                 : buildPdfBytes(shipment, pdfReference);
         String contentType = targetFormat == LabelFormat.ZPL_203DPI ? "text/plain" : "application/pdf";
         String extension = targetFormat == LabelFormat.ZPL_203DPI ? "zpl" : "pdf";
-        String storageKey = String.format("labels/%s/%s.%s",
+        String storageKey = String.format("labels/parcels-v1/%s/%s.%s",
                 shipment.getTrackingCode(), targetFormat.name().toLowerCase(), extension);
 
         labelStorageService.store(storageKey, content, contentType);
@@ -105,13 +105,16 @@ public class LabelGenerationService {
         String extension = targetFormat == LabelFormat.ZPL_203DPI ? "zpl" : "pdf";
         String contentType = targetFormat == LabelFormat.ZPL_203DPI ? "text/plain" : "application/pdf";
 
-        byte[] bytes = missingReference ? null : labelStorageService.load(label.getStorageKey());
+        boolean legacy = !label.getStorageKey().startsWith("labels/parcels-v1/");
+        if (legacy) label.setStorageKey(String.format("labels/parcels-v1/%s/%s.%s",
+                shipment.getTrackingCode(), targetFormat.name().toLowerCase(), extension));
+        byte[] bytes = missingReference || legacy ? null : labelStorageService.load(label.getStorageKey());
         if (bytes == null || bytes.length == 0) {
             bytes = targetFormat == LabelFormat.ZPL_203DPI
                     ? buildZplBytes(shipment, pdfReference)
                     : buildPdfBytes(shipment, pdfReference);
             labelStorageService.store(label.getStorageKey(), bytes, contentType);
-            if (missingReference) {
+            if (missingReference || legacy) {
                 label.setPdfReference(pdfReference);
                 shippingLabelRepository.save(label);
             }
@@ -145,12 +148,12 @@ public class LabelGenerationService {
             Font refFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f, new Color(56, 86, 35));
             Font footerDateFont = FontFactory.getFont(FontFactory.HELVETICA, 7f, Color.DARK_GRAY);
 
-            String qrPayload = buildQrPayload(shipment, effectiveReference);
-            byte[] code128Png = generateBarcodePng(shipment.getTrackingCode(), BarcodeFormat.CODE_128, 240, 50);
-            byte[] qrPng = generateBarcodePng(qrPayload, BarcodeFormat.QR_CODE, 74, 74);
             String generatedTimestamp = LocalDateTime.now().format(FOOTER_DATE_FORMAT);
 
             for (int i = 0; i < totalParcels; i++) {
+                String code = parcelCode(shipment, i);
+                byte[] code128Png = generateBarcodePng(code, BarcodeFormat.CODE_128, 240, 50);
+                byte[] qrPng = generateBarcodePng("SLP:1:" + code, BarcodeFormat.QR_CODE, 74, 74);
                 if (i > 0) {
                     document.newPage();
                 }
@@ -210,7 +213,7 @@ public class LabelGenerationService {
                 barcodeImg.setSpacingBefore(8f);
                 document.add(barcodeImg);
 
-                Paragraph codeText = new Paragraph(shipment.getTrackingCode(), codeFont);
+                Paragraph codeText = new Paragraph(code, codeFont);
                 codeText.setAlignment(Element.ALIGN_CENTER);
                 codeText.setSpacingAfter(6f);
                 document.add(codeText);
@@ -259,21 +262,32 @@ public class LabelGenerationService {
         String codLine = (shipment.getPaymentMode() == PaymentMode.COD && shipment.getCodAmount() != null)
                 ? "^FO30,210^A0N,26,26^FDCOD AMOUNT: " + shipment.getCodAmount() + " MAD^FS\n"
                 : "";
-        String qrPayload = buildQrPayload(shipment, effectiveReference);
+        StringBuilder labels = new StringBuilder();
+        for (int i = 0; i < parcelCount; i++) {
+            String code = parcelCode(shipment, i);
+            String qrPayload = "SLP:1:" + code;
 
-        String zpl = "^XA\n"
-                + "^FO30,30^A0N,36,36^FDSMARTLOGISTICS^FS\n"
-                + "^FO520,35^A0N,28,28^FD" + shipment.getPriority().name() + " (1/" + parcelCount + ")^FS\n"
-                + "^FO30,85^GB750,3,3^FS\n"
-                + "^FO30,105^A0N,24,24^FDORIG: " + sanitizeZpl(shipment.getOriginAddress()) + "^FS\n"
-                + "^FO30,140^A0N,24,24^FDDEST: " + sanitizeZpl(shipment.getDestinationAddress()) + "^FS\n"
-                + "^FO30,175^A0N,24,24^FDBILLABLE WT: " + totalWeight + " KG^FS\n"
-                + codLine
-                + "^FO60,255^BY2,3,100^BCN,100,Y,N,N^FD" + shipment.getTrackingCode() + "^FS\n"
-                + "^FO580,235^BQN,2,5^FDQA," + sanitizeZpl(qrPayload) + "^FS\n"
-                + "^FO30,405^A0N,20,20^FDREF: " + sanitizeZpl(effectiveReference) + "^FS\n"
-                + "^XZ\n";
-        return zpl.getBytes(StandardCharsets.UTF_8);
+            String zpl = "^XA\n"
+                    + "^FO30,30^A0N,36,36^FDSMARTLOGISTICS^FS\n"
+                    + "^FO520,35^A0N,28,28^FD" + shipment.getPriority().name() + " (" + (i + 1) + "/" + parcelCount + ")^FS\n"
+                    + "^FO30,85^GB750,3,3^FS\n"
+                    + "^FO30,105^A0N,24,24^FDORIG: " + sanitizeZpl(shipment.getOriginAddress()) + "^FS\n"
+                    + "^FO30,140^A0N,24,24^FDDEST: " + sanitizeZpl(shipment.getDestinationAddress()) + "^FS\n"
+                    + "^FO30,175^A0N,24,24^FDBILLABLE WT: " + totalWeight + " KG^FS\n"
+                    + codLine
+                    + "^FO60,255^BY2,3,100^BCN,100,Y,N,N^FD" + code + "^FS\n"
+                    + "^FO580,235^BQN,2,5^FDQA," + sanitizeZpl(qrPayload) + "^FS\n"
+                    + "^FO30,405^A0N,20,20^FDREF: " + sanitizeZpl(effectiveReference) + "^FS\n"
+                    + "^XZ\n";
+            labels.append(zpl);
+        }
+        return labels.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private String parcelCode(Shipment shipment, int index) {
+        if (shipment.getParcels().isEmpty()) return shipment.getTrackingCode();
+        Long id = shipment.getParcels().get(index).getId();
+        return id == null ? shipment.getTrackingCode() + "-" + (index + 1) : "PCL-" + id;
     }
 
     public String buildDocumentReference(String trackingCode, LabelFormat format, int version) {
@@ -281,9 +295,6 @@ public class LabelGenerationService {
         return prefix + "-" + trackingCode + "-" + Math.max(1, version);
     }
 
-    public String buildQrPayload(Shipment shipment, String documentReference) {
-        return "REF:" + documentReference + "|TRACK:" + shipment.getTrackingCode();
-    }
 
     private byte[] generateBarcodePng(String value, BarcodeFormat format, int width, int height) throws Exception {
         BitMatrix matrix = new MultiFormatWriter().encode(value, format, width, height);

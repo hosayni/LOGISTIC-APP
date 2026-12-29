@@ -276,7 +276,7 @@
                       Retour RMA
                     </button>
                   }
-                  @if (getAllowedNextStatuses(shipment.status).length > 0) {
+                  @if (isAdmin() && getAllowedNextStatuses(shipment.status).length > 0) {
                     <select
                       [ngModel]="''"
                       (ngModelChange)="onStatusChange(shipment, $event)"
@@ -288,7 +288,7 @@
                       }
                     </select>
                   }
-                  @if (canCancel(shipment)) {
+                  @if (isAdmin() && canCancel(shipment)) {
                     <button
                       type="button"
                       (click)="cancelShipment(shipment)"

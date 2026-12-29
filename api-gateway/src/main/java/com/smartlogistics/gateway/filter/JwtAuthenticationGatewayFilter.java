@@ -68,7 +68,14 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
                 || isPublicPath(path)
                 || (method == HttpMethod.POST && "/api/billing/webhooks/sandbox-payment".equals(path))
                 || (method == HttpMethod.GET && path.matches("/api/tracking/public/[A-Za-z0-9_-]{43}(/stream)?"))) {
-            return chain.filter(exchange);
+            ServerHttpRequest sanitized = request.mutate()
+                    .headers(headers -> {
+                        headers.remove(HEADER_USER_ID);
+                        headers.remove(HEADER_USER_EMAIL);
+                        headers.remove(HEADER_USER_ROLE);
+                    })
+                    .build();
+            return chain.filter(exchange.mutate().request(sanitized).build());
         }
 
         if (isInternalOnlyPath(path)) {
@@ -140,6 +147,7 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
     }
 
     private boolean isInternalOnlyPath(String path) {
+        if (path.startsWith("/api/shipments/internal/")) return true;
         return path.equals("/api/users/authenticate") || path.startsWith("/api/users/authenticate/");
     }
 
@@ -150,6 +158,9 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         if (role == Role.ADMIN) {
             return true;
         }
+        if (path.startsWith("/api/shipments/") && path.endsWith("/status")) return false;
+        if (path.startsWith("/api/assignments") && (path.equals("/api/assignments")
+                || path.endsWith("/reassign") || path.endsWith("/cancel"))) return false;
         if (path.startsWith("/api/clients")) {
             if (CLIENT_WRITE_METHODS.contains(method)) {
                 return false;
@@ -161,12 +172,31 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         }
         if (path.startsWith("/api/vehicles")
                 || path.startsWith("/api/drivers")
-                || path.startsWith("/api/assignments")) {
+                || path.startsWith("/api/assignments")
+                || path.startsWith("/api/route-plans")) {
             return role == Role.DRIVER;
         }
-        if (path.startsWith("/api/billing")
-                || path.startsWith("/api/invoices")
-                || path.startsWith("/api/reports")) {
+        if (path.startsWith("/api/reports")
+                || path.startsWith("/api/billing/dunning")
+                || path.startsWith("/api/billing/cod/remittances")) {
+            return false;
+        }
+        if (path.startsWith("/api/billing/cod/collect")
+                || path.startsWith("/api/billing/cod/handover")) {
+            return role == Role.DRIVER;
+        }
+        if (path.startsWith("/api/billing/cod/")) {
+            return false;
+        }
+        if (path.startsWith("/api/invoices") && (
+                (method == HttpMethod.POST && path.equals("/api/invoices"))
+                || path.endsWith("/issue")
+                || path.endsWith("/credit-note")
+                || path.endsWith("/pay")
+                || path.endsWith("/confirm-payment"))) {
+            return false;
+        }
+        if (path.startsWith("/api/billing") || path.startsWith("/api/invoices")) {
             return role == Role.CLIENT;
         }
         return false;

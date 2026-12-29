@@ -26,6 +26,8 @@ export class SidebarComponent {
     { label: 'Clients', route: '/clients', roles: ['ADMIN'] },
     { label: 'Expéditions', route: '/shipments', roles: ['ADMIN', 'CLIENT'] },
     { label: 'Véhicules', route: '/vehicles', roles: ['ADMIN'] },
+    { label: 'Tourn\u00e9es', route: '/dispatch', roles: ['ADMIN'] },
+    { label: 'Scan des colis', route: '/scan', roles: ['ADMIN'] },
     { label: 'Chauffeurs', route: '/drivers', roles: ['ADMIN'] },
     { label: 'Suivi Temps Réel', route: '/tracking', roles: ['ADMIN', 'CLIENT'] },
     { label: 'Facturation', route: '/billing', roles: ['ADMIN', 'CLIENT'] }
@@ -40,6 +42,7 @@ export class SidebarComponent {
     if (role === 'DRIVER') {
       return [
         { label: 'Accueil', route: '/dashboard' },
+        { label: 'Scan des colis', route: '/scan' },
         ...driverSections.flatMap(section => section.links)
       ];
     }

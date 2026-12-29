@@ -20,6 +20,17 @@ import {
   ShipmentSummary
 } from '../models/driver.model';
 
+export interface DriverIncident {
+  id: number;
+  type: string;
+  assignmentId: number;
+  routePlanId?: number;
+  shipmentId: number;
+  vehicleId: number;
+  driverId: number;
+  reportedAt: string;
+}
+
 interface PageResponse<T> {
   content?: T[];
 }
@@ -59,6 +70,14 @@ export class DriverService {
     return this.http.patch<Driver>(`${this.driversUrl}/${id}/status`, { status });
   }
 
+  reportIncident(id: number, type: string) {
+    return this.http.post<DriverIncident>(this.assignmentsUrl + '/' + id + '/incidents', { type });
+  }
+
+  recentIncidents() {
+    return this.http.get<DriverIncident[]>(this.assignmentsUrl + '/incidents');
+  }
+
   getAllAssignments(): Observable<Assignment[]> {
     return this.http.get<Assignment[]>(this.assignmentsUrl);
   }
@@ -73,12 +92,12 @@ export class DriverService {
     return this.http.post<Assignment>(this.assignmentsUrl, payload, { headers });
   }
 
-  completeAssignment(id: number, podRequired = false): Observable<Assignment> {
-    return this.http.patch<Assignment>(
-      `${this.assignmentsUrl}/${id}/complete`,
-      {},
-      { params: { podRequired: String(podRequired) } }
-    );
+  dispatch(payload: {driverId: number; vehicleId: number; shipmentIds: number[]; originHub: string; destinationHub: string; notes?: string}) {
+    return this.http.post<{id: number}>(this.routePlansUrl + '/dispatch', payload);
+  }
+
+  completeAssignment(id: number): Observable<Assignment> {
+    return this.http.patch<Assignment>(this.assignmentsUrl + '/' + id + '/complete', {});
   }
 
   uploadDeliveryProof(
@@ -139,7 +158,7 @@ export class DriverService {
   }
 
   getShipments(): Observable<ShipmentSummary[]> {
-    return this.http.get<PageResponse<ShipmentSummary> | ShipmentSummary[]>(this.shipmentsUrl).pipe(
+    return this.http.get<PageResponse<ShipmentSummary> | ShipmentSummary[]>(this.shipmentsUrl, {params: {size: 500}}).pipe(
       map((res) => (Array.isArray(res) ? res : (res?.content ?? []))),
       catchError(() => of([]))
     );

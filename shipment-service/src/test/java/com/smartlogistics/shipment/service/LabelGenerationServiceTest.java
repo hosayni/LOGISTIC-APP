@@ -101,8 +101,6 @@ class LabelGenerationServiceTest {
             assertThat(pageText).contains("Réf. PDF : PDF-SL-LBL12345-1");
             assertThat(pageText).contains("SL-LBL12345");
         }
-        assertThat(labelGenerationService.buildQrPayload(sampleShipment, "PDF-SL-LBL12345-1"))
-                .isEqualTo("REF:PDF-SL-LBL12345-1|TRACK:SL-LBL12345");
     }
 
     @Test
@@ -159,6 +157,16 @@ class LabelGenerationServiceTest {
     }
 
     @Test
+    void labelsIdentifyEachParcelAcrossReprints() {
+        sampleShipment.setParcels(List.of(Parcel.builder().id(1L).build(), Parcel.builder().id(2L).build()));
+        for (String ref : List.of("REF1","REF2")) {
+            String zpl = new String(labelGenerationService.buildZplBytes(sampleShipment, ref), StandardCharsets.UTF_8);
+            assertThat(zpl).containsOnlyOnce("SLP:1:PCL-1").containsOnlyOnce("SLP:1:PCL-2")
+                    .contains("(1/2)", "(2/2)");
+        }
+    }
+
+    @Test
     void buildZplBytes_shouldProduceValidZplCommandsWithReferenceAndQrPayload() {
         byte[] zplBytes = labelGenerationService.buildZplBytes(sampleShipment, "ZPL-SL-LBL12345-1");
         String zpl = new String(zplBytes, StandardCharsets.UTF_8);
@@ -167,7 +175,7 @@ class LabelGenerationServiceTest {
         assertThat(zpl).contains("SL-LBL12345");
         assertThat(zpl).contains("SMARTLOGISTICS");
         assertThat(zpl).contains("REF: ZPL-SL-LBL12345-1");
-        assertThat(zpl).contains("REF:ZPL-SL-LBL12345-1|TRACK:SL-LBL12345");
+        assertThat(zpl).contains("SLP:1:");
         assertThat(zpl.trim()).endsWith("^XZ");
     }
 }

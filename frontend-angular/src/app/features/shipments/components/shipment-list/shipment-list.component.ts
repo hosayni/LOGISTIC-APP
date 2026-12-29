@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ShipmentService } from '../../services/shipment.service';
+import { AuthService } from '../../../../core/services/auth.service';
 import { ConfirmDialogService } from '../../../../core/services/confirm-dialog.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import {
@@ -37,8 +38,11 @@ const NEXT_STATUSES: Record<ExtendedShipmentStatus, ExtendedShipmentStatus[]> = 
 })
 export class ShipmentListComponent implements OnInit {
   private readonly shipmentService = inject(ShipmentService);
+  private readonly authService = inject(AuthService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
+
+  readonly isAdmin = computed(() => this.authService.userRole() === 'ADMIN');
 
   readonly activeTab = signal<'shipments' | 'notifications'>('shipments');
 

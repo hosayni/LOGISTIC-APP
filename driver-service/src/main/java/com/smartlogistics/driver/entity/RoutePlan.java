@@ -18,6 +18,10 @@ public class RoutePlan {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    private Long driverId;
+    private Long vehicleId;
+    private String originHub;
+    private String destinationHub;
 
     @Column(name = "plan_date", nullable = false)
     private LocalDate planDate;

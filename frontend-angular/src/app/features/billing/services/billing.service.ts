@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
@@ -63,10 +63,8 @@ export class BillingService {
     return this.http.post(`${this.api}/invoices/${id}/bank-transfer-proof`, body);
   }
 
-  simulatePayment(id: number, role: string | null): Observable<unknown> {
-    return this.http.post(`${this.api}/billing/sandbox/simulate-payment/${id}`, {}, {
-      headers: role ? new HttpHeaders({ 'X-User-Role': role }) : undefined
-    });
+  simulatePayment(id: number): Observable<unknown> {
+    return this.http.post(`${this.api}/billing/sandbox/simulate-payment/${id}`, {});
   }
 
   collectCod(payload: { trackingNumber: string; shipmentId: number; driverId: number; amount: number }): Observable<CodCustodyEntry> {

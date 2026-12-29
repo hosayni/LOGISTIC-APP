@@ -10,6 +10,10 @@ import java.util.List;
 
 public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select v from Vehicle v where v.id = :id")
+    java.util.Optional<Vehicle> lockForStatusChange(@Param("id") Long id);
+
     boolean existsByLicensePlateIgnoreCase(String licensePlate);
 
     boolean existsByLicensePlateIgnoreCaseAndIdNot(String licensePlate, Long id);

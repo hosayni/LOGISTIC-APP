@@ -120,7 +120,7 @@ public class JwtService {
                 return false;
             }
             String type = claims.get(CLAIM_TYPE, String.class);
-            return type == null || TOKEN_TYPE_ACCESS.equals(type);
+            return TOKEN_TYPE_ACCESS.equals(type);
         } catch (JwtException | IllegalArgumentException ex) {
             return false;
         }

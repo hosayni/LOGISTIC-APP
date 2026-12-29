@@ -1,14 +1,14 @@
 import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { Router } from '@angular/router';
 import { catchError, switchMap, throwError } from 'rxjs';
 import { AuthService } from '../services/auth.service';
+import { ToastService } from '../services/toast.service';
 
 const RETRY_AFTER_REFRESH = new HttpContextToken<boolean>(() => false);
 
 export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
-  const router = inject(Router);
+  const toast = inject(ToastService);
 
   const isPublicAuthEndpoint =
     req.url.includes('/auth/login') ||
@@ -50,7 +50,7 @@ export const jwtInterceptor: HttpInterceptorFn = (req, next) => {
           }
           authService.logout();
         } else if (error.status === 403) {
-          router.navigate(['/unauthorized']);
+          toast.error('Accès refusé pour cette action.');
         }
       }
       return throwError(() => error);

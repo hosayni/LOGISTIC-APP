@@ -40,11 +40,12 @@ public class InvoicePdfService {
                 table.addCell(line.unitPrice.toPlainString()); table.addCell(line.lineTotalHt.toPlainString());
             }
             document.add(table);
-            document.add(new Paragraph("Total HT : " + invoice.totalHt + " MAD"));
-            document.add(new Paragraph("TVA 20% : " + invoice.vatAmount20 + " MAD"));
-            document.add(new Paragraph("TVA 10% : " + invoice.vatAmount10 + " MAD"));
-            document.add(new Paragraph("Total TVA : " + invoice.vatAmount + " MAD"));
-            document.add(new Paragraph("Total TTC : " + invoice.totalTtc + " MAD", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12)));
+            String displayCurrency = invoice.currency != null && !invoice.currency.isBlank() ? invoice.currency : "MAD";
+            document.add(new Paragraph("Total HT : " + invoice.totalHt + " " + displayCurrency));
+            document.add(new Paragraph("TVA 20% : " + invoice.vatAmount20 + " " + displayCurrency));
+            document.add(new Paragraph("TVA 10% : " + invoice.vatAmount10 + " " + displayCurrency));
+            document.add(new Paragraph("Total TVA : " + invoice.vatAmount + " " + displayCurrency));
+            document.add(new Paragraph("Total TTC : " + invoice.totalTtc + " " + displayCurrency, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12)));
 
             byte[] qrPng = generateQrPng(qrPayload, 90, 90);
             PdfPTable footer = new PdfPTable(2);

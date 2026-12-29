@@ -76,12 +76,12 @@ public class Driver {
 
     public boolean canDriveVehicleType(String vehicleType) {
         if (vehicleType == null || vehicleType.isBlank()) {
-            return true;
+            return false;
         }
         String normalizedType = vehicleType.trim().toUpperCase();
         String classesRaw = (licenseClasses != null && !licenseClasses.isBlank()) ? licenseClasses : licenseCategory;
         if (classesRaw == null || classesRaw.isBlank()) {
-            return true;
+            return false;
         }
         String[] tokens = classesRaw.toUpperCase().split("[,;\\s]+");
         for (String token : tokens) {
@@ -91,11 +91,11 @@ public class Driver {
             if ("VAN".equals(normalizedType) && (token.equals("B") || token.equals("C") || token.equals("EC") || token.equals("CE") || token.equals("D"))) {
                 return true;
             }
-            if ("MOTORCYCLE".equals(normalizedType) && (token.equals("A") || token.equals("A1") || token.equals("A2") || token.equals("B") || token.equals("C") || token.equals("EC") || token.equals("CE"))) {
+            if ("MOTORCYCLE".equals(normalizedType) && (token.equals("A") || token.equals("A1") || token.equals("A2"))) {
                 return true;
             }
         }
-        return !normalizedType.equals("TRUCK") && !normalizedType.equals("VAN") && !normalizedType.equals("MOTORCYCLE");
+        return false;
     }
 
     @PrePersist

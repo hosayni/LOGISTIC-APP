@@ -6,6 +6,7 @@ import { ReportsPanelComponent } from './components/reports-panel.component';
 import { TariffSimulatorComponent } from './components/tariff-simulator.component';
 import { BillingService } from './services/billing.service';
 import { Invoice } from './models/billing.model';
+import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 
 type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
@@ -50,7 +51,7 @@ type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
 
       <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <nav class="flex gap-1 overflow-x-auto border-b border-slate-200 px-3 pt-3" aria-label="Sections de facturation">
-          @for (tab of tabs; track tab.id) {
+          @for (tab of visibleTabs(); track tab.id) {
             <button type="button" (click)="activeTab.set(tab.id)"
               class="whitespace-nowrap rounded-t-xl border-b-2 px-4 py-3 text-sm font-semibold transition"
               [class.border-emsi]="activeTab() === tab.id" [class.text-emsi]="activeTab() === tab.id"
@@ -72,17 +73,20 @@ type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
 })
 export class BillingPageComponent implements OnInit {
   private readonly billing = inject(BillingService);
+  private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   readonly activeTab = signal<BillingTab>('tarif');
   readonly invoices = signal<Invoice[]>([]);
   readonly kpiLoading = signal(true);
   readonly codCollected = signal(0);
-  readonly tabs: { id: BillingTab; label: string }[] = [
+  readonly isAdmin = computed(() => this.auth.userRole() === 'ADMIN');
+  readonly tabs: { id: BillingTab; label: string; adminOnly?: boolean }[] = [
     { id: 'tarif', label: 'Simulateur tarifaire' },
     { id: 'factures', label: 'Factures CGI Art. 145 & avoirs' },
-    { id: 'cod', label: 'Réconciliation COD' },
-    { id: 'rapports', label: 'Rapports & batch CSV' }
+    { id: 'cod', label: 'Réconciliation COD', adminOnly: true },
+    { id: 'rapports', label: 'Rapports & batch CSV', adminOnly: true }
   ];
+  readonly visibleTabs = computed(() => this.tabs.filter((tab) => !tab.adminOnly || this.isAdmin()));
 
   readonly kpis = computed(() => {
     const rows = this.invoices();

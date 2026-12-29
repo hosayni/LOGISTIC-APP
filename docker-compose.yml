@@ -282,6 +282,11 @@ services:
       VEHICLE_DB_URL: jdbc:postgresql://postgres:5432/vehicle_db
       VEHICLE_DB_USER: ${POSTGRES_USER:-smartlogistics}
       VEHICLE_DB_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-smartlogistics}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-smartlogistics_pass}
+      MINIO_BUCKET: vehicle-docs
     depends_on:
       postgres:
         condition: service_healthy
@@ -316,6 +321,10 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      MINIO_ENABLED: ${MINIO_ENABLED:-true}
+      MINIO_URL: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-smartlogistics}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-smartlogistics_pass}
     depends_on:
       postgres:
         condition: service_healthy
@@ -348,6 +357,11 @@ services:
       DRIVER_DB_URL: jdbc:postgresql://postgres:5432/driver_db
       DRIVER_DB_USER: ${POSTGRES_USER:-smartlogistics}
       DRIVER_DB_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
+      MAIL_HOST: mailpit
+      MINIO_ENABLED: ${MINIO_ENABLED:-true}
+      MINIO_URL: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-smartlogistics}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-smartlogistics_pass}
     depends_on:
       postgres:
         condition: service_healthy
@@ -422,6 +436,10 @@ services:
       DB_USERNAME: ${POSTGRES_USER:-smartlogistics}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
       MAIL_HOST: mailpit
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-smartlogistics}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-smartlogistics_pass}
+      MINIO_BUCKET: invoices
       SANDBOX_PAYMENT_WEBHOOK_SECRET: ${SANDBOX_PAYMENT_WEBHOOK_SECRET:-local-sandbox-secret}
     depends_on:
       postgres:

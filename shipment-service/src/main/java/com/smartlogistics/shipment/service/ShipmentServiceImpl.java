@@ -210,6 +210,8 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Transactional
     public ShipmentResponse updateStatus(Long id, StatusUpdateRequest request, String actorId) {
         Shipment shipment = findShipmentOrThrow(id);
+        if (shipment.getRoutePlanId() != null && actorId != null && !actorId.isBlank())
+            throw new BusinessRuleException("Utilisez le scan ou la cloture de mission pour cette tournee");
         ShipmentStatus currentStatus = shipment.getStatus();
         ShipmentStatus newStatus = request.status();
         LocalDateTime occurredAt = request.occurredAt() != null ? request.occurredAt() : LocalDateTime.now();
@@ -610,7 +612,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         map.put(ShipmentStatus.IN_TRANSIT, EnumSet.of(
                 ShipmentStatus.AT_HUB, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELAYED,
                 ShipmentStatus.FAILED, ShipmentStatus.RETURNED));
-        map.put(ShipmentStatus.AT_HUB, EnumSet.of(
+        map.put(ShipmentStatus.AT_HUB, EnumSet.of(ShipmentStatus.ASSIGNED,
                 ShipmentStatus.IN_TRANSIT, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELAYED,
                 ShipmentStatus.FAILED, ShipmentStatus.RETURNED));
         map.put(ShipmentStatus.OUT_FOR_DELIVERY, EnumSet.of(

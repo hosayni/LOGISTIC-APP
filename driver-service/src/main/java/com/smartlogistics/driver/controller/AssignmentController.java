@@ -2,6 +2,11 @@ package com.smartlogistics.driver.controller;
 
 import com.smartlogistics.driver.dto.*;
 import com.smartlogistics.driver.entity.ProofType;
+import com.smartlogistics.driver.entity.DriverIncident;
+import com.smartlogistics.driver.entity.AssignmentStatus;
+import com.smartlogistics.driver.exception.BusinessRuleException;
+import com.smartlogistics.driver.repository.DriverIncidentRepository;
+import jakarta.validation.constraints.NotNull;
 import com.smartlogistics.driver.service.AssignmentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,6 +29,43 @@ import java.util.List;
 public class AssignmentController {
 
     private final AssignmentService assignmentService;
+    private final com.smartlogistics.driver.repository.DriverRepository drivers;
+    private final com.smartlogistics.driver.repository.AssignmentRepository missions;
+
+    private final DriverIncidentRepository incidents;
+
+    public record Report(@NotNull DriverIncident.Type type) {}
+
+    @PostMapping("/{id}/incidents")
+    @ResponseStatus(HttpStatus.CREATED)
+    public DriverIncident report(@PathVariable Long id, @Valid @RequestBody Report report,
+                                 @RequestHeader("X-User-Role") String role) {
+        if (!"DRIVER".equals(role))
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN);
+        var mission = missions.findById(id)
+                .filter(m -> m.getStatus() == AssignmentStatus.ACTIVE)
+                .orElseThrow(() -> new BusinessRuleException("Mission inactive"));
+        return incidents.save(new DriverIncident(mission, report.type()));
+    }
+
+    @GetMapping("/incidents")
+    public List<DriverIncident> recentIncidents() {
+        return incidents.findTop50ByOrderByReportedAtDesc();
+    }
+
+    @ModelAttribute
+    public void verifyOwnership(@RequestHeader("X-User-Role") String role,
+                                @RequestHeader("X-User-Id") Long userId,
+                                @PathVariable java.util.Map<String,String> path) {
+        if ("ADMIN".equals(role)) return;
+        var denied = new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (!"DRIVER".equals(role)) throw denied;
+        Long driver = drivers.findByUserId(userId).orElseThrow(() -> denied).getId();
+        if (path.containsKey("driverId") && driver.toString().equals(path.get("driverId"))) return;
+        if (path.containsKey("id") && missions.findById(Long.valueOf(path.get("id")))
+                .filter(m -> driver.equals(m.getDriverId())).isPresent()) return;
+        throw denied;
+    }
 
     @PostMapping
     @Operation(summary = "Créer une affectation (idempotente, vérifie permis/HOS/capacité + Saga rollback)")
@@ -50,10 +92,9 @@ public class AssignmentController {
     @PatchMapping("/{id}/complete")
     @Operation(summary = "Clôturer une affectation et libérer automatiquement le chauffeur et le véhicule")
     public ResponseEntity<AssignmentResponse> complete(
-            @PathVariable Long id,
-            @RequestParam(defaultValue = "false") boolean podRequired
+            @PathVariable Long id
     ) {
-        return ResponseEntity.ok(assignmentService.completeAssignment(id, podRequired));
+        return ResponseEntity.ok(assignmentService.completeAssignment(id, true));
     }
 
     @PostMapping(value = "/{id}/pod/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

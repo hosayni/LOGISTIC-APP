@@ -4,5 +4,5 @@ public enum RoutePlanStatus {
     PENDING,
     SOLVING,
     OPTIMIZED,
-    DISPATCHED
+    DISPATCHED, COMPLETED
 }

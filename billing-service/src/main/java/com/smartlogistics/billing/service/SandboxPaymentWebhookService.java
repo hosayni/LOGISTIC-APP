@@ -32,7 +32,10 @@ public class SandboxPaymentWebhookService {
         try {
             JsonNode payload=mapper.readTree(rawBody);
             String eventId=requiredText(payload, "eventId");
-            if (!payload.path("sandbox").asBoolean(false) || payload.path("amount").decimalValue().signum() != 0)
+            if (!payload.path("sandbox").asBoolean(false)
+                    || !payload.hasNonNull("amount")
+                    || !payload.get("amount").isNumber()
+                    || payload.get("amount").decimalValue().signum() != 0)
                 throw new IllegalArgumentException("Only zero-value sandbox payment events are accepted");
             long invoiceId=payload.path("invoiceId").asLong(0);
             if (invoiceId <= 0) throw new IllegalArgumentException("invoiceId is required");
