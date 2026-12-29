@@ -7,7 +7,7 @@ import { ToastMessage, ToastService } from '../../core/services/toast.service';
   template: `
     @if (toastService.toasts().length > 0) {
       <div
-        class="fixed top-4 right-4 z-[100] flex w-full max-w-sm flex-col gap-2.5 px-4 sm:px-0 pointer-events-none"
+        class="fixed bottom-4 right-4 z-[100] flex w-full max-w-sm flex-col gap-2.5 px-4 sm:px-0 pointer-events-none"
         role="status"
         aria-live="polite"
       >

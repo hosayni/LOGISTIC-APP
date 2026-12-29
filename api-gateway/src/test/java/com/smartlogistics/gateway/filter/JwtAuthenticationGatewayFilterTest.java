@@ -192,4 +192,62 @@ class JwtAuthenticationGatewayFilterTest {
 
         assertThat(chainCalled.get()).isTrue();
     }
+
+    @Test
+    void driverShouldOnlyReadVehiclesAndSubmitInspectionsNotMutateFleet() {
+        String driverToken = jwtService.generateToken(new UserAccount(3L, "Driver", "driver@test.ma", Role.DRIVER));
+
+        MockServerWebExchange patchStatus = MockServerWebExchange.from(
+                MockServerHttpRequest.patch("/api/vehicles/4/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + driverToken)
+                        .build()
+        );
+        StepVerifier.create(filter.filter(patchStatus, ex -> Mono.empty())).verifyComplete();
+        assertThat(patchStatus.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        MockServerWebExchange postVehicle = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/vehicles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + driverToken)
+                        .build()
+        );
+        StepVerifier.create(filter.filter(postVehicle, ex -> Mono.empty())).verifyComplete();
+        assertThat(postVehicle.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        MockServerWebExchange getVehicles = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/vehicles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + driverToken)
+                        .build()
+        );
+        AtomicBoolean getAllowed = new AtomicBoolean(false);
+        StepVerifier.create(filter.filter(getVehicles, ex -> {
+            getAllowed.set(true);
+            return Mono.empty();
+        })).verifyComplete();
+        assertThat(getAllowed.get()).isTrue();
+
+        MockServerWebExchange postInspection = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/vehicles/4/inspections")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + driverToken)
+                        .build()
+        );
+        AtomicBoolean inspectionAllowed = new AtomicBoolean(false);
+        StepVerifier.create(filter.filter(postInspection, ex -> {
+            inspectionAllowed.set(true);
+            return Mono.empty();
+        })).verifyComplete();
+        assertThat(inspectionAllowed.get()).isTrue();
+    }
+
+    @Test
+    void publicTrackingInvalidTokenShouldBypassJwtSoServiceReturns404() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/tracking/public/invalid-token").build()
+        );
+        AtomicBoolean chained = new AtomicBoolean(false);
+        StepVerifier.create(filter.filter(exchange, ex -> {
+            chained.set(true);
+            return Mono.empty();
+        })).verifyComplete();
+        assertThat(chained.get()).isTrue();
+    }
 }

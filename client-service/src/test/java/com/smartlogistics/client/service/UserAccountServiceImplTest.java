@@ -5,12 +5,14 @@ import com.smartlogistics.client.dto.AuthenticatedUserResponse;
 import com.smartlogistics.client.dto.UserCreateRequest;
 import com.smartlogistics.client.dto.UserResponse;
 import com.smartlogistics.client.dto.UserUpdateRequest;
+import com.smartlogistics.client.entity.Client;
 import com.smartlogistics.client.entity.Role;
 import com.smartlogistics.client.entity.UserAccount;
 import com.smartlogistics.client.exception.AuthenticationFailedException;
 import com.smartlogistics.client.exception.BusinessRuleException;
 import com.smartlogistics.client.exception.DuplicateResourceException;
 import com.smartlogistics.client.mapper.UserAccountMapper;
+import com.smartlogistics.client.repository.ClientRepository;
 import com.smartlogistics.client.repository.UserAccountRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,9 @@ class UserAccountServiceImplTest {
     @Mock
     private UserAccountRepository userAccountRepository;
 
+    @Mock
+    private ClientRepository clientRepository;
+
     private PasswordEncoder passwordEncoder;
     private UserAccountServiceImpl userAccountService;
 
@@ -45,6 +50,7 @@ class UserAccountServiceImplTest {
         passwordEncoder = new BCryptPasswordEncoder();
         userAccountService = new UserAccountServiceImpl(
                 userAccountRepository,
+                clientRepository,
                 passwordEncoder,
                 new UserAccountMapper()
         );
@@ -109,6 +115,53 @@ class UserAccountServiceImplTest {
         assertThat(response.email()).isEqualTo("driver.one@smart.ma");
         assertThat(response.role()).isEqualTo(Role.DRIVER);
         assertThat(response.active()).isTrue();
+        verify(clientRepository, never()).save(any(Client.class));
+    }
+
+    @Test
+    void createClientUserShouldAutoProvisionLinkedClientProfile() {
+        UserCreateRequest request = new UserCreateRequest(
+                "New Client",
+                "New.Client@Smart.ma",
+                "secret123",
+                Role.CLIENT
+        );
+        when(userAccountRepository.existsByEmailIgnoreCase("new.client@smart.ma")).thenReturn(false);
+        when(userAccountRepository.save(any(UserAccount.class))).thenAnswer(inv -> {
+            UserAccount saved = inv.getArgument(0);
+            saved.setId(25L);
+            saved.setCreatedAt(LocalDateTime.now());
+            return saved;
+        });
+        when(clientRepository.findByEmailIgnoreCase("new.client@smart.ma")).thenReturn(Optional.empty());
+
+        userAccountService.createUser(request);
+
+        verify(clientRepository).save(any(Client.class));
+    }
+
+    @Test
+    void createClientUserShouldLinkExistingUnlinkedActiveClient() {
+        UserCreateRequest request = new UserCreateRequest(
+                "Existing Client",
+                "existing@smart.ma",
+                "secret123",
+                Role.CLIENT
+        );
+        Client existing = Client.builder().id(7L).email("existing@smart.ma").active(true).userId(null).build();
+        when(userAccountRepository.existsByEmailIgnoreCase("existing@smart.ma")).thenReturn(false);
+        when(userAccountRepository.save(any(UserAccount.class))).thenAnswer(inv -> {
+            UserAccount saved = inv.getArgument(0);
+            saved.setId(30L);
+            saved.setCreatedAt(LocalDateTime.now());
+            return saved;
+        });
+        when(clientRepository.findByEmailIgnoreCase("existing@smart.ma")).thenReturn(Optional.of(existing));
+
+        userAccountService.createUser(request);
+
+        assertThat(existing.getUserId()).isEqualTo(30L);
+        verify(clientRepository).save(existing);
     }
 
     @Test

@@ -332,10 +332,17 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-smartlogistics}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD est requis dans .env.prod}
       HMAC_WEBHOOK_SECRET: ${HMAC_WEBHOOK_SECRET:-}
+      MINIO_ENABLED: "true"
+      MINIO_URL: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-smartlogistics}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD est requis dans .env.prod}
+      MINIO_LABELS_BUCKET: labels
     depends_on:
       postgres:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      minio:
         condition: service_healthy
       config-server:
         condition: service_healthy
@@ -405,8 +412,19 @@ services:
       DRIVER_DB_URL: jdbc:postgresql://postgres:5432/driver_db
       DRIVER_DB_USER: ${POSTGRES_USER:-smartlogistics}
       DRIVER_DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis dans .env.prod}
+      MINIO_ENABLED: "true"
+      MINIO_URL: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-smartlogistics}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD est requis dans .env.prod}
+      MINIO_EPOD_BUCKET: epod
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
     depends_on:
       postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      mailpit:
         condition: service_healthy
       config-server:
         condition: service_healthy
@@ -492,10 +510,16 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-smartlogistics}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD est requis dans .env.prod}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-smartlogistics}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD est requis dans .env.prod}
+      REPORTS_OUTPUT_DIR: /tmp/reports-output
     depends_on:
       postgres:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      minio:
         condition: service_healthy
       config-server:
         condition: service_healthy

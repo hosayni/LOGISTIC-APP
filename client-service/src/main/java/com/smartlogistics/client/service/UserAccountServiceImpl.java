@@ -5,6 +5,8 @@ import com.smartlogistics.client.dto.AuthenticatedUserResponse;
 import com.smartlogistics.client.dto.UserCreateRequest;
 import com.smartlogistics.client.dto.UserResponse;
 import com.smartlogistics.client.dto.UserUpdateRequest;
+import com.smartlogistics.client.entity.Client;
+import com.smartlogistics.client.entity.NotificationPreference;
 import com.smartlogistics.client.entity.Role;
 import com.smartlogistics.client.entity.UserAccount;
 import com.smartlogistics.client.exception.AuthenticationFailedException;
@@ -12,6 +14,7 @@ import com.smartlogistics.client.exception.BusinessRuleException;
 import com.smartlogistics.client.exception.DuplicateResourceException;
 import com.smartlogistics.client.exception.ResourceNotFoundException;
 import com.smartlogistics.client.mapper.UserAccountMapper;
+import com.smartlogistics.client.repository.ClientRepository;
 import com.smartlogistics.client.repository.UserAccountRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,6 +29,7 @@ import java.util.List;
 public class UserAccountServiceImpl implements UserAccountService {
 
     private final UserAccountRepository userAccountRepository;
+    private final ClientRepository clientRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserAccountMapper userAccountMapper;
 
@@ -83,7 +87,36 @@ public class UserAccountServiceImpl implements UserAccountService {
                 .active(true)
                 .build();
 
-        return userAccountMapper.toResponse(userAccountRepository.save(user));
+        UserAccount saved = userAccountRepository.save(user);
+        if (saved.getRole() == Role.CLIENT) {
+            provisionOrLinkClientProfile(saved);
+        }
+        return userAccountMapper.toResponse(saved);
+    }
+
+    private void provisionOrLinkClientProfile(UserAccount user) {
+        clientRepository.findByEmailIgnoreCase(user.getEmail()).ifPresentOrElse(
+                existing -> {
+                    if (existing.getUserId() == null && existing.isActive()) {
+                        existing.setUserId(user.getId());
+                        clientRepository.save(existing);
+                    }
+                },
+                () -> {
+                    Client profile = Client.builder()
+                            .userId(user.getId())
+                            .fullName(user.getFullName())
+                            .email(user.getEmail())
+                            .phone("+212600000000")
+                            .phoneE164("+212600000000")
+                            .phoneCountryIso("MA")
+                            .phoneVerified(false)
+                            .notificationPreference(NotificationPreference.EMAIL)
+                            .active(true)
+                            .build();
+                    clientRepository.save(profile);
+                }
+        );
     }
 
     @Override

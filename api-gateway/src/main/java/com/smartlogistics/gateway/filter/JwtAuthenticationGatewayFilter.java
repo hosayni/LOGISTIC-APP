@@ -70,7 +70,7 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         if (method == HttpMethod.OPTIONS
                 || isPublicPath(path)
                 || (method == HttpMethod.POST && "/api/billing/webhooks/sandbox-payment".equals(path))
-                || (method == HttpMethod.GET && path.matches("/api/tracking/public/[A-Za-z0-9_-]{43}(/stream)?"))) {
+                || (method == HttpMethod.GET && path.startsWith("/api/tracking/public/"))) {
             ServerHttpRequest sanitized = request.mutate()
                     .headers(headers -> {
                         headers.remove("X-Client-Id");
@@ -196,11 +196,19 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         if (path.startsWith("/api/shipments") || path.startsWith("/api/tracking")) {
             return Set.of(Role.CLIENT, Role.DRIVER).contains(role);
         }
-        if (path.startsWith("/api/vehicles") && method == HttpMethod.DELETE) {
+        if (path.startsWith("/api/vehicles")) {
+            if (role != Role.DRIVER) {
+                return false;
+            }
+            if (method == HttpMethod.GET) {
+                return true;
+            }
+            return method == HttpMethod.POST && path.matches("/api/vehicles/[0-9]+/inspections");
+        }
+        if (path.startsWith("/api/maintenance-schedules") || path.startsWith("/api/work-orders")) {
             return false;
         }
-        if (path.startsWith("/api/vehicles")
-                || path.startsWith("/api/drivers")
+        if (path.startsWith("/api/drivers")
                 || path.startsWith("/api/assignments")
                 || path.startsWith("/api/route-plans")) {
             return role == Role.DRIVER;

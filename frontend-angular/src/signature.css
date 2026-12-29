@@ -244,6 +244,7 @@
   --color-slate-900: #edf3ff;
 }
 
+@layer base {
 * {
   box-sizing: border-box;
 }
@@ -324,11 +325,12 @@ main h1,
 main h2,
 main h3 {
   color: var(--ink);
-  letter-spacing: -0.035em;
+  letter-spacing: -0.02em;
 }
 
 main p {
   text-wrap: pretty;
+}
 }
 
 main table {
@@ -868,7 +870,7 @@ main [role="alert"] {
   border-radius: var(--radius-feature);
   background-color: var(--forest);
   background-image:
-    linear-gradient(180deg, rgb(16 46 38 / 78%) 0%, rgb(16 46 38 / 24%) 45%, rgb(16 46 38 / 92%) 100%),
+    linear-gradient(180deg, rgb(10 24 38 / 86%) 0%, rgb(10 24 38 / 58%) 45%, rgb(10 24 38 / 94%) 100%),
     url("/logistics-hero.png");
   background-position: center;
   background-size: cover;

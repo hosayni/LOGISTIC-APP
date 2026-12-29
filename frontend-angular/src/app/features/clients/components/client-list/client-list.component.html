@@ -91,22 +91,22 @@
         <table class="w-full border-collapse text-left">
           <thead>
             <tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-600">
-              <th class="px-5 py-3.5">Client</th>
-              <th class="px-5 py-3.5">Téléphone (E.164)</th>
-              <th class="px-5 py-3.5">Compte B2B</th>
-              <th class="px-5 py-3.5">Consentement CNDP</th>
-              <th class="px-5 py-3.5">Adresses</th>
-              <th class="px-5 py-3.5 text-right">Actions</th>
+              <th class="px-3.5 py-3">Client</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">Téléphone (E.164)</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">Compte B2B</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">CNDP</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">Adr.</th>
+              <th class="px-3.5 py-3 text-right whitespace-nowrap">Actions</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 text-sm">
             @for (client of filteredClients(); track client.id) {
               <tr class="transition-colors hover:bg-slate-50/70">
-                <td class="px-5 py-3.5">
+                <td class="px-3.5 py-3">
                   <p class="font-semibold text-slate-900">{{ client.fullName }}</p>
                   <p class="text-xs text-slate-500">{{ client.email }}</p>
                 </td>
-                <td class="px-5 py-3.5">
+                <td class="px-3.5 py-3 whitespace-nowrap">
                   <div class="flex items-center gap-1.5">
                     <span class="font-mono text-xs text-slate-700">{{ client.phoneE164 || client.phone }}</span>
                     @if (client.phoneCountryIso) {
@@ -121,24 +121,24 @@
                     }
                   </div>
                 </td>
-                <td class="px-5 py-3.5">
+                <td class="px-3.5 py-3 whitespace-nowrap">
                   @if (client.companyId) {
-                    <span class="inline-flex rounded-full bg-emsi-soft px-2.5 py-0.5 text-xs font-semibold text-emsi">
+                    <span class="inline-flex whitespace-nowrap rounded-full bg-emsi-soft px-2.5 py-0.5 text-xs font-semibold text-emsi">
                       {{ companyNameById().get(client.companyId) || ('B2B #' + client.companyId) }}
                     </span>
                   } @else {
                     <span class="text-xs text-slate-400">Particulier</span>
                   }
                 </td>
-                <td class="px-5 py-3.5">
-                  <span class="inline-flex rounded-full border border-emsi/20 bg-emsi-soft px-2.5 py-0.5 text-xs font-semibold text-emsi">
+                <td class="px-3.5 py-3 whitespace-nowrap">
+                  <span class="inline-flex whitespace-nowrap rounded-full border border-emsi/20 bg-emsi-soft px-2.5 py-0.5 text-xs font-semibold text-emsi">
                     {{ client.notificationPreference }}
                   </span>
                 </td>
-                <td class="px-5 py-3.5 text-slate-600">
+                <td class="px-3.5 py-3 text-slate-600 whitespace-nowrap">
                   {{ client.addresses?.length ?? 0 }}
                 </td>
-                <td class="whitespace-nowrap px-5 py-3.5 text-right space-x-2">
+                <td class="whitespace-nowrap px-3.5 py-3 text-right space-x-1.5">
                   <a
                     [routerLink]="['/clients', client.id]"
                     class="rounded-lg bg-emsi-soft px-2.5 py-1 text-xs font-semibold text-emsi transition-colors hover:bg-emsi hover:text-white"
