@@ -42,8 +42,16 @@ public class VehicleIntegrationService {
     }
 
     public VehicleComplianceDto getVehicleComplianceStatusFallback(Long vehicleId, Throwable cause) {
-        log.debug("Fallback compliance-status pour vehicleId={} : {}", vehicleId, cause.getMessage());
-        return null;
+        if (cause instanceof ResourceNotFoundException) {
+            return null;
+        }
+        log.error("Fallback Resilience4j [vehicleService#getVehicleComplianceStatus] pour vehicleId={} : {}",
+                vehicleId, cause.getMessage());
+        throw new RemoteServiceUnavailableException(
+                "Le service véhicules (vehicle-service) est temporairement indisponible. "
+                        + "Impossible de vérifier la conformité du véhicule #" + vehicleId + ".",
+                cause
+        );
     }
 
     @CircuitBreaker(name = "vehicleService", fallbackMethod = "getAvailableVehiclesFallback")

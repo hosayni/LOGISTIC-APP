@@ -21,7 +21,13 @@ public class RoutePlanController {
 
     @PostMapping("/optimize")
     @Operation(summary = "Optimiser une tournée multi-arrêts (retourne 202 Accepted + planId)")
-    public ResponseEntity<RoutePlanResponse> optimize(@Valid @RequestBody RouteOptimizeRequest request) {
+    public ResponseEntity<RoutePlanResponse> optimize(
+            @Valid @RequestBody RouteOptimizeRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String role) {
+        if ("DRIVER".equals(role) || "CLIENT".equals(role)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Action réservée à l'exploitation");
+        }
         return ResponseEntity.status(HttpStatus.ACCEPTED)
                 .body(routeOptimizationService.optimize(request));
     }

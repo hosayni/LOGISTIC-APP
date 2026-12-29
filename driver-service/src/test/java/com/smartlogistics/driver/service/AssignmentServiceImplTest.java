@@ -527,6 +527,6 @@ class AssignmentServiceImplTest {
         assertThat(cancelled.notes()).contains("Annulation client");
         assertThat(driver.getStatus()).isEqualTo(DriverStatus.AVAILABLE);
         verify(vehicleIntegrationService).updateVehicleStatus(10L, "AVAILABLE");
-        verify(shipmentIntegrationService).updateShipmentStatus(100L, "CANCELLED");
+        verify(shipmentIntegrationService).updateShipmentStatus(100L, "CREATED");
     }
 }

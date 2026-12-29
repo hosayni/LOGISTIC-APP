@@ -28,7 +28,13 @@ public class DispatchController {
     }
 
     @PostMapping("/api/route-plans/dispatch")
-    public Result dispatch(@Valid @RequestBody Request request) {
+    public Result dispatch(
+            @Valid @RequestBody Request request,
+            @RequestHeader(value = "X-User-Role", required = false) String role) {
+        if ("DRIVER".equals(role) || "CLIENT".equals(role)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Action réservée à l'exploitation");
+        }
         return dispatch.create(request);
     }
 }

@@ -355,9 +355,12 @@ public class AssignmentServiceImpl implements AssignmentService {
         }
 
         if (assignment.getRoutePlanId() != null) readyPlan(assignment);
-        if (shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), "CANCELLED") == null
+        String revertStatus = (assignment.getOriginHub() != null && !assignment.getOriginHub().isBlank())
+                ? "AT_HUB"
+                : "CREATED";
+        if (shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), revertStatus) == null
                 && assignment.getRoutePlanId() != null)
-            throw new BusinessRuleException("Annulation impossible pour cette etape");
+            throw new BusinessRuleException("Annulation mission impossible pour cette etape");
         // Libérer le véhicule et le chauffeur
         if (lastMission(assignment)) {
             compensateVehicleRelease(assignment.getVehicleId());

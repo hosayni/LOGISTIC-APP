@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -63,13 +64,18 @@ public class DriverShiftService {
                 ));
 
         Instant now = Instant.now();
+        long drivingMinutesAdded = 0;
         List<DutyStatusLog> logs = dutyStatusLogRepository.findByShiftIdOrderByStartedAtAsc(shift.getId());
         for (DutyStatusLog logEntry : logs) {
             if (logEntry.getEndedAt() == null) {
                 logEntry.setEndedAt(now);
                 dutyStatusLogRepository.save(logEntry);
+                if (logEntry.getDutyStatus() == DutyStatus.DRIVING && logEntry.getStartedAt() != null) {
+                    drivingMinutesAdded += Math.max(0, Duration.between(logEntry.getStartedAt(), now).toMinutes());
+                }
             }
         }
+        accumulateDrivingMinutes(driverId, drivingMinutesAdded);
 
         DutyStatusLog created = dutyStatusLogRepository.save(DutyStatusLog.builder()
                 .shiftId(shift.getId())
@@ -91,13 +97,18 @@ public class DriverShiftService {
                 ));
 
         Instant now = Instant.now();
+        long drivingMinutesAdded = 0;
         List<DutyStatusLog> logs = dutyStatusLogRepository.findByShiftIdOrderByStartedAtAsc(shift.getId());
         for (DutyStatusLog logEntry : logs) {
             if (logEntry.getEndedAt() == null) {
                 logEntry.setEndedAt(now);
                 dutyStatusLogRepository.save(logEntry);
+                if (logEntry.getDutyStatus() == DutyStatus.DRIVING && logEntry.getStartedAt() != null) {
+                    drivingMinutesAdded += Math.max(0, Duration.between(logEntry.getStartedAt(), now).toMinutes());
+                }
             }
         }
+        accumulateDrivingMinutes(driverId, drivingMinutesAdded);
 
         shift.setClockOutAt(now);
         shift.setStatus(ShiftStatus.COMPLETED);
@@ -113,6 +124,17 @@ public class DriverShiftService {
         return driverShiftRepository.findByDriverIdOrderByClockInAtDesc(driverId).stream()
                 .map(shift -> toResponse(shift, dutyStatusLogRepository.findByShiftIdOrderByStartedAtAsc(shift.getId())))
                 .toList();
+    }
+
+    private void accumulateDrivingMinutes(Long driverId, long addedMinutes) {
+        if (addedMinutes <= 0) {
+            return;
+        }
+        driverRepository.findById(driverId).ifPresent(driver -> {
+            int current = driver.getUsedDrivingMinutesToday() != null ? driver.getUsedDrivingMinutesToday() : 0;
+            driver.setUsedDrivingMinutesToday(current + (int) addedMinutes);
+            driverRepository.save(driver);
+        });
     }
 
     private DriverShiftResponse toResponse(DriverShift shift, List<DutyStatusLog> logs) {
