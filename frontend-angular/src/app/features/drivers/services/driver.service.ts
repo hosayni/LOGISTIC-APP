@@ -59,6 +59,13 @@ export class DriverService {
     return this.http.get<Driver[]>(this.driversUrl);
   }
 
+  getDriverUsers(): Observable<{ id: number; fullName: string; email: string; role: string; active: boolean }[]> {
+    return this.http.get<{ id: number; fullName: string; email: string; role: string; active: boolean }[]>(
+      `${environment.apiUrl}/users`,
+      { params: { role: 'DRIVER', active: 'true' } }
+    );
+  }
+
   getAvailableDrivers(): Observable<Driver[]> {
     return this.http.get<Driver[]>(`${this.driversUrl}/available`);
   }

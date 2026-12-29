@@ -335,7 +335,7 @@
                       }
                     </select>
                   }
-                  @if (isAdmin() && canCancel(shipment)) {
+                  @if ((isAdmin() && canCancel(shipment)) || (!isAdmin() && canCreateShipment() && shipment.status === 'CREATED')) {
                     <button
                       type="button"
                       (click)="cancelShipment(shipment)"

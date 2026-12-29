@@ -13,10 +13,32 @@ import { Invoice, OverdueBuckets, OverdueInvoice } from '../models/billing.model
     <div class="space-y-6">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div><h2 class="text-lg font-bold text-slate-900">Factures &amp; avoirs</h2><p class="mt-1 text-sm text-slate-500">Factures, preuves de paiement et suivi des échéances.</p></div>
-        <div class="flex items-center gap-2"><input [(ngModel)]="search" type="search" placeholder="Rechercher une facture" class="w-48 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emsi focus:outline-none sm:w-64" />
+        <div class="flex flex-wrap items-center gap-2">
+          <input [(ngModel)]="search" type="search" placeholder="Rechercher une facture" class="w-48 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emsi focus:outline-none sm:w-64" />
           <button type="button" (click)="load()" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Actualiser</button>
+          @if (isAdmin()) {
+            <button type="button" (click)="showCreate.set(!showCreate())" class="rounded-xl bg-emsi px-3.5 py-2 text-sm font-semibold text-white hover:bg-emsi-dark">
+              {{ showCreate() ? 'Fermer' : '+ Nouvelle facture' }}
+            </button>
+          }
         </div>
       </div>
+      @if (showCreate() && isAdmin()) {
+        <form (ngSubmit)="submitCreate()" class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
+          <input [(ngModel)]="draft.invoiceNumber" name="invoiceNumber" required placeholder="Référence (ex: FAC-2026-001)" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          <input [(ngModel)]="draft.shipmentId" name="shipmentId" type="number" min="1" required placeholder="ID expédition" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          <input [(ngModel)]="draft.clientId" name="clientId" type="number" min="1" required placeholder="ID client" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          <input [(ngModel)]="draft.amount" name="amount" type="number" min="0.01" step="0.01" required placeholder="Montant HT (MAD)" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          <input [(ngModel)]="draft.clientEmail" name="clientEmail" type="email" placeholder="Email client (opt.)" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          <input [(ngModel)]="draft.clientIce" name="clientIce" maxlength="15" placeholder="ICE client 15 chiffres (opt.)" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          <div class="sm:col-span-3 flex justify-end gap-2">
+            <button type="button" (click)="showCreate.set(false)" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700">Annuler</button>
+            <button type="submit" [disabled]="creating()" class="rounded-lg bg-emsi px-4 py-1.5 text-xs font-semibold text-white hover:bg-emsi-dark disabled:opacity-50">
+              {{ creating() ? 'Création…' : 'Créer la facture' }}
+            </button>
+          </div>
+        </form>
+      }
       @if (message()) { <p role="status" class="rounded-xl border border-emsi/15 bg-emsi-soft p-3 text-sm text-emsi">{{ message() }}</p> }
       @if (error()) { <p role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{{ error() }}</p> }
 
@@ -34,6 +56,9 @@ import { Invoice, OverdueBuckets, OverdueInvoice } from '../models/billing.model
                 <td class="px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{{ invoice.totalTtc ?? invoice.amount | number:'1.2-2' }} {{ invoice.currency }}</td>
                 <td class="px-4 py-3"><span class="rounded-full border px-2.5 py-1 text-xs font-semibold" [class]="statusClass(invoice.status)">{{ statusLabel(invoice.status) }}</span></td>
                 <td class="px-4 py-3"><div class="flex min-w-52 flex-wrap gap-2">
+                  @if (invoice.status === 'PENDING' && isAdmin()) {
+                    <button type="button" (click)="issue(invoice)" [disabled]="busyId() === invoice.id" class="rounded-lg bg-emsi px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emsi-dark disabled:opacity-50">Émettre</button>
+                  }
                   @if (invoice.status === 'ISSUED' || invoice.status === 'PAID') {
                     <button type="button" (click)="download(invoice)" class="rounded-lg bg-emsi-soft px-2.5 py-1.5 text-xs font-semibold text-emsi hover:bg-emsi hover:text-white">PDF officiel</button>
                     @if (isAdmin()) {
@@ -42,7 +67,10 @@ import { Invoice, OverdueBuckets, OverdueInvoice } from '../models/billing.model
                   }
                   @if (invoice.status === 'ISSUED') {
                     <label class="cursor-pointer rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-emsi hover:text-emsi">Joindre le reçu<input class="sr-only" type="file" accept="application/pdf,image/*" (change)="upload($event, invoice)" /></label>
-                    @if (isAdmin()) { <button type="button" (click)="simulate(invoice)" [disabled]="busyId() === invoice.id" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emsi">Simuler paiement (Démo)</button> }
+                    @if (isAdmin()) {
+                      <button type="button" (click)="confirmPay(invoice)" [disabled]="busyId() === invoice.id" class="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">Confirmer paiement</button>
+                      <button type="button" (click)="simulate(invoice)" [disabled]="busyId() === invoice.id" class="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emsi">Simuler paiement (Démo)</button>
+                    }
                   }
                 </div></td>
               </tr>
@@ -75,6 +103,9 @@ export class InvoicePanelComponent implements OnInit {
   readonly loading = signal(true);
   readonly overdueLoading = signal(true);
   readonly busyId = signal<number | null>(null);
+  readonly showCreate = signal(false);
+  readonly creating = signal(false);
+  draft = { invoiceNumber: '', shipmentId: null as number | null, clientId: null as number | null, amount: null as number | null, clientEmail: '', clientIce: '' };
   readonly error = signal<string | null>(null);
   readonly message = signal<string | null>(null);
   search = '';
@@ -122,6 +153,44 @@ export class InvoicePanelComponent implements OnInit {
     if (file.size > 10 * 1024 * 1024) { this.error.set('Le fichier doit faire 10 Mo maximum.'); return; }
     this.busyId.set(invoice.id); this.error.set(null);
     this.billing.uploadTransferProof(invoice.id, file).subscribe({ next: () => { this.message.set('Justificatif de virement archivé dans le stockage des factures.'); this.busyId.set(null); }, error: () => { this.error.set('L’envoi du justificatif a échoué.'); this.busyId.set(null); } });
+  }
+  submitCreate(): void {
+    if (!this.draft.invoiceNumber.trim() || !this.draft.shipmentId || !this.draft.clientId || !this.draft.amount) {
+      this.error.set('Veuillez renseigner la référence, l’expédition, le client et le montant.');
+      return;
+    }
+    this.creating.set(true); this.error.set(null); this.message.set(null);
+    this.billing.createInvoice({
+      invoiceNumber: this.draft.invoiceNumber.trim(),
+      shipmentId: Number(this.draft.shipmentId),
+      clientId: Number(this.draft.clientId),
+      amount: Number(this.draft.amount),
+      clientEmail: this.draft.clientEmail.trim() || null,
+      clientIce: this.draft.clientIce.trim() || null
+    }).subscribe({
+      next: (created) => {
+        this.creating.set(false);
+        this.showCreate.set(false);
+        this.draft = { invoiceNumber: '', shipmentId: null, clientId: null, amount: null, clientEmail: '', clientIce: '' };
+        this.message.set(`Facture ${created.invoiceNumber} créée en brouillon.`);
+        this.load();
+      },
+      error: (err) => { this.creating.set(false); this.error.set(err?.error?.message ?? 'La création de la facture a échoué.'); }
+    });
+  }
+  issue(invoice: Invoice): void {
+    this.busyId.set(invoice.id); this.error.set(null); this.message.set(null);
+    this.billing.issueInvoice(invoice.id).subscribe({
+      next: (issued) => { this.message.set(`Facture ${issued.invoiceNumber} émise avec succès.`); this.busyId.set(null); this.load(); },
+      error: (err) => { this.error.set(err?.error?.message ?? 'Impossible d’émettre la facture (vérifiez ICE/IF/RC émetteur et MinIO).'); this.busyId.set(null); }
+    });
+  }
+  confirmPay(invoice: Invoice): void {
+    this.busyId.set(invoice.id); this.error.set(null); this.message.set(null);
+    this.billing.confirmPayment(invoice.id).subscribe({
+      next: () => { this.message.set(`Paiement confirmé pour la facture ${invoice.invoiceNumber}.`); this.busyId.set(null); this.load(); },
+      error: (err) => { this.error.set(err?.error?.message ?? 'Impossible de confirmer le paiement.'); this.busyId.set(null); }
+    });
   }
   simulate(invoice: Invoice): void {
     this.busyId.set(invoice.id); this.error.set(null);

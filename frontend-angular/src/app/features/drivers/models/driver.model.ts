@@ -55,6 +55,7 @@ export interface Driver {
 }
 
 export interface DriverRequest {
+  userId?: number | null;
   fullName: string;
   email: string;
   phone: string;

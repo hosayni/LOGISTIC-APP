@@ -20,6 +20,29 @@ export class BillingService {
     return this.http.get<Invoice[]>(`${this.api}/invoices`);
   }
 
+  createInvoice(payload: {
+    invoiceNumber: string;
+    shipmentId: number;
+    clientId: number;
+    amount: number;
+    currency?: string;
+    clientEmail?: string | null;
+    clientIce?: string | null;
+  }): Observable<Invoice> {
+    return this.http.post<Invoice>(`${this.api}/invoices`, {
+      ...payload,
+      currency: payload.currency || 'MAD'
+    });
+  }
+
+  issueInvoice(id: number): Observable<Invoice> {
+    return this.http.post<Invoice>(`${this.api}/invoices/${id}/issue`, {});
+  }
+
+  confirmPayment(id: number): Observable<Invoice> {
+    return this.http.post<Invoice>(`${this.api}/invoices/${id}/confirm-payment`, {});
+  }
+
   getOverdue(): Observable<OverdueBuckets> {
     return this.http.get<OverdueBuckets>(`${this.api}/billing/dunning/overdue`);
   }

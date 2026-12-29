@@ -66,6 +66,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   readonly successMessage = signal<string | null>(null);
 
   readonly drivers = signal<Driver[]>([]);
+  readonly driverUsers = signal<{ id: number; fullName: string; email: string; role: string; active: boolean }[]>([]);
   readonly assignments = signal<Assignment[]>([]);
   readonly myMissions = signal<Assignment[]>([]);
   readonly myDriverProfile = signal<Driver | null>(null);
@@ -119,6 +120,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   ];
 
   readonly driverForm = this.fb.nonNullable.group({
+    userId: [''],
     fullName: ['', [Validators.required, Validators.maxLength(150)]],
     email: ['', [Validators.required, Validators.email, Validators.maxLength(180)]],
     phone: ['', [Validators.required, Validators.maxLength(40)]],
@@ -328,6 +330,9 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     if (tab === 'assignments' && this.isAdmin()) {
       this.driverService.getAllAssignments().pipe(catchError(() => of([]))).subscribe((data) => this.assignments.set(data));
       this.loadAssignmentReferences();
+    if (typeof this.driverService.getDriverUsers === 'function') {
+      this.driverService.getDriverUsers().pipe(catchError(() => of([]))).subscribe((users) => this.driverUsers.set(users));
+    }
     }
     if (tab === 'missions') {
       this.loadDriverMissions();
@@ -459,6 +464,9 @@ export class DriversPageComponent implements OnInit, OnDestroy {
       this.loading.set(false);
     });
     this.loadAssignmentReferences();
+    if (typeof this.driverService.getDriverUsers === 'function') {
+      this.driverService.getDriverUsers().pipe(catchError(() => of([]))).subscribe((users) => this.driverUsers.set(users));
+    }
   }
 
   loadAssignmentReferences(): void {
@@ -539,6 +547,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
       email: '',
       phone: '',
       licenseNumber: '',
+      userId: '',
       licenseCategory: 'C',
       licenseClasses: 'B,C',
       licenseExpiryDate: '',
@@ -554,6 +563,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     this.editingDriverId.set(driver.id);
     this.driverForm.reset({
       fullName: driver.fullName,
+      userId: driver.userId != null ? String(driver.userId) : '',
       email: driver.email,
       phone: driver.phone,
       licenseNumber: driver.licenseNumber,
@@ -572,6 +582,19 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     this.editingDriverId.set(null);
   }
 
+  onDriverUserSelect(event: Event): void {
+    const val = (event.target as HTMLSelectElement).value;
+    const picked = this.driverUsers().find((u) => String(u.id) === val);
+    if (picked) {
+      if (!this.driverForm.controls.fullName.value.trim()) {
+        this.driverForm.controls.fullName.setValue(picked.fullName);
+      }
+      if (!this.driverForm.controls.email.value.trim()) {
+        this.driverForm.controls.email.setValue(picked.email);
+      }
+    }
+  }
+
   submitDriver(): void {
     if (this.driverForm.invalid) {
       this.driverForm.markAllAsTouched();
@@ -582,6 +605,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     const raw = this.driverForm.getRawValue();
     const payload = {
       ...raw,
+      userId: raw.userId ? Number(raw.userId) : null,
       licenseExpiryDate: raw.licenseExpiryDate || null,
       maxDailyDrivingMinutes: Number(raw.maxDailyDrivingMinutes),
       usedDrivingMinutesToday: Number(raw.usedDrivingMinutesToday)
@@ -1169,6 +1193,9 @@ export class DriversPageComponent implements OnInit, OnDestroy {
       reason: ''
     });
     this.loadAssignmentReferences();
+    if (typeof this.driverService.getDriverUsers === 'function') {
+      this.driverService.getDriverUsers().pipe(catchError(() => of([]))).subscribe((users) => this.driverUsers.set(users));
+    }
   }
 
   submitReassign(): void {
