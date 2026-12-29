@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -40,14 +41,32 @@ public class ClientController {
 
     @GetMapping
     @Operation(summary = "Lister les clients actifs")
-    public ResponseEntity<List<ClientResponse>> listActive() {
-        return ResponseEntity.ok(clientService.getAllActiveClients());
+    public ResponseEntity<List<ClientResponse>> listActive(
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail
+    ) {
+        List<ClientResponse> all = clientService.getAllActiveClients();
+        if ("CLIENT".equals(userRole)) {
+            if (userEmail == null || userEmail.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé");
+            }
+            return ResponseEntity.ok(all.stream()
+                    .filter(c -> c.email() != null && userEmail.equalsIgnoreCase(c.email()))
+                    .toList());
+        }
+        return ResponseEntity.ok(all);
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Consulter un client par identifiant")
-    public ResponseEntity<ClientResponse> fetchById(@PathVariable Long id) {
-        return ResponseEntity.ok(clientService.getClientById(id));
+    public ResponseEntity<ClientResponse> fetchById(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail
+    ) {
+        ClientResponse client = clientService.getClientById(id);
+        assertClientOwnership(client.email(), userRole, userEmail);
+        return ResponseEntity.ok(client);
     }
 
     @PutMapping("/{id}")
@@ -83,8 +102,21 @@ public class ClientController {
 
     @GetMapping("/{id}/addresses")
     @Operation(summary = "Lister les adresses d'un client")
-    public ResponseEntity<List<AddressResponse>> getAddresses(@PathVariable Long id) {
+    public ResponseEntity<List<AddressResponse>> getAddresses(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail
+    ) {
+        if ("CLIENT".equals(userRole)) {
+            assertClientOwnership(clientService.getClientById(id).email(), userRole, userEmail);
+        }
         return ResponseEntity.ok(clientService.getClientAddresses(id));
+    }
+
+    private void assertClientOwnership(String ownerEmail, String userRole, String userEmail) {
+        if ("CLIENT".equals(userRole) && (userEmail == null || ownerEmail == null || !userEmail.equalsIgnoreCase(ownerEmail))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès interdit aux données d'un autre client");
+        }
     }
 
     @PostMapping("/addresses/validate")

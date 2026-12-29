@@ -11,7 +11,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.concurrent.TimeUnit;
@@ -26,6 +26,7 @@ public class TelemetryService {
     private final Validator validator;
     private final GeofenceService geofences;
     private final com.smartlogistics.tracking.repository.GpsPositionRepository positions;
+    private final TransactionTemplate transactionTemplate;
 
     public void publish(TelemetryRequest request) {
         var summary = summaries.findById(request.shipmentId())
@@ -46,20 +47,25 @@ public class TelemetryService {
     }
 
     @KafkaListener(topics = TOPIC, groupId = "tracking-telemetry-v1")
-    @Transactional(rollbackFor = Exception.class)
     public void consume(String json, @Header(KafkaHeaders.RECEIVED_KEY) String key) throws Exception {
         TelemetryRequest request = mapper.readValue(json, TelemetryRequest.class);
         if (!validator.validate(request).isEmpty() || !request.vehicleId().toString().equals(key)) {
             return;
         }
-        request = new TelemetryRequest(request.vehicleId(), request.shipmentId(), request.lat(), request.lng(), request.speedKmh(), request.recordedAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
-        if (summaries.updatePosition(request.shipmentId(), request.vehicleId(), request.lat(), request.lng(),
-                request.speedKmh(), request.recordedAt()) > 0) {
-            positions.save(com.smartlogistics.tracking.entity.GpsPosition.builder()
-                    .shipmentId(request.shipmentId()).vehicleId(request.vehicleId())
-                    .latitude(request.lat()).longitude(request.lng()).speedKmh(request.speedKmh())
-                    .recordedAt(request.recordedAt()).build());
-            geofences.accept(request);
+        TelemetryRequest normalized = new TelemetryRequest(request.vehicleId(), request.shipmentId(), request.lat(), request.lng(), request.speedKmh(), request.recordedAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+        Boolean updated = transactionTemplate.execute(status -> {
+            if (summaries.updatePosition(normalized.shipmentId(), normalized.vehicleId(), normalized.lat(), normalized.lng(),
+                    normalized.speedKmh(), normalized.recordedAt()) > 0) {
+                positions.save(com.smartlogistics.tracking.entity.GpsPosition.builder()
+                        .shipmentId(normalized.shipmentId()).vehicleId(normalized.vehicleId())
+                        .latitude(normalized.lat()).longitude(normalized.lng()).speedKmh(normalized.speedKmh())
+                        .recordedAt(normalized.recordedAt()).build());
+                return true;
+            }
+            return false;
+        });
+        if (Boolean.TRUE.equals(updated)) {
+            geofences.accept(normalized);
         }
     }
 }

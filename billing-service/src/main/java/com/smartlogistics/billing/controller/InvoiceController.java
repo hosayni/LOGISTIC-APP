@@ -30,15 +30,46 @@ public class InvoiceController {
         invoice.clientId=request.clientId(); invoice.clientIce=request.clientIce(); invoice.clientEmail=request.clientEmail(); invoice.amount=request.amount(); invoice.currency=request.currency();
         invoice.status=Invoice.Status.PENDING; invoice.issuedAt=LocalDateTime.now(); return repo.save(invoice);
     }
-    @GetMapping public List<Invoice> all() { return repo.findAll(); }
-    @GetMapping("/client/{clientId}") public List<Invoice> client(@PathVariable Long clientId) { return repo.findByClientIdOrderByIssuedAtDesc(clientId); }
+    @GetMapping
+    public List<Invoice> all(
+            @RequestHeader(value = "X-User-Role", required = false) String role,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId
+    ) {
+        if ("CLIENT".equals(role)) {
+            if (userId == null) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+            return repo.findByClientIdOrderByIssuedAtDesc(userId);
+        }
+        return repo.findAll();
+    }
+
+    @GetMapping("/client/{clientId}")
+    public List<Invoice> client(
+            @PathVariable Long clientId,
+            @RequestHeader(value = "X-User-Role", required = false) String role,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId
+    ) {
+        if ("CLIENT".equals(role) && (userId == null || !userId.equals(clientId))) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
+        return repo.findByClientIdOrderByIssuedAtDesc(clientId);
+    }
     @PatchMapping("/{id}/pay") public Invoice pay(@PathVariable Long id, @RequestHeader("X-User-Role") String role) {
         requireAdmin(role); return bankTransfers.confirmPayment(id);
     }
     @PostMapping("/{id}/issue") public Invoice issue(@PathVariable Long id) { return issuance.issue(id); }
     @PostMapping("/{id}/credit-note") public Invoice creditNote(@PathVariable Long id) { return issuance.createCreditNote(id); }
     @GetMapping(value="/{id}/pdf", produces=MediaType.APPLICATION_PDF_VALUE)
-    public ResponseEntity<byte[]> pdf(@PathVariable Long id) {
+    public ResponseEntity<byte[]> pdf(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String role,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId
+    ) {
+        if ("CLIENT".equals(role)) {
+            Invoice invoice = repo.findById(id).orElseThrow(() -> new NoSuchElementException("Invoice not found"));
+            if (userId == null || !userId.equals(invoice.clientId)) {
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+            }
+        }
         InvoiceIssuanceService.DownloadedInvoicePdf doc = issuance.downloadWithReference(id);
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=invoice-" + id + ".pdf")

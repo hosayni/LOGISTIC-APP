@@ -18,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -59,13 +60,26 @@ public class ShipmentController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Consulter une expédition par identifiant")
-    public ResponseEntity<ShipmentResponse> getById(@PathVariable Long id) {
-        return ResponseEntity.ok(shipmentService.getShipmentById(id));
+    public ResponseEntity<ShipmentResponse> getById(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId
+    ) {
+        ShipmentResponse response = shipmentService.getShipmentById(id);
+        assertShipmentOwner(response.clientId(), userRole, userId);
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{id}/history")
     @Operation(summary = "Consulter l'historique immuable des statuts d'une expédition")
-    public ResponseEntity<List<StatusHistoryResponse>> getHistory(@PathVariable Long id) {
+    public ResponseEntity<List<StatusHistoryResponse>> getHistory(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId
+    ) {
+        if ("CLIENT".equals(userRole)) {
+            assertShipmentOwner(shipmentService.getShipmentById(id).clientId(), userRole, userId);
+        }
         return ResponseEntity.ok(shipmentService.getStatusHistory(id));
     }
 
@@ -94,8 +108,14 @@ public class ShipmentController {
 
     @GetMapping("/tracking/{trackingCode}")
     @Operation(summary = "Consulter une expédition par code de suivi")
-    public ResponseEntity<ShipmentResponse> getByTrackingCode(@PathVariable String trackingCode) {
-        return ResponseEntity.ok(shipmentService.getShipmentByTrackingCode(trackingCode));
+    public ResponseEntity<ShipmentResponse> getByTrackingCode(
+            @PathVariable String trackingCode,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId
+    ) {
+        ShipmentResponse response = shipmentService.getShipmentByTrackingCode(trackingCode);
+        assertShipmentOwner(response.clientId(), userRole, userId);
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping
@@ -105,10 +125,25 @@ public class ShipmentController {
             @RequestParam(required = false) Long clientId,
             @RequestParam(required = false) String trackingCode,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
+            @RequestParam(defaultValue = "10") int size,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId
     ) {
+        Long effectiveClientId = clientId;
+        if ("CLIENT".equals(userRole)) {
+            if (userId == null) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé");
+            }
+            effectiveClientId = userId;
+        }
         Pageable pageable = PageRequest.of(page, size);
-        return ResponseEntity.ok(shipmentService.getShipments(status, clientId, trackingCode, pageable));
+        return ResponseEntity.ok(shipmentService.getShipments(status, effectiveClientId, trackingCode, pageable));
+    }
+
+    private void assertShipmentOwner(Long ownerClientId, String userRole, Long userId) {
+        if ("CLIENT".equals(userRole) && (userId == null || !userId.equals(ownerClientId))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès interdit à cette expédition");
+        }
     }
 
     @PatchMapping("/{id}/status")
