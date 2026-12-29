@@ -22,7 +22,7 @@ export class MainLayoutComponent {
   readonly mobileOpen = signal(false);
 
   toggleNavigation(): void {
-    if (window.matchMedia('(max-width: 900px)').matches) {
+    if (window.matchMedia('(max-width: 960px)').matches) {
       this.mobileOpen.update(value => !value);
     } else {
       this.collapsed.update(value => !value);

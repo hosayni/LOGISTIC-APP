@@ -1,5 +1,5 @@
 @if (isDriver()) {
-  <div class="mx-auto max-w-5xl space-y-6 [overflow-wrap:anywhere]">
+  <div class="page-stack dashboard-page dashboard-driver mx-auto max-w-5xl [overflow-wrap:anywhere]">
     <header>
       <p class="text-xs font-bold uppercase tracking-wider text-emsi">Espace chauffeur</p>
       <h1 class="mt-1 text-2xl font-bold text-slate-900">Bonjour, {{ currentUser()?.fullName }}</h1>
@@ -33,57 +33,36 @@
     </details>
   </div>
 } @else {
-  <div class="mx-auto max-w-7xl space-y-6">
-    <!-- En-tête Cockpit Live -->
-    <div class="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white px-6 py-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-      <div class="space-y-1">
-        <div class="flex items-center gap-2">
-          <span class="inline-block h-2 w-2 rounded-full bg-emsi animate-pulse" aria-hidden="true"></span>
-          <p class="text-xs font-bold uppercase tracking-wider text-emsi">{{ roleLabel() }}</p>
+  <div class="dashboard-page" [class.dashboard-admin]="isAdmin()" [class.dashboard-client]="isClient()">
+    <header class="dashboard-hero">
+      <div class="dashboard-hero-copy">
+        <h1>Tableau de bord</h1>
+        <p>Bonjour {{ currentUser()?.fullName ?? 'et bienvenue' }}. {{ subtitle() }}</p>
+        <div class="dashboard-hero-actions">
+          <button
+            type="button"
+            (click)="loadCockpit(true)"
+            [disabled]="loading()"
+            class="ui-button ui-secondary"
+          >
+            Actualiser les données
+          </button>
+          @if (isAdmin()) {
+            <a routerLink="/drivers" class="ui-button ui-primary">Affecter une mission <span aria-hidden="true">&rarr;</span></a>
+          } @else {
+            <a routerLink="/shipments" class="ui-button ui-primary">Suivre mes colis <span aria-hidden="true">&rarr;</span></a>
+          }
+          @if (lastUpdated(); as updated) {
+            <span class="dashboard-updated">Données reçues à {{ updated | date: 'HH:mm:ss' }}</span>
+          }
         </div>
-        <h1 class="text-2xl font-bold text-slate-900">
-          Bonjour, {{ currentUser()?.fullName ?? 'Utilisateur' }}
-        </h1>
-        <p class="text-sm text-slate-500">{{ subtitle() }}</p>
       </div>
+    </header>
 
-      <div class="flex flex-wrap items-center gap-2.5">
-        @if (lastUpdated(); as updated) {
-          <span class="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
-            Mis à jour : {{ updated | date: 'HH:mm:ss' }}
-          </span>
-        }
-        <button
-          type="button"
-          (click)="loadCockpit(true)"
-          [disabled]="loading()"
-          class="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer"
-        >
-          Actualiser
-        </button>
-        @if (isAdmin()) {
-          <a
-            routerLink="/drivers"
-            class="inline-flex items-center justify-center gap-2 rounded-xl bg-emsi px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emsi-dark transition-colors whitespace-nowrap"
-          >
-            Affecter une mission &rarr;
-          </a>
-        } @else {
-          <a
-            routerLink="/shipments"
-            class="inline-flex items-center justify-center gap-2 rounded-xl bg-emsi px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emsi-dark transition-colors whitespace-nowrap"
-          >
-            Suivre mes colis &rarr;
-          </a>
-        }
-      </div>
-    </div>
-
-    <!-- KPI Cards temps réel + skeleton loaders -->
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div class="dashboard-metrics" aria-label="Indicateurs de l'activité">
       @if (loading() && !lastUpdated()) {
         @for (idx of skeletonIndices; track idx) {
-          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm animate-pulse space-y-3">
+          <div class="dashboard-skeleton" [class.feature]="idx === 2" aria-hidden="true">
             <div class="flex items-center justify-between">
               <div class="h-3.5 w-28 rounded bg-slate-200"></div>
               <div class="h-9 w-9 rounded-xl bg-slate-200"></div>
@@ -96,21 +75,23 @@
         @for (card of kpiCards(); track card.label) {
           <a
             [routerLink]="card.route"
-            class="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:border-emsi hover:shadow-md flex flex-col justify-between gap-3"
+            class="metric-card"
+            [attr.data-kpi]="card.label"
+            [attr.aria-label]="card.label + ': ' + card.value + '. ' + card.subtext"
           >
-            <div class="flex items-start justify-between gap-3">
-              <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ card.label }}</p>
-              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" [class]="card.badgeClass">
-                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+            <div class="metric-topline">
+              <p class="metric-label">{{ card.label }}</p>
+              <span class="metric-icon" [class]="card.badgeClass">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" [attr.d]="card.iconPath" />
                 </svg>
               </span>
             </div>
             <div>
-              <p class="text-2xl font-bold tracking-tight" [class]="card.unavailable ? 'text-slate-400' : 'text-slate-900'">
+              <p class="metric-value" [class.metric-value-unavailable]="card.unavailable">
                 {{ card.value }}
               </p>
-              <p class="mt-1 text-xs" [class]="card.unavailable ? 'text-amber-700' : 'text-slate-500'">
+              <p class="metric-subtext" [class.metric-unavailable]="card.unavailable">
                 {{ card.subtext }}
               </p>
             </div>
@@ -119,43 +100,55 @@
       }
     </div>
 
-    <!-- Graphique SVG statuts + Dernières expéditions -->
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-      <!-- Mini-graphique SVG donut -->
-      <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div class="flex items-center justify-between mb-4">
+    <div class="dashboard-insights dashboard-analysis">
+      <section class="dashboard-panel evolution-panel">
+        <div class="dashboard-panel-head"><div><h2>Évolution des expéditions</h2><p>Créations sur 7 jours · dossiers chargés</p></div><a routerLink="/shipments" class="dashboard-panel-link">Expéditions &rarr;</a></div>
+        @if (shipmentsPage() === null) { <p class="dashboard-panel-body text-sm text-slate-500">Données indisponibles.</p> } @else {
+        <div class="evolution-chart" role="img" aria-label="Nombre de créations par jour sur les dossiers chargés">
+          @for (day of evolution(); track day.key) { <div class="evolution-day"><div class="evolution-bar-track"><span class="evolution-value">{{ day.count }}</span><div class="evolution-bar" [style.height.%]="day.height"></div></div><span>{{ day.label }}</span></div> }
+        </div> }
+      </section>
+      <section class="dashboard-panel">
+        <div class="dashboard-panel-head">
           <div>
-            <h2 class="text-base font-bold text-slate-900">Répartition des statuts</h2>
-            <p class="text-xs text-slate-500">Sur l'échantillon récent d'expéditions</p>
+            <h2>Répartition des statuts</h2>
+            <p>D'après les expéditions chargées</p>
           </div>
-          <a routerLink="/shipments" class="text-xs font-semibold text-emsi hover:underline">Tout voir</a>
+          <a routerLink="/shipments" class="dashboard-panel-link">Tout voir <span aria-hidden="true">&rarr;</span></a>
         </div>
 
         @if (loading() && !lastUpdated()) {
-          <div class="flex flex-col items-center gap-4 py-6 animate-pulse">
+          <div class="dashboard-panel-body flex flex-col items-center gap-4 py-6 animate-pulse">
             <div class="h-36 w-36 rounded-full border-[14px] border-slate-200"></div>
             <div class="w-full space-y-2">
               <div class="h-3 w-full rounded bg-slate-100"></div>
               <div class="h-3 w-5/6 rounded bg-slate-100"></div>
             </div>
           </div>
+        } @else if (shipmentsPage() === null) {
+          <div class="dashboard-panel-body empty-panel" role="alert">
+            <h3>Service expéditions indisponible</h3>
+            <p>Les statuts ne peuvent pas être affichés tant que le backend ne répond pas.</p>
+          </div>
         } @else if (totalShipmentsCount() === 0) {
-          <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
-            <p class="text-sm font-medium text-slate-600">Aucune expédition disponible</p>
-            <a routerLink="/shipments" class="mt-2 inline-block text-xs font-semibold text-emsi hover:underline">
+          <div class="dashboard-panel-body empty-panel">
+            <h3>Aucune expédition disponible</h3>
+            <p>Les données de suivi apparaîtront dès qu'une expédition sera créée.</p>
+            <a routerLink="/shipments" class="dashboard-panel-link">
               Créer une expédition &rarr;
             </a>
           </div>
         } @else {
-          <div class="flex flex-col items-center gap-5">
-            <div class="relative h-36 w-36">
-              <svg viewBox="0 0 140 140" class="h-36 w-36 -rotate-90" role="img" aria-label="Répartition des statuts d'expéditions">
+          <div class="dashboard-panel-body">
+            <div class="dashboard-chart">
+            <div class="dashboard-chart-graphic">
+              <svg viewBox="0 0 140 140" class="-rotate-90" role="img" aria-label="Répartition des statuts d'expéditions">
                 <circle
                   cx="70"
                   cy="70"
                   r="54"
                   fill="none"
-                  stroke="#e2e8f0"
+                  stroke="var(--line)"
                   stroke-width="16"
                 />
                 @for (seg of statusSegments(); track seg.label) {
@@ -173,84 +166,99 @@
                   }
                 }
               </svg>
-              <div class="absolute inset-0 flex flex-col items-center justify-center">
-                <span class="text-2xl font-bold text-slate-900">{{ shipmentsPage()?.content?.length ?? 0 }}</span>
-                <span class="text-[11px] font-medium text-slate-500">colis</span>
+              <div class="dashboard-chart-center">
+                <strong>{{ shipmentsPage()?.content?.length ?? 0 }}</strong>
+                <span>expéditions</span>
               </div>
             </div>
 
-            <ul class="w-full space-y-2 text-xs">
+            <ul class="dashboard-legend">
               @for (seg of statusSegments(); track seg.label) {
                 <li class="flex items-center justify-between gap-2">
-                  <span class="flex items-center gap-2 text-slate-700">
-                    <span class="h-2.5 w-2.5 rounded-full shrink-0" [style.backgroundColor]="seg.color"></span>
+                  <span class="flex items-center gap-2">
+                    <span class="dashboard-legend-dot" [style.backgroundColor]="seg.color"></span>
                     {{ seg.label }}
                   </span>
-                  <span class="font-semibold text-slate-900">
-                    {{ seg.count }} <span class="text-slate-400 font-normal">({{ seg.percent }}%)</span>
-                  </span>
+                  <strong>{{ seg.count }} <span>({{ seg.percent }}%)</span></strong>
                 </li>
               }
             </ul>
           </div>
+          </div>
         }
       </section>
 
-      <!-- Tableau dernières expéditions -->
-      <section class="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+    </div>
+    @if (isAdmin()) {
+      <div class="dashboard-insights dashboard-operations">
+        <section class="dashboard-panel dashboard-map-panel">
+          <div class="dashboard-panel-head"><div><h2>Carte opérationnelle</h2><p>Positions confirmées · jusqu'à 8 expéditions actives</p></div><a routerLink="/tracking" class="dashboard-panel-link">Tracking &rarr;</a></div>
+          <div class="dashboard-panel-body"><app-dashboard-map [positions]="mapPositions()" />
+            <p class="map-status" role="status">@if (mapLoading()) { Chargement GPS... } @else if (mapUnavailable()) { {{ mapUnavailable() }} / {{ mapRequested() }} suivis indisponibles. {{ mapPositions().length }} position(s) confirmée(s). } @else { {{ mapPositions().length }} position(s) confirmée(s) sur {{ mapRequested() }} expédition(s). }</p>
+          </div>
+        </section>
+        <section class="dashboard-panel fleet-overview"><div class="dashboard-panel-head"><div><h2>État de la flotte</h2><p>Disponibilité des véhicules</p></div><a routerLink="/vehicles" class="dashboard-panel-link">Flotte &rarr;</a></div>
+          <div class="dashboard-panel-body">@if (vehiclesData() === null) { <p>Service flotte indisponible.</p> } @else {
+            <strong class="fleet-total">{{ vehiclesData()?.length }}</strong><span class="text-slate-500 text-sm"> véhicules enregistrés</span>
+            @for (item of fleetBreakdown(); track item.code) { <div class="fleet-overview-row"><span>{{ item.label }}</span><strong>{{ item.count }}</strong></div><div class="fleet-track"><div [style.width.%]="item.count * 100 / (vehiclesData()?.length || 1)" [style.background]="item.color"></div></div> }
+          }</div>
+        </section>
+      </div>
+    }
+    <div class="dashboard-recent">
+      <section class="dashboard-panel">
+        <div class="dashboard-panel-head">
           <div>
-            <h2 class="text-base font-bold text-slate-900">Dernières expéditions</h2>
-            <p class="text-xs text-slate-500">Accès rapide vers le suivi en 1 clic</p>
+            <h2>Dernières expéditions</h2>
+            <p>Un aperçu des expéditions renvoyées par le service.</p>
           </div>
           <div class="flex items-center gap-2">
             <a
               routerLink="/shipments"
-              class="rounded-lg bg-emsi-soft px-3 py-1.5 text-xs font-semibold text-emsi hover:bg-emsi hover:text-white transition-colors"
+              class="dashboard-panel-link"
             >
-              Expéditions
-            </a>
-            <a
-              routerLink="/tracking"
-              class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-            >
-              Tracking Live
+              Expéditions <span aria-hidden="true">&rarr;</span>
             </a>
           </div>
         </div>
 
         @if (loading() && !lastUpdated()) {
-          <div class="space-y-3 animate-pulse">
+          <div class="dashboard-panel-body space-y-3 animate-pulse">
             @for (row of [1, 2, 3, 4]; track row) {
               <div class="h-11 w-full rounded-lg bg-slate-100"></div>
             }
           </div>
+        } @else if (shipmentsPage() === null) {
+          <div class="dashboard-panel-body empty-panel" role="alert">
+            <h3>Données indisponibles</h3>
+            <p>Impossible de charger les expéditions depuis le service.</p>
+          </div>
         } @else if (recentShipments().length === 0) {
-          <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center">
-            <p class="text-sm font-medium text-slate-700">Aucune expédition récente</p>
-            <p class="mt-1 text-xs text-slate-500">Les nouvelles expéditions apparaîtront automatiquement ici.</p>
+          <div class="dashboard-panel-body empty-panel">
+            <h3>Aucune expédition récente</h3>
+            <p>Les nouvelles expéditions apparaîtront après leur création.</p>
           </div>
         } @else {
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm">
+          <div class="dashboard-table-wrap">
+            <table class="dashboard-table">
               <thead>
-                <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  <th class="px-3.5 py-2.5">Code suivi</th>
-                  <th class="px-3.5 py-2.5">Trajet</th>
-                  <th class="px-3.5 py-2.5">Statut</th>
-                  <th class="px-3.5 py-2.5 text-right">Actions</th>
+                <tr>
+                  <th>Code suivi</th>
+                  <th>Trajet</th>
+                  <th>Statut</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-100">
+              <tbody>
                 @for (shipment of recentShipments(); track shipment.id) {
-                  <tr class="hover:bg-slate-50/70 transition-colors">
-                    <td class="px-3.5 py-3 font-mono text-xs font-semibold text-slate-900">
+                  <tr>
+                    <td>
                       {{ shipment.trackingCode || ('#' + shipment.id) }}
                     </td>
-                    <td class="px-3.5 py-3 text-xs text-slate-600 max-w-[220px] truncate">
+                    <td>
                       {{ shipment.originAddress }} &rarr; {{ shipment.destinationAddress }}
                     </td>
-                    <td class="px-3.5 py-3">
+                    <td>
                       <span
                         class="inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap"
                         [class]="statusBadgeClass(shipment.status)"
@@ -258,16 +266,17 @@
                         {{ statusLabel(shipment.status) }}
                       </span>
                     </td>
-                    <td class="px-3.5 py-3 text-right whitespace-nowrap space-x-1.5">
+                    <td>
                       <a
                         routerLink="/shipments"
-                        class="rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 transition-colors"
+                        class="dashboard-table-action"
                       >
                         Voir
                       </a>
                       <a
                         routerLink="/tracking"
-                        class="rounded-md bg-emsi-soft px-2.5 py-1 text-[11px] font-semibold text-emsi hover:bg-emsi hover:text-white transition-colors"
+                        [queryParams]="{code: shipment.trackingCode}"
+                        class="dashboard-table-action primary"
                       >
                         Suivre
                       </a>
@@ -281,35 +290,31 @@
       </section>
     </div>
 
-    <!-- Cartes d'accès rapide -->
-    <div>
-      <h2 class="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">Accès rapide</h2>
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+    <section>
+      <div class="dashboard-panel-head px-0">
+        <div>
+          <h2>À portée de main</h2>
+          <p>Accès rapides selon votre profil.</p>
+        </div>
+      </div>
+      <div class="dashboard-quicklinks">
         @for (action of visibleActions(); track action.title) {
           <a
             [routerLink]="action.route"
-            class="group flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:border-emsi hover:shadow-md"
+            class="quicklink"
           >
-            <div class="space-y-3">
-              <div class="flex h-11 w-11 items-center justify-center rounded-xl" [class]="action.iconBg">
-                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <div class="quicklink-icon" [class]="action.iconBg">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" [attr.d]="action.iconPath" />
                 </svg>
-              </div>
-              <div>
-                <h3 class="text-base font-bold text-slate-900 transition-colors group-hover:text-emsi">
-                  {{ action.title }}
-                </h3>
-                <p class="mt-1 text-sm leading-relaxed text-slate-500">{{ action.subtitle }}</p>
-              </div>
             </div>
-
-            <span class="inline-flex items-center gap-1 text-xs font-semibold text-emsi">
-              {{ action.cta }} &rarr;
-            </span>
+            <div>
+              <h3>{{ action.title }}</h3>
+              <p>{{ action.subtitle }}</p>
+            </div>
           </a>
         }
       </div>
-    </div>
+    </section>
   </div>
 }

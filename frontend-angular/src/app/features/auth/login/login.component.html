@@ -1,13 +1,44 @@
 <div class="auth-layout">
   <section class="auth-visual">
-    <div class="brand-link auth-brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-copy">Smart<span>Logistics</span></span></div>
-    <div class="auth-visual-copy"><h2>La logistique,<br>en toute maîtrise.</h2><p>Expéditions, flotte et suivi réunis dans votre espace de travail.</p></div>
+    <a class="auth-brand" routerLink="/login" aria-label="SmartLogistics, accueil">
+      <span class="brand-symbol"><img src="/smartlogistics-mark.svg" alt="" /></span>
+      <span class="auth-brand-copy">Smart<span>Logistics</span></span>
+    </a>
+    <div class="auth-visual-copy">
+      <span class="auth-overline">Le mouvement, avec intention</span>
+      <h2>Chaque trajet.<br><em>Maîtrisé.</em></h2>
+      <p>Une seule console pour les expéditions, la flotte et les équipes qui les font avancer.</p>
+    </div>
+    <div class="auth-visual-footer">
+      <span>Orchestration des opérations</span>
+      <span>Suivi en temps réel</span>
+    </div>
   </section>
   <section class="auth-content">
-    <button class="icon-button auth-theme" type="button" [attr.aria-label]="theme.dark() ? 'Mode clair' : 'Mode sombre'" [attr.aria-pressed]="theme.dark()" (click)="theme.toggle()"><span aria-hidden="true">{{ theme.dark() ? '☀' : '☾' }}</span></button>
+    <button
+      type="button"
+      class="theme-toggle auth-theme"
+      [attr.aria-label]="theme.dark() ? 'Activer le thème clair' : 'Activer le thème sombre'"
+      [attr.aria-pressed]="theme.dark()"
+      (click)="theme.toggle()"
+    >
+      @if (theme.dark()) {
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+        </svg>
+      } @else {
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.7 8.7 0 1 0 20.5 14.2Z" />
+        </svg>
+      }
+    </button>
     <div class="auth-card">
-      <div class="auth-heading"><h1>Bienvenue</h1><p>Connectez-vous à votre espace de gestion.</p></div>
-      <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="space-y-5">
+      <div class="auth-heading">
+        <p class="auth-kicker">Votre espace de pilotage</p>
+        <h1>Ravi de vous revoir.</h1>
+        <p>Connectez-vous pour reprendre le fil de vos opérations.</p>
+      </div>
+      <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="auth-form" [attr.aria-busy]="loading()">
       @if (errorMessage()) {
         <div role="alert" class="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
           {{ errorMessage() }}
@@ -15,7 +46,7 @@
       }
 
       <div>
-        <label for="login-email" class="block text-sm font-medium text-slate-700 mb-1">Email</label>
+        <label for="login-email">Adresse e-mail</label>
         <input
           type="email"
           id="login-email"
@@ -26,7 +57,7 @@
       </div>
 
       <div>
-        <label for="login-password" class="block text-sm font-medium text-slate-700 mb-1">Mot de passe</label>
+        <label for="login-password">Mot de passe</label>
         <input
           type="password"
           id="login-password"
@@ -45,27 +76,27 @@
       </button>
 
       @if (!isProduction) {
-        <div class="pt-2 border-t border-slate-100">
-          <p class="text-xs font-medium text-slate-500 mb-2">Comptes démo (pré-configurés sur la Gateway) :</p>
+        <div class="auth-demo">
+          <p>Accès de démonstration (environnement non-production)</p>
           <div class="flex flex-wrap gap-2">
             <button
               type="button"
               (click)="fillDemo('admin@smartlogistics.com', 'admin123')"
-              class="text-xs px-2.5 py-1 rounded bg-emsi-soft text-emsi font-medium hover:bg-emsi hover:text-white transition-colors cursor-pointer"
+              class="cursor-pointer"
             >
               ADMIN
             </button>
             <button
               type="button"
               (click)="fillDemo('client@smartlogistics.com', 'client123')"
-              class="text-xs px-2.5 py-1 rounded bg-emsi-soft text-emsi font-medium hover:bg-emsi hover:text-white transition-colors cursor-pointer"
+              class="cursor-pointer"
             >
               CLIENT
             </button>
             <button
               type="button"
               (click)="fillDemo('driver@smartlogistics.com', 'driver123')"
-              class="text-xs px-2.5 py-1 rounded bg-emsi-soft text-emsi font-medium hover:bg-emsi hover:text-white transition-colors cursor-pointer"
+              class="cursor-pointer"
             >
               DRIVER
             </button>
@@ -73,7 +104,7 @@
         </div>
       }
 
-      <p class="text-center text-sm text-slate-600 pt-2">
+      <p class="auth-switch">
         Pas encore de compte ?
         <a routerLink="/register" class="text-emsi font-semibold hover:underline">Créer un compte</a>
       </p>

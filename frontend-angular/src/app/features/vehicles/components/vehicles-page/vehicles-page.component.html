@@ -1,6 +1,6 @@
-<div class="space-y-6">
+<div class="vehicles-page page-stack">
   <!-- En-tête -->
-  <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+  <div class="vehicles-heading flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
       <h1 class="text-2xl font-bold text-slate-900">Flotte de Véhicules</h1>
       <p class="text-sm text-slate-500 mt-1">
@@ -20,20 +20,20 @@
   </div>
 
   <!-- Cartes KPI -->
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+  <div class="vehicles-kpis">
+    <div class="vehicle-kpi vehicle-kpi-primary bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
       <p class="text-xs font-medium text-slate-500">Total flotte</p>
       <p class="text-2xl font-bold text-slate-900 mt-1">{{ stats().total }}</p>
     </div>
-    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="vehicle-kpi bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
       <p class="text-xs font-medium text-emerald-600">Disponibles (AVAILABLE)</p>
       <p class="text-2xl font-bold text-emerald-700 mt-1">{{ stats().available }}</p>
     </div>
-    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="vehicle-kpi bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
       <p class="text-xs font-medium text-sky-600">En mission (IN_USE)</p>
       <p class="text-2xl font-bold text-sky-700 mt-1">{{ stats().inUse }}</p>
     </div>
-    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="vehicle-kpi bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
       <p class="text-xs font-medium text-amber-600">Maintenance</p>
       <p class="text-2xl font-bold text-amber-700 mt-1">{{ stats().maintenance }}</p>
     </div>
@@ -60,7 +60,7 @@
 
   <!-- Formulaire Création / Édition -->
   @if (showVehicleForm() && isAdmin()) {
-    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+    <div class="vehicle-form-panel bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
       <div class="flex items-center justify-between mb-4">
         <h2 class="text-lg font-bold text-slate-900">
           {{ editingVehicleId() ? 'Modifier le véhicule' : 'Ajouter un véhicule à la flotte' }}
@@ -124,7 +124,7 @@
   }
 
   <!-- Barre de recherche par capacité (AVAILABLE uniquement) -->
-  <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+  <div class="vehicle-filter-panel bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
     <form [formGroup]="capacityForm" (ngSubmit)="searchByCapacity()" class="flex flex-col sm:flex-row gap-3 sm:items-end">
       <div class="flex-1">
         <label class="block text-xs font-semibold text-slate-600 mb-1">Poids minimum requis (kg)</label>

@@ -1,0 +1,128 @@
+<main class="page-stack scan-page" aria-labelledby="scan-title">
+  <header class="scan-heading">
+    <div>
+      <p class="eyebrow">Opérations · Traçabilité</p>
+      <h1 id="scan-title">Scan des colis</h1>
+      <p>Enregistrez la réception, le transfert ou la remise d'un colis.</p>
+    </div>
+    <span class="scan-mode">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h2M19 15h1M15 19h5M11 4v2M11 11h3M4 11v3M11 15v5" />
+      </svg>
+      Saisie opérationnelle
+    </span>
+  </header>
+
+  <div class="scan-layout">
+    <section class="scan-terminal">
+      <div class="scan-terminal-head">
+        <span class="scan-step">01</span>
+        <div>
+          <h2>Enregistrer un scan</h2>
+          <p>Les événements validés sont transmis au service Expéditions.</p>
+        </div>
+      </div>
+
+      <form (ngSubmit)="submit()" class="scan-form" [attr.aria-busy]="busy">
+        <label for="scan-operation">Opération</label>
+        <select id="scan-operation" name="op" [(ngModel)]="operation">
+          @if (!driver) {
+            <option value="RECEIVE">Réception au dépôt</option>
+            <option value="LOAD">Chargement</option>
+            <option value="HUB_RECEIVE">Arrivée au hub</option>
+          }
+          <option value="DELIVERY_SCAN">Remise au destinataire</option>
+        </select>
+
+        <label for="scan-hub">Centre de traitement</label>
+        <input id="scan-hub" name="hub" [(ngModel)]="hub" placeholder="Ex. CASA-01" required />
+
+        @if (operation !== 'RECEIVE' && operation !== 'HUB_RECEIVE') {
+          <label for="scan-route">Tournée</label>
+          <input id="scan-route" type="number" min="1" name="route" [(ngModel)]="route" placeholder="Numéro de tournée" required />
+        }
+
+        <label for="scan-code">Code colis</label>
+        <div class="scan-code-entry">
+          <input #field id="scan-code" autofocus name="code" [(ngModel)]="code" placeholder="PCL-123" autocomplete="off" />
+          <span class="scan-code-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h2M19 15h1M15 19h5M11 4v2M11 11h3M4 11v3M11 15v5" />
+            </svg>
+          </span>
+        </div>
+
+        <video #video playsinline muted [hidden]="!camera" class="scan-camera-feed"></video>
+
+        <div class="scan-actions">
+          <button type="submit" class="ui-button ui-primary" [disabled]="busy">
+            @if (busy) {
+              <span class="scan-button-spinner" aria-hidden="true"></span>
+              Enregistrement…
+            } @else {
+              Enregistrer le scan
+            }
+          </button>
+          <button type="button" class="ui-button ui-secondary" (click)="toggleCamera()">Caméra</button>
+          @if (!driver) {
+            <button type="button" class="ui-button ui-secondary" (click)="history()">Historique</button>
+          }
+        </div>
+
+        @if (message()) {
+          <p role="status" class="scan-feedback" [class.is-error]="error()" [class.is-success]="!error()">
+            <span aria-hidden="true"></span>{{ message() }}
+          </p>
+        }
+      </form>
+    </section>
+
+    <aside class="scan-aside">
+      <div class="scan-aside-mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none">
+          <path d="m32 7 23 12v26L32 57 9 45V19L32 7Z" stroke="currentColor" stroke-width="1.5"/>
+          <path d="m9 19 23 13 23-13M32 32v25M21 13l23 12" stroke="currentColor" stroke-width="1.5"/>
+          <circle cx="32" cy="32" r="4" fill="#BCEB76"/>
+        </svg>
+      </div>
+      <p class="eyebrow">Traçabilité événementielle</p>
+      <h2>Un scan.<br>Une trace vérifiable.</h2>
+      <p>Le statut affiché après l'enregistrement provient de la réponse du service. En cas d'indisponibilité, le message d'erreur reste visible.</p>
+      <div class="scan-protocol">
+        <div><span>01</span><p>Identifiez le colis</p></div>
+        <div><span>02</span><p>Sélectionnez l'opération</p></div>
+        <div><span>03</span><p>Confirmez le centre</p></div>
+      </div>
+    </aside>
+  </div>
+
+  <section class="scan-history" aria-labelledby="scan-history-title">
+    <div class="scan-history-head">
+      <div>
+        <p class="eyebrow">Journal de session</p>
+        <h2 id="scan-history-title">Scans enregistrés</h2>
+      </div>
+      <span class="scan-event-count">{{ events().length }} événement(s)</span>
+    </div>
+
+    @if (events().length === 0) {
+      <div class="scan-history-empty">
+        <span aria-hidden="true">—</span>
+        <p>Aucun événement retourné pour cette session.</p>
+      </div>
+    } @else {
+      <div class="scan-events">
+        @for (row of events(); track row.eventId) {
+          <article class="scan-event">
+            <span class="scan-event-dot" aria-hidden="true"></span>
+            <div>
+              <strong>Colis PCL-{{ row.parcelId }}</strong>
+              <p>{{ row.operation }} <span>·</span> {{ row.hub }}</p>
+            </div>
+            <time>{{ row.scannedAt }}</time>
+          </article>
+        }
+      </div>
+    }
+  </section>
+</main>

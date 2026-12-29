@@ -1,0 +1,10 @@
+{
+  "/api": {
+    "target": "http://20.100.194.125",
+    "secure": false,
+    "changeOrigin": true,
+    "headers": {
+      "Origin": "http://localhost:4200"
+    }
+  }
+}

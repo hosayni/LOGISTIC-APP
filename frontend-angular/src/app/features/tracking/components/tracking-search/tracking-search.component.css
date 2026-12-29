@@ -1,9 +1,9 @@
 :host  {
   display:block;
-  --ink:#23362b;
-  --muted:#6b7a70;
-  --border:#e2e8e2;
-  --green:#385623;
+  --ink:#19221f;
+  --muted:#68766e;
+  --border:#dfe3d9;
+  --green:#102e26;
 }
 
 .tracking-page  {
@@ -25,10 +25,11 @@
 }
 
 .page-heading h1  {
-  font-size:1.7rem;
-  font-weight:760;
+  font-family:var(--font-editorial);
+  font-size:clamp(2rem,3.5vw,3rem);
+  font-weight:500;
   line-height:1.2;
-  letter-spacing:-.045em;
+  letter-spacing:-.055em;
 }
 
 .page-heading p,.search-label p,.history-heading p,.subtext  {
@@ -41,7 +42,7 @@
   padding:1rem;
   border:1px solid var(--border);
   border-radius:1rem;
-  background:white;
+  background:var(--surface);
   box-shadow:0 3px 12px #263e2e08;
   min-width:0;
 }
@@ -58,8 +59,8 @@
   height:2.4rem;
   flex:none;
   border-radius:.7rem;
-  background:#edf4e9;
-  color:#385623;
+  background:#e9efdf;
+  color:#102e26;
   font-size:1.15rem;
 }
 
@@ -74,7 +75,7 @@
   flex:1;
   padding:.63rem .75rem;
   border:1px solid #dce5de;
-  background:#f8faf8;
+  background:var(--surface-raised);
   border-radius:.6rem;
   font-size:.83rem;
   outline:none;
@@ -99,13 +100,13 @@
 }
 
 .primary  {
-  background:#385623;
+  background:var(--green);
   color:white;
-  border:1px solid #385623;
+  border:1px solid var(--green);
 }
 
 .primary:hover:enabled  {
-  background:#2a411a;
+  background:#193c30;
 }
 
 .secondary  {

@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { catchError, forkJoin, of } from 'rxjs';
+import { catchError, forkJoin, of, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Role } from '../../core/models/auth.model';
 import { AuthService } from '../../core/services/auth.service';
@@ -11,7 +11,8 @@ import { Client } from '../clients/models/client.model';
 import { driverSections } from '../drivers/driver-navigation';
 import { Driver } from '../drivers/models/driver.model';
 import { PageResponse, ShipmentResponse, ShipmentStatus } from '../shipments/models/shipment.model';
-import { DelayAlert } from '../tracking/models/tracking.model';
+import { DelayAlert, ShipmentTrackingSummary } from '../tracking/models/tracking.model';
+import { DashboardMapComponent } from './dashboard-map.component';
 import { Vehicle } from '../vehicles/models/vehicle.model';
 
 interface InvoiceSummary {
@@ -61,7 +62,7 @@ const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, DashboardMapComponent],
   templateUrl: './dashboard.component.html'
 })
 export class DashboardComponent implements OnInit {
@@ -87,6 +88,32 @@ export class DashboardComponent implements OnInit {
   readonly delaysData = signal<DelayAlert[] | null>(null);
   readonly invoicesData = signal<InvoiceSummary[] | null>(null);
   readonly reportsData = signal<DailyReportSummary[] | null>(null);
+  readonly mapPositions = signal<ShipmentTrackingSummary[]>([]);
+  readonly mapRequested = signal(0);
+  readonly mapUnavailable = signal(0);
+  readonly mapLoading = signal(false);
+  private mapRequestId = 0;
+
+  readonly evolution = computed(() => {
+    const shipments = this.shipmentsPage()?.content ?? [];
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date();
+      date.setDate(date.getDate() - 6 + index);
+      const key = date.toLocaleDateString('en-CA');
+      return { key, label: date.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }),
+        count: shipments.filter(item => item.createdAt?.slice(0, 10) === key).length };
+    });
+    const max = Math.max(1, ...days.map(day => day.count));
+    return days.map(day => ({ ...day, height: day.count * 100 / max }));
+  });
+  readonly fleetBreakdown = computed(() => {
+    const vehicles = this.vehiclesData() ?? [];
+    return [
+      { label: 'Disponibles', code: 'AVAILABLE', color: '#149d76' },
+      { label: 'En service', code: 'IN_USE', color: '#3268df' },
+      { label: 'Maintenance', code: 'MAINTENANCE', color: '#d59137' }
+    ].map(item => ({ ...item, count: vehicles.filter(vehicle => vehicle.status === item.code).length }));
+  });
 
   readonly donutCircumference = DONUT_CIRCUMFERENCE;
   readonly skeletonIndices = [1, 2, 3, 4, 5, 6];
@@ -157,10 +184,10 @@ export class DashboardComponent implements OnInit {
     }
 
     const buckets = [
-      { label: 'En transit / Livraison', count: inProgress, color: '#385623' },
-      { label: 'Livrées', count: delivered, color: '#10b981' },
-      { label: 'Créées / Assignées', count: created, color: '#64748b' },
-      { label: 'Retards / Annulées', count: issues, color: '#e11d48' }
+      { label: 'En transit / Livraison', count: inProgress, color: 'var(--chart-transit)' },
+      { label: 'Livrées', count: delivered, color: 'var(--chart-delivered)' },
+      { label: 'Créées / Assignées', count: created, color: 'var(--chart-created)' },
+      { label: 'Retards / Annulées', count: issues, color: 'var(--chart-issues)' }
     ];
 
     let accumulatedOffset = 0;
@@ -228,7 +255,7 @@ export class DashboardComponent implements OnInit {
     cards.push({
       label: 'Expéditions en cours',
       value: shipments !== null ? String(inProgressCount) : '—',
-      subtext: shipments !== null ? `${this.totalShipmentsCount()} expédition(s) au total` : 'Service indisponible',
+      subtext: shipments !== null ? `${shipments.content.length} dossier(s) chargé(s) sur ${this.totalShipmentsCount()}` : 'Service indisponible',
       badgeClass: 'bg-emerald-50 text-emerald-700',
       iconPath: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4',
       route: '/shipments',
@@ -261,8 +288,8 @@ export class DashboardComponent implements OnInit {
       );
     }
 
-    cards.push(
-      {
+    if (this.isAdmin()) {
+      cards.push({
         label: 'Retards & Alertes',
         value: delays !== null ? String(unresolvedDelays) : '—',
         subtext: delays !== null ? `${delays.length} alerte(s) enregistrée(s)` : 'Service indisponible',
@@ -270,8 +297,9 @@ export class DashboardComponent implements OnInit {
         iconPath: 'M12 9v4m0 4h.01M10.29 3.86l-7.4 12.82A1 1 0 003.75 18h16.5a1 1 0 00.86-1.32l-7.4-12.82a1 1 0 00-1.72 0z',
         route: '/tracking',
         unavailable: delays === null
-      },
-      {
+      });
+    }
+    cards.push({
         label: "Chiffre d'affaires",
         value: revenueLabel,
         subtext: revenueSubtext,
@@ -371,7 +399,9 @@ export class DashboardComponent implements OnInit {
     const admin = this.isAdmin();
 
     forkJoin({
-      clients: this.http.get<Client[]>(`${this.apiUrl}/clients`).pipe(catchError(() => of(null))),
+      clients: admin
+        ? this.http.get<Client[]>(`${this.apiUrl}/clients`).pipe(catchError(() => of(null)))
+        : of(null),
       shipments: this.http
         .get<PageResponse<ShipmentResponse>>(`${this.apiUrl}/shipments?page=0&size=50`)
         .pipe(catchError(() => of(null))),
@@ -381,15 +411,15 @@ export class DashboardComponent implements OnInit {
       drivers: admin
         ? this.http.get<Driver[]>(`${this.apiUrl}/drivers`).pipe(catchError(() => of(null)))
         : of(null),
-      delays: this.http
-        .get<DelayAlert[]>(`${this.apiUrl}/tracking/delays`)
-        .pipe(catchError(() => of(null))),
+      delays: admin
+        ? this.http.get<DelayAlert[]>(`${this.apiUrl}/tracking/delays`).pipe(catchError(() => of(null)))
+        : of(null),
       invoices: this.http
         .get<InvoiceSummary[]>(`${this.apiUrl}/invoices`)
         .pipe(catchError(() => of(null))),
-      reports: this.http
-        .get<DailyReportSummary[]>(`${this.apiUrl}/reports/daily`)
-        .pipe(catchError(() => of(null)))
+      reports: admin
+        ? this.http.get<DailyReportSummary[]>(`${this.apiUrl}/reports/daily`).pipe(catchError(() => of(null)))
+        : of(null)
     }).subscribe((res) => {
       this.clientsData.set(res.clients);
       this.shipmentsPage.set(res.shipments);
@@ -399,10 +429,30 @@ export class DashboardComponent implements OnInit {
       this.invoicesData.set(res.invoices);
       this.reportsData.set(res.reports);
       this.lastUpdated.set(new Date());
+      if (admin) this.loadMap(res.shipments?.content ?? []);
       this.loading.set(false);
       if (showToast) {
         this.toast.info('Indicateurs du cockpit actualisés.', 'Cockpit Live');
       }
+    });
+  }
+
+  private loadMap(shipments: ShipmentResponse[]): void {
+    const ids = shipments.filter(shipment => ['ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'AT_HUB', 'OUT_FOR_DELIVERY'].includes(shipment.status))
+      .slice(0, 8).map(shipment => shipment.id);
+    const requestId = ++this.mapRequestId;
+    this.mapRequested.set(ids.length);
+    this.mapPositions.set([]);
+    this.mapUnavailable.set(0);
+    if (!ids.length) { this.mapLoading.set(false); return; }
+    this.mapLoading.set(true);
+    forkJoin(ids.map(id => this.http.get<ShipmentTrackingSummary>(`${this.apiUrl}/tracking/shipment/${id}/summary`)
+      .pipe(timeout(8000), catchError(() => of(null))))).subscribe(results => {
+      if (requestId !== this.mapRequestId) return;
+      this.mapUnavailable.set(results.filter(item => item === null).length);
+      this.mapPositions.set(results.filter((item): item is ShipmentTrackingSummary => item !== null &&
+        item.latitude != null && item.longitude != null && !['DELIVERED', 'CANCELLED'].includes(item.currentStatus)));
+      this.mapLoading.set(false);
     });
   }
 
