@@ -1,13 +1,17 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
+  BulkImportReport,
+  ExtendedShipmentStatus,
   NotificationLogResponse,
   PageResponse,
+  ReturnRequestResponse,
+  ShipmentQuoteResponse,
   ShipmentRequest,
   ShipmentResponse,
-  ShipmentStatus
+  StatusHistoryResponse
 } from '../models/shipment.model';
 
 @Injectable({
@@ -18,7 +22,7 @@ export class ShipmentService {
   private readonly apiUrl = `${environment.apiUrl}/shipments`;
 
   getShipments(filters: {
-    status?: ShipmentStatus | '';
+    status?: ExtendedShipmentStatus | '';
     clientId?: number | null;
     trackingCode?: string;
     page?: number;
@@ -49,16 +53,57 @@ export class ShipmentService {
     return this.http.get<ShipmentResponse>(`${this.apiUrl}/tracking/${encodeURIComponent(trackingCode)}`);
   }
 
-  createShipment(payload: ShipmentRequest): Observable<ShipmentResponse> {
-    return this.http.post<ShipmentResponse>(this.apiUrl, payload);
+  getStatusHistory(id: number): Observable<StatusHistoryResponse[]> {
+    return this.http.get<StatusHistoryResponse[]>(`${this.apiUrl}/${id}/history`);
   }
 
-  updateStatus(id: number, status: ShipmentStatus): Observable<ShipmentResponse> {
+  createShipment(payload: ShipmentRequest, idempotencyKey?: string): Observable<ShipmentResponse> {
+    const headers = idempotencyKey
+      ? new HttpHeaders({ 'Idempotency-Key': idempotencyKey })
+      : undefined;
+    return this.http.post<ShipmentResponse>(this.apiUrl, payload, { headers });
+  }
+
+  calculateQuote(priority: string, parcels: ShipmentRequest['parcels']): Observable<ShipmentQuoteResponse> {
+    return this.http.post<ShipmentQuoteResponse>(`${this.apiUrl}/quote`, { priority, parcels });
+  }
+
+  updateCodAmount(id: number, codAmount: number): Observable<ShipmentResponse> {
+    return this.http.patch<ShipmentResponse>(`${this.apiUrl}/${id}/cod`, { codAmount });
+  }
+
+  updateStatus(id: number, status: ExtendedShipmentStatus): Observable<ShipmentResponse> {
     return this.http.patch<ShipmentResponse>(`${this.apiUrl}/${id}/status`, { status });
   }
 
   cancelShipment(id: number): Observable<ShipmentResponse> {
     return this.http.put<ShipmentResponse>(`${this.apiUrl}/${id}/cancel`, {});
+  }
+
+  downloadLabelPdf(id: number): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/${id}/labels/download?format=PDF_4X6`, {
+      responseType: 'blob'
+    });
+  }
+
+  downloadLabelZpl(id: number): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/${id}/labels/download?format=ZPL_203DPI`, {
+      responseType: 'blob'
+    });
+  }
+
+  createReturnRequest(id: number, reason: string): Observable<ReturnRequestResponse> {
+    return this.http.post<ReturnRequestResponse>(`${this.apiUrl}/${id}/return`, { reason });
+  }
+
+  getReturnRequests(id: number): Observable<ReturnRequestResponse[]> {
+    return this.http.get<ReturnRequestResponse[]>(`${this.apiUrl}/${id}/returns`);
+  }
+
+  bulkImportCsv(file: File): Observable<BulkImportReport> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.http.post<BulkImportReport>(`${this.apiUrl}/bulk-import`, formData);
   }
 
   getNotifications(clientId?: number | null): Observable<NotificationLogResponse[]> {

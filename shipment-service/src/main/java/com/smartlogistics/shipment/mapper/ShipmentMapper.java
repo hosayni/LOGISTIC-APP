@@ -1,11 +1,7 @@
 package com.smartlogistics.shipment.mapper;
 
-import com.smartlogistics.shipment.dto.NotificationLogResponse;
-import com.smartlogistics.shipment.dto.ParcelResponse;
-import com.smartlogistics.shipment.dto.ShipmentResponse;
-import com.smartlogistics.shipment.entity.NotificationLog;
-import com.smartlogistics.shipment.entity.Parcel;
-import com.smartlogistics.shipment.entity.Shipment;
+import com.smartlogistics.shipment.dto.*;
+import com.smartlogistics.shipment.entity.*;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -17,6 +13,12 @@ public class ShipmentMapper {
         List<ParcelResponse> parcelResponses = shipment.getParcels().stream()
                 .map(this::toParcelResponse)
                 .toList();
+        double totalWeightKg = shipment.getParcels().stream()
+                .mapToDouble(p -> p.getWeightKg() != null ? p.getWeightKg() : 0.0)
+                .sum();
+        double totalVolumeM3 = shipment.getParcels().stream()
+                .mapToDouble(p -> p.getVolumeM3() != null ? p.getVolumeM3() : 0.0)
+                .sum();
         return new ShipmentResponse(
                 shipment.getId(),
                 shipment.getTrackingCode(),
@@ -26,6 +28,12 @@ public class ShipmentMapper {
                 shipment.getPriority(),
                 shipment.getStatus(),
                 shipment.getEstimatedDelivery(),
+                Math.round(totalWeightKg * 100.0) / 100.0,
+                Math.round(totalVolumeM3 * 10000.0) / 10000.0,
+                shipment.getTotalBillableWeightKg(),
+                shipment.getPaymentMode() != null ? shipment.getPaymentMode() : PaymentMode.PREPAID,
+                shipment.getCodAmount(),
+                shipment.getCodFeeAmount(),
                 shipment.getCreatedAt(),
                 parcelResponses
         );
@@ -36,7 +44,13 @@ public class ShipmentMapper {
                 parcel.getId(),
                 parcel.getWeightKg(),
                 parcel.getVolumeM3(),
-                parcel.isFragile()
+                parcel.isFragile(),
+                parcel.getLengthCm(),
+                parcel.getWidthCm(),
+                parcel.getHeightCm(),
+                parcel.getVolumetricDivisor() != null ? parcel.getVolumetricDivisor() : 5000,
+                parcel.getVolumetricWeightKg(),
+                parcel.getBillableWeightKg()
         );
     }
 
@@ -50,6 +64,19 @@ public class ShipmentMapper {
                 log.getStatus(),
                 log.getMessage(),
                 log.getCreatedAt()
+        );
+    }
+
+    public StatusHistoryResponse toStatusHistoryResponse(ShipmentStatusHistory history) {
+        return new StatusHistoryResponse(
+                history.getId(),
+                history.getShipmentId(),
+                history.getPreviousStatus(),
+                history.getNewStatus(),
+                history.getReasonCode(),
+                history.getActorId(),
+                history.getOccurredAt(),
+                history.getRecordedAt()
         );
     }
 }

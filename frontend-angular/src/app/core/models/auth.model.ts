@@ -20,12 +20,14 @@ export interface AuthResponse {
   token: string;
   refreshToken?: string;
   expiresIn?: number;
+  userId?: number;
   email: string;
   fullName: string;
   role: Role;
 }
 
 export interface AuthUser {
+  userId?: number;
   email: string;
   fullName: string;
   role: Role;

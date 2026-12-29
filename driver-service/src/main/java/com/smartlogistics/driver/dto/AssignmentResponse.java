@@ -9,8 +9,10 @@ public record AssignmentResponse(
         Long driverId,
         Long vehicleId,
         Long shipmentId,
+        String idempotencyKey,
         AssignmentStatus status,
         String notes,
+        Integer attemptCount,
         Instant assignedAt,
         Instant completedAt
 ) {

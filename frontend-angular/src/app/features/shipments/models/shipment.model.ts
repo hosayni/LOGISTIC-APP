@@ -1,4 +1,5 @@
 export type Priority = 'STANDARD' | 'EXPRESS';
+export type PaymentMode = 'PREPAID' | 'COD';
 
 export type ShipmentStatus =
   | 'CREATED'
@@ -11,10 +12,16 @@ export type ShipmentStatus =
   | 'DELAYED'
   | 'CANCELLED';
 
+export type ExtendedShipmentStatus = ShipmentStatus | 'FAILED' | 'RETURNED';
+
 export interface ParcelRequest {
   weightKg: number;
-  volumeM3: number;
+  volumeM3?: number | null;
   fragile: boolean;
+  lengthCm?: number | null;
+  widthCm?: number | null;
+  heightCm?: number | null;
+  volumetricDivisor?: number | null;
 }
 
 export interface ParcelResponse {
@@ -22,6 +29,12 @@ export interface ParcelResponse {
   weightKg: number;
   volumeM3: number;
   fragile: boolean;
+  lengthCm?: number | null;
+  widthCm?: number | null;
+  heightCm?: number | null;
+  volumetricDivisor?: number | null;
+  volumetricWeightKg?: number | null;
+  billableWeightKg?: number | null;
 }
 
 export interface ShipmentRequest {
@@ -31,6 +44,8 @@ export interface ShipmentRequest {
   priority: Priority;
   estimatedDelivery?: string | null;
   parcels: ParcelRequest[];
+  paymentMode?: PaymentMode;
+  codAmount?: number | null;
 }
 
 export interface ShipmentResponse {
@@ -42,8 +57,48 @@ export interface ShipmentResponse {
   priority: Priority;
   status: ShipmentStatus;
   estimatedDelivery: string;
+  totalWeightKg?: number | null;
+  totalVolumeM3?: number | null;
+  totalBillableWeightKg?: number | null;
+  paymentMode?: PaymentMode;
+  codAmount?: number | null;
+  codFeeAmount?: number | null;
   createdAt: string;
   parcels: ParcelResponse[];
+}
+
+export interface StatusHistoryResponse {
+  id: number;
+  shipmentId: number;
+  previousStatus: ShipmentStatus | null;
+  newStatus: ShipmentStatus;
+  reasonCode: string | null;
+  actorId: string | null;
+  occurredAt: string;
+  recordedAt: string;
+}
+
+export interface ReturnRequestResponse {
+  id: number;
+  originalShipmentId: number;
+  returnShipmentId: number;
+  returnTrackingCode: string;
+  reason: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface BulkImportError {
+  lineNumber: number;
+  rawLine: string;
+  message: string;
+}
+
+export interface BulkImportReport {
+  totalRows: number;
+  createdCount: number;
+  createdTrackingCodes: string[];
+  errors: BulkImportError[];
 }
 
 export interface NotificationLogResponse {
@@ -55,6 +110,19 @@ export interface NotificationLogResponse {
   status: ShipmentStatus;
   message: string;
   createdAt: string;
+}
+
+export interface ShipmentQuoteResponse {
+  totalActualWeightKg: number;
+  totalVolumetricWeightKg: number;
+  totalBillableWeightKg: number;
+  parcels: {
+    actualWeightKg: number;
+    volumetricWeightKg: number;
+    billableWeightKg: number;
+    volumeM3: number;
+    volumetricDivisor: number;
+  }[];
 }
 
 export interface PageResponse<T> {

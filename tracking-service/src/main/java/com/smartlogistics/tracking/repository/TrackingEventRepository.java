@@ -9,6 +9,8 @@ import java.util.List;
 public interface TrackingEventRepository
         extends JpaRepository<TrackingEvent, Long> {
 
+    boolean existsByShipmentIdAndStatusAndTimestamp(Long shipmentId, com.smartlogistics.tracking.entity.TrackingStatus status, java.time.Instant timestamp);
+
     List<TrackingEvent> findByShipmentIdOrderByTimestampAsc(
         Long shipmentId
     );

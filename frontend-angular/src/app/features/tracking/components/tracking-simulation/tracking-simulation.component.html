@@ -1,0 +1,133 @@
+﻿<section class="fleet-dashboard" aria-label="Centre de supervision logistique">
+  <header class="dashboard-heading">
+    <div class="title-group">
+      <span class="heading-icon"><app-tracking-icon name="truck" /></span>
+      <div><h2>Centre de supervision</h2><p>Simulation GPS · Casablanca – Rabat</p></div>
+    </div>
+    <span class="source-tag"><app-tracking-icon name="layers" /> Parc de démonstration</span>
+  </header>
+
+  @if (error()) { <div role="alert" class="feedback danger"><app-tracking-icon name="alert" />{{ error() }}</div> }
+  @if (notice()) { <div role="status" class="feedback success"><app-tracking-icon name="check" />{{ notice() }}</div> }
+
+  <div class="kpi-grid" aria-label="Indicateurs de supervision">
+    <article class="kpi"><div class="kpi-top"><span class="metric-icon green"><app-tracking-icon name="truck" /></span><span>Véhicules supervisés</span></div><strong>{{ fleetAvailable() ? uniqueVehicles() : '—' }}</strong><small>{{ fleetAvailable() ? fleet().length : '—' }} expéditions associées</small></article>
+    <article class="kpi"><div class="kpi-top"><span class="metric-icon blue"><app-tracking-icon name="route" /></span><span>Expéditions en transit</span></div><strong>{{ fleetAvailable() ? inTransit() : '—' }}</strong><small>Trajets en cours</small></article>
+    <article class="kpi"><div class="kpi-top"><span class="metric-icon green"><app-tracking-icon name="check" /></span><span>Livraisons terminées</span></div><strong>{{ fleetAvailable() ? deliveredCount() : '—' }}</strong><small>Expéditions livrées</small></article>
+    <article class="kpi amber-kpi"><div class="kpi-top"><span class="metric-icon amber"><app-tracking-icon name="alert" /></span><span>Retards</span></div><strong>{{ fleetAvailable() ? delayedCount() : '—' }}</strong><small>Expéditions en alerte</small></article>
+  </div>
+
+  <div class="scenario-toolbar surface">
+    <div class="toolbar-title"><span class="metric-icon green"><app-tracking-icon name="plus" /></span><div><strong>Nouveau scénario</strong><p>Expédition fictive dédiée</p></div></div>
+    <div class="scenario-fields">
+      <label>Véhicule<input type="number" min="1" [(ngModel)]="vehicleId" [disabled]="busy() || running()" aria-label="Identifiant du véhicule de démonstration"></label>
+      <label>Scénario<select [(ngModel)]="late" [disabled]="busy() || running()"><option [ngValue]="false">Livraison normale</option><option [ngValue]="true">Retard prévu</option></select></label>
+      <button type="button" (click)="create()" [disabled]="busy() || running()" class="primary action">@if (actionLoading()) { <span class="spinner"></span> Création… } @else { <app-tracking-icon name="plus" />{{ demo() ? 'Nouvelle expédition démo' : 'Créer une expédition démo' }} }</button>
+    </div>
+  </div>
+
+  <div class="operations-grid">
+    <div class="main-column">
+      <section #mapPanel class="map-panel surface" aria-label="Carte de supervision">
+        <div class="map-header">
+          <div><div class="map-title"><app-tracking-icon name="pin" /><h3>Carte des opérations</h3></div>
+            <p>{{ demo() ? demo()!.trackingCode : 'Positions GPS des véhicules de démonstration' }}</p></div>
+          <div class="map-actions">
+            @if (demo()) { <span class="connection" [class.connected]="connected()"><span class="connection-dot"></span>{{ connected() ? 'Flux GPS connecté' : 'Flux interrompu' }}</span> }
+            @else { <span class="connection neutral"><span class="connection-dot"></span>Vue flotte</span> }
+            @if (demo()) { <button type="button" (click)="fitRoute()" class="icon-button" title="Recentrer la carte" aria-label="Recentrer la carte"><app-tracking-icon name="target" /></button> }
+            <button type="button" (click)="toggleFullscreen()" class="icon-button" [title]="fullscreen() ? 'Quitter le plein écran' : 'Plein écran'" [attr.aria-label]="fullscreen() ? 'Quitter le plein écran' : 'Plein écran'"><app-tracking-icon [name]="fullscreen() ? 'shrink' : 'expand'" /></button>
+          </div>
+        </div>
+        <div class="map-wrap">
+          <div #map class="simulation-map" aria-label="Carte du trajet de démonstration Casablanca Rabat"></div>
+          @if (demo()) { <div class="map-overlay"><span class="route-indicator"></span><div><strong>Casablanca <app-tracking-icon name="arrow" /> Rabat</strong><small>{{ demo()!.route.source === 'OSRM' ? 'Itinéraire routier OSRM' : 'Secours · trajet approximatif' }}</small></div></div> }
+        </div>
+        <div class="map-legend">
+          <span><i class="legend-line completed"></i> Parcouru</span><span><i class="legend-line remaining"></i> Restant</span><span><i class="legend-square"></i> Autres véhicules</span><span><i class="legend-zone"></i> Géofence</span>
+          @if (demo()) { <span><b class="endpoint-label departure">D</b> Départ</span><span><b class="endpoint-label arrival">A</b> Arrivée</span> }
+        </div>
+      </section>
+
+      @if (demo(); as item) {
+        <section class="journey surface" aria-label="Contrôle de la simulation">
+          <div class="journey-head"><div><div class="journey-title"><span class="metric-icon green"><app-tracking-icon name="truck" /></span><div><h3>Véhicule {{ item.vehicleId }}</h3><p>{{ item.trackingCode }}</p></div></div></div>
+            <span class="status" [class.delivered]="snapshot()?.status === 'DELIVERED'" [class.delayed]="snapshot()?.delayed"><i></i>{{ snapshot()?.delayed ? 'Retard détecté' : snapshot() ? labels[snapshot()!.status] : 'En attente GPS' }}</span>
+          </div>
+          <div class="journey-metrics">
+            <div><span><app-tracking-icon name="speed" /> Dernière vitesse GPS</span><strong>{{ snapshot()?.positionRecordedAt ? (speed() | number:'1.0-0') : '—' }} <small>km/h</small></strong></div>
+            <div><span><app-tracking-icon name="route" /> Parcouru</span><strong>{{ distance() | number:'1.1-1' }} <small>km</small></strong></div>
+            <div><span><app-tracking-icon name="pin" /> Distance restante</span><strong>{{ remaining() | number:'1.1-1' }} <small>km</small></strong></div>
+            <div><span><app-tracking-icon name="clock" /> ETA serveur</span><strong>{{ snapshot()?.estimatedArrival ? (snapshot()?.estimatedArrival | date:'HH:mm') : '—' }} <small>{{ snapshot()?.etaSource ?? '' }}</small></strong></div>
+          </div>
+          <div class="progress-heading"><span>Progression confirmée</span><strong>{{ progress() | number:'1.0-0' }} %</strong></div>
+          <progress [value]="progress()" max="100" class="route-progress" aria-label="Progression confirmée"></progress>
+          <div class="journey-endpoints"><span><i class="endpoint-dot"></i> Casablanca</span><span>Rabat <i class="endpoint-dot destination"></i></span></div>
+          <div class="geofence-state"><app-tracking-icon name="pin" /><span>{{ snapshot()?.lastGeofence ?? 'Géofence en attente' }}{{ snapshot()?.geofenceInside ? ' · entrée confirmée' : snapshot()?.lastGeofence ? ' · sortie confirmée' : '' }}</span><small>{{ snapshot()?.positionRecordedAt ? (snapshot()?.positionRecordedAt | date:'HH:mm:ss') : '—' }}</small></div>
+          <div class="simulation-controls">
+            <label>Accélération<select [(ngModel)]="rate" [disabled]="running()"><option [ngValue]="60">×60</option><option [ngValue]="120">×120</option><option [ngValue]="240">×240</option></select></label>
+            <button type="button" (click)="play()" [disabled]="running() || busy() || !connected() || arrived() || snapshot()?.status === 'DELIVERED'" class="primary action"><app-tracking-icon name="play" /> Démarrer / reprendre</button>
+            <button type="button" (click)="pause()" [disabled]="!running()" class="secondary action"><app-tracking-icon name="pause" /> Pause</button>
+            <button type="button" (click)="resetScenario()" [disabled]="running() || busy()" class="secondary action" title="Créer une nouvelle expédition et conserver l'historique de la précédente"><app-tracking-icon name="reset" /> Réinitialiser</button>
+            <button type="button" (click)="connect()" [disabled]="connected()" class="secondary action"><app-tracking-icon name="signal" /> Reconnecter</button>
+            <button type="button" (click)="deliver()" [disabled]="!arrived() || busy() || running() || snapshot()?.status === 'DELIVERED'" class="delivery action"><app-tracking-icon name="check" /> Confirmer livraison</button>
+          </div>
+        </section>
+      }
+    </div>
+
+    <aside class="fleet-panel surface" aria-label="Supervision des véhicules">
+      <div class="fleet-heading"><div><h3>Supervision de la flotte</h3><p>Expéditions associées par véhicule</p></div><span class="fleet-count">{{ fleetAvailable() ? fleet().length : '—' }}</span></div>
+      <div class="filter-bar" aria-label="Filtrer les expéditions">
+        <button type="button" [class.active]="fleetFilter() === 'all'" (click)="fleetFilter.set('all')">Toutes</button>
+        <button type="button" [class.active]="fleetFilter() === 'transit'" (click)="fleetFilter.set('transit')">Transit</button>
+        <button type="button" [class.active]="fleetFilter() === 'delayed'" (click)="fleetFilter.set('delayed')">Retards</button>
+        <button type="button" [class.active]="fleetFilter() === 'delivered'" (click)="fleetFilter.set('delivered')">Livrées</button>
+      </div>
+      <div class="fleet-list">
+        @if (fleetLoading()) { <div class="fleet-placeholder"><span class="spinner"></span> Chargement de la flotte…</div> }
+        @else if (!fleetAvailable()) { <div class="fleet-placeholder"><app-tracking-icon name="alert" /> Supervision indisponible. <button type="button" (click)="refreshFleet()" class="secondary action">Réessayer</button></div> }
+        @else {
+          @for (run of filteredFleet(); track run.summary.shipmentId) {
+            @let pct = progressFor(run);
+            <button type="button" (click)="selectDemo(run.summary.shipmentId)" [disabled]="running() || busy()" [class.selected]="demo()?.shipmentId === run.summary.shipmentId" class="vehicle-card" [attr.aria-pressed]="demo()?.shipmentId === run.summary.shipmentId">
+              <div class="vehicle-head"><span class="vehicle-icon" [class.vehicle-delayed]="run.summary.delayed"><app-tracking-icon name="truck" /></span><div><strong>Véhicule {{ run.vehicleId }}</strong><small>{{ run.summary.trackingCode }}</small></div><app-tracking-icon name="chevron" /></div>
+              <div class="vehicle-meta"><span class="status" [class.delivered]="run.summary.currentStatus === 'DELIVERED'" [class.delayed]="run.summary.delayed"><i></i>{{ run.summary.delayed ? 'Retard' : labels[run.summary.currentStatus] }}</span><span><app-tracking-icon name="speed" /> {{ run.summary.speedKmh == null ? '—' : run.summary.speedKmh }} km/h</span></div>
+              <div class="vehicle-progress"><span>Progression</span><strong>{{ pct == null ? '—' : (pct | number:'1.0-0') + ' %' }}</strong></div>
+              @if (pct != null) { <progress class="route-progress mini" [value]="pct" max="100" [attr.aria-label]="'Progression ' + run.summary.trackingCode"></progress> } @else { <div class="unknown-progress"></div> }
+              <small class="vehicle-time">{{ run.summary.positionRecordedAt ? 'GPS ' + (run.summary.positionRecordedAt | date:'HH:mm:ss') : 'En attente de position GPS' }}</small>
+            </button>
+          } @empty { <div class="fleet-placeholder"><app-tracking-icon name="box" /> Aucune expédition correspondante.</div> }
+        }
+      </div>
+      <div class="fleet-footer"><span><span class="connection-dot"></span> Actualisation toutes les 5 s</span><button type="button" class="icon-button" (click)="refreshFleet()" aria-label="Actualiser la flotte" title="Actualiser la flotte"><app-tracking-icon name="reset" /></button></div>
+    </aside>
+  </div>
+
+  @if (demo()) {
+    <div class="records-grid">
+      <section class="timeline-panel surface">
+        <div class="section-heading"><span class="metric-icon green"><app-tracking-icon name="history" /></span><div><h3>Journal de livraison</h3><p>{{ timeline().length }} événements enregistrés</p></div></div>
+        <ol class="delivery-timeline">
+          @for (event of timeline(); track event.id; let last = $last) {
+            <li [class.current]="last"><span class="timeline-icon"><app-tracking-icon [name]="event.status === 'DELIVERED' ? 'check' : 'truck'" /></span><div><strong>{{ labels[event.status] }}</strong><p>{{ event.location }}</p><time>{{ event.timestamp | date:'dd MMM · HH:mm:ss' }}</time></div></li>
+          } @empty { <li class="timeline-empty">Aucun événement disponible.</li> }
+        </ol>
+      </section>
+      <section class="replay-panel surface">
+        <div class="section-heading replay-heading"><span class="metric-icon blue"><app-tracking-icon name="route" /></span><div><h3>Historique GPS & replay</h3><p>{{ history().length }} positions enregistrées</p></div><button type="button" (click)="loadHistory()" [disabled]="historyLoading()" class="secondary action">@if (historyLoading()) { <span class="spinner"></span> Chargement… } @else { <app-tracking-icon name="reset" /> Actualiser l’historique }</button></div>
+        @if (history().length) {
+          <div class="replay-control">
+            <div class="replay-time"><span class="status" [class.delivered]="replayIndex() === null"><i></i>{{ replayIndex() === null ? 'Direct' : 'Replay' }}</span><strong>{{ history()[replayIndex() ?? history().length - 1].recordedAt | date:'HH:mm:ss' }}</strong><span>{{ history()[replayIndex() ?? history().length - 1].speedKmh }} km/h</span></div>
+            <input aria-label="Position dans le replay" type="range" min="0" [max]="history().length - 1" [value]="replayIndex() ?? history().length - 1" (input)="replay(+$any($event.target).value)" [disabled]="running()" class="replay-range">
+            <div class="replay-time"><small>{{ history()[0].recordedAt | date:'HH:mm:ss' }}</small><small>{{ history()[history().length - 1].recordedAt | date:'HH:mm:ss' }}</small></div>
+            <div class="replay-buttons"><button type="button" (click)="playReplay()" [disabled]="running() || replaying()" class="primary action"><app-tracking-icon name="play" /> Lire le trajet</button><button type="button" (click)="stopReplay()" [disabled]="!replaying()" class="secondary action"><app-tracking-icon name="pause" /> Pause replay</button><button type="button" (click)="live()" class="secondary action"><app-tracking-icon name="signal" /> Retour au direct</button></div>
+          </div>
+          <div class="table-scroll"><table><thead><tr><th>Horodatage GPS</th><th>Vitesse</th><th>Coordonnées</th></tr></thead><tbody>
+            @for (position of history(); track position.id; let i = $index) { <tr [class.current-row]="replayIndex() === i"><td>{{ position.recordedAt | date:'HH:mm:ss' }}</td><td>{{ position.speedKmh }} km/h</td><td class="coordinates">{{ position.latitude | number:'1.4-4' }}, {{ position.longitude | number:'1.4-4' }}</td></tr> }
+          </tbody></table></div>
+        } @else { <div class="history-empty"><app-tracking-icon name="history" /><p>Actualise l’historique pour consulter les positions GPS enregistrées.</p></div> }
+      </section>
+    </div>
+  }
+</section>

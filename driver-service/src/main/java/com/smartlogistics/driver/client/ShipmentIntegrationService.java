@@ -38,6 +38,23 @@ public class ShipmentIntegrationService {
         }
     }
 
+    @CircuitBreaker(name = "shipmentService", fallbackMethod = "updateShipmentStatusFallback")
+    @Retry(name = "shipmentService")
+    public ShipmentDto updateShipmentStatus(Long shipmentId, String status) {
+        try {
+            return shipmentFeignClient.updateShipmentStatus(shipmentId, new ShipmentStatusUpdateRequest(status));
+        } catch (FeignException.NotFound ex) {
+            log.warn("Expédition #{} introuvable lors de la synchronisation du statut {}", shipmentId, status);
+            return null;
+        }
+    }
+
+    public ShipmentDto updateShipmentStatusFallback(Long shipmentId, String status, Throwable cause) {
+        log.warn("Fallback Resilience4j [shipmentService#updateShipmentStatus] pour shipmentId={} -> {} : {}",
+                shipmentId, status, cause.getMessage());
+        return null;
+    }
+
     public ShipmentDto getShipmentByIdFallback(Long shipmentId, Throwable cause) {
         if (cause instanceof ResourceNotFoundException notFound) {
             throw notFound;

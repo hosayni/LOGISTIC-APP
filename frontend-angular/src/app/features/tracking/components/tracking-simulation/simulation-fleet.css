@@ -1,0 +1,253 @@
+.fleet-panel  {
+  overflow:hidden;
+  display:flex;
+  flex-direction:column;
+}
+
+.fleet-heading  {
+  padding:1rem .85rem .65rem;
+}
+
+.fleet-count  {
+  display:grid;
+  place-items:center;
+  min-width:1.8rem;
+  height:1.8rem;
+  border-radius:.55rem;
+  background:#edf4e9;
+  color:var(--green);
+  font-size:.78rem;
+  font-weight:700;
+}
+
+.filter-bar  {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:.15rem;
+  background:#f3f6f3;
+  padding:.24rem;
+  margin:0 .75rem .65rem;
+  border-radius:.55rem;
+}
+
+.filter-bar button  {
+  flex:1;
+  padding:.38rem .25rem;
+  border-radius:.4rem;
+  color:#66776b;
+  font-weight:630;
+  font-size:.66rem;
+  cursor:pointer;
+}
+
+.filter-bar button.active  {
+  background:white;
+  color:var(--green);
+  box-shadow:0 1px 4px #2e422b14;
+}
+
+.fleet-list  {
+  display:grid;
+  gap:.46rem;
+  padding:0 .75rem .75rem;
+  max-height:clamp(23rem,63vh,41rem);
+  overflow:auto;
+  scrollbar-width:thin;
+}
+
+.vehicle-card  {
+  display:block;
+  text-align:left;
+  min-width:0;
+  border:1px solid #e1e8e2;
+  border-radius:.72rem;
+  background:#fff;
+  padding:.68rem;
+  cursor:pointer;
+  transition:border-color .2s,background .2s;
+}
+
+.vehicle-card:enabled:hover  {
+  border-color:#9ab48d;
+  background:#f9fbf8;
+}
+
+.vehicle-card.selected {
+  border-color:#7b9d68;
+  background:#f4f8f0;
+  box-shadow:inset 3px 0 #385623;
+}
+
+.vehicle-card:disabled  {
+  cursor:default;
+}
+
+.vehicle-head  {
+  gap:.5rem;
+}
+
+.vehicle-head div  {
+  flex:1;
+  min-width:0;
+}
+
+.vehicle-head strong  {
+  display:block;
+  font-size:.81rem;
+}
+
+.vehicle-head small  {
+  display:block;
+  font-size:.64rem;
+  color:#64766c;
+  overflow-wrap:anywhere;
+}
+
+.vehicle-head > app-tracking-icon  {
+  color:#9aaba0;
+  font-size:.85rem;
+}
+
+.vehicle-icon  {
+  width:2rem;
+  height:2rem;
+  color:#385623;
+  background:#edf4e9;
+  border-radius:.55rem;
+}
+
+.vehicle-icon.vehicle-delayed  {
+  color:#a45f19;
+  background:#fff1dc;
+}
+
+.vehicle-meta  {
+  margin:.6rem 0 .45rem;
+  font-size:.7rem;
+  color:#52665a;
+}
+
+.vehicle-meta > span:last-child {
+  display:inline-flex;
+  align-items:center;
+  gap:.22rem;
+}
+
+.status  {
+  display:inline-flex;
+  align-items:center;
+  gap:.28rem;
+  border-radius:999px;
+  background:#edf2f7;
+  color:#375975;
+  padding:.26rem .45rem;
+  font-size:.64rem;
+  font-weight:700;
+  white-space:nowrap;
+}
+
+.status i {
+  width:.36rem;
+  height:.36rem;
+  border-radius:50%;
+  background:currentColor;
+}
+
+.status.delivered  {
+  background:#e7f2e6;
+  color:#32673b;
+}
+
+.status.delayed  {
+  background:#fff0dc;
+  color:#a45f19;
+}
+
+.vehicle-progress {
+  font-size:.64rem;
+  color:#68796e;
+  margin-bottom:.24rem;
+}
+
+.vehicle-progress strong {
+  color:#385623;
+}
+
+.route-progress  {
+  display:block;
+  width:100%;
+  height:.62rem;
+  overflow:hidden;
+  border:0;
+  border-radius:999px;
+  background:#e5ebe6;
+  appearance:none;
+}
+
+.route-progress::-webkit-progress-bar {
+  background:#e5ebe6;
+  border-radius:999px;
+}
+
+.route-progress::-webkit-progress-value {
+  background:linear-gradient(90deg,#385623,#73a35b);
+  border-radius:999px;
+  transition:width .4s ease;
+}
+
+.route-progress::-moz-progress-bar {
+  background:#385623;
+  border-radius:999px;
+}
+
+.route-progress.mini,.unknown-progress {
+  height:.25rem;
+}
+
+.unknown-progress {
+  border-radius:99px;
+  background:#e7ece8;
+}
+
+.vehicle-time  {
+  display:block;
+  font-size:.59rem;
+  color:#7a8a7f;
+  margin-top:.3rem;
+}
+
+.fleet-footer {
+  padding:.55rem .75rem;
+  border-top:1px solid #e9eee9;
+  color:#6d7e72;
+  font-size:.65rem;
+}
+
+.fleet-footer>span {
+  display:flex;
+  align-items:center;
+  gap:.35rem;
+}
+
+.fleet-footer .connection-dot {
+  color:#72a35a;
+}
+
+.fleet-footer .icon-button {
+  width:1.8rem;
+  min-height:1.8rem;
+  font-size:.82rem;
+}
+
+.fleet-placeholder,.history-empty  {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  align-items:center;
+  gap:.5rem;
+  padding:1.5rem .6rem;
+  text-align:center;
+  color:#75857a;
+  font-size:.76rem;
+}

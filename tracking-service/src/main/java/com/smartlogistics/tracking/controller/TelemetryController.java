@@ -12,10 +12,20 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class TelemetryController {
     private final TelemetryService telemetry;
+    private final com.smartlogistics.tracking.service.DriverTelemetryAccess access;
+    private final com.smartlogistics.tracking.repository.TrackingDemoRunRepository demoRuns;
 
     @PostMapping("/telemetry")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public void publish(@Valid @RequestBody TelemetryRequest request) {
+    public void publish(@Valid @RequestBody TelemetryRequest request,
+                        @RequestAttribute("userRole") String role,
+                        @RequestAttribute("userEmail") String email) {
+        demoRuns.findById(request.shipmentId()).ifPresent(run -> {
+            if (!"ADMIN".equals(role) || !run.getVehicleId().equals(request.vehicleId())) {
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Demo vehicle mismatch");
+            }
+        });
+        access.authorize(request, role, email);
         telemetry.publish(request);
     }
 }

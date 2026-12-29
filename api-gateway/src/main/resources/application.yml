@@ -48,6 +48,17 @@ spring:
                 redis-rate-limiter.burstCapacity: 10
                 redis-rate-limiter.requestedTokens: 1
                 key-resolver: "#{@ipKeyResolver}"
+        - id: user-service
+          uri: lb://client-service
+          predicates:
+            - Path=/api/users/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@jwtSubjectKeyResolver}"
         - id: client-service
           uri: lb://client-service
           predicates:
@@ -84,7 +95,7 @@ spring:
         - id: driver-service
           uri: lb://driver-service
           predicates:
-            - Path=/api/drivers/**, /api/assignments/**
+            - Path=/api/drivers/**, /api/assignments/**, /api/route-plans/**
           filters:
             - name: RequestRateLimiter
               args:

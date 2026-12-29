@@ -2,6 +2,7 @@ package com.smartlogistics.driver.service;
 
 import com.smartlogistics.driver.dto.DriverRequest;
 import com.smartlogistics.driver.dto.DriverResponse;
+import com.smartlogistics.driver.dto.HosRemainingResponse;
 import com.smartlogistics.driver.entity.Driver;
 import com.smartlogistics.driver.entity.DriverStatus;
 import com.smartlogistics.driver.exception.DuplicateResourceException;
@@ -89,6 +90,24 @@ public class DriverServiceImpl implements DriverService {
         Driver driver = findDriverOrThrow(id);
         driver.setStatus(status);
         return driverMapper.toResponse(driverRepository.save(driver));
+    }
+
+    @Override
+    public HosRemainingResponse getHosRemaining(Long id) {
+        Driver driver = findDriverOrThrow(id);
+        int max = driver.getMaxDailyDrivingMinutes() != null
+                ? driver.getMaxDailyDrivingMinutes()
+                : Driver.DEFAULT_MAX_DAILY_DRIVING_MINUTES;
+        int used = driver.getUsedDrivingMinutesToday() != null
+                ? driver.getUsedDrivingMinutesToday()
+                : 0;
+        return new HosRemainingResponse(
+                driver.getId(),
+                driver.getFullName(),
+                max,
+                used,
+                driver.getRemainingDrivingMinutes()
+        );
     }
 
     private Driver findDriverOrThrow(Long id) {

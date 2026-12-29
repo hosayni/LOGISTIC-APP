@@ -5,14 +5,19 @@ import com.smartlogistics.gateway.dto.LoginRequest;
 import com.smartlogistics.gateway.dto.LogoutRequest;
 import com.smartlogistics.gateway.dto.RefreshTokenRequest;
 import com.smartlogistics.gateway.dto.RegisterRequest;
-import com.smartlogistics.gateway.security.InMemoryUserStore;
 import com.smartlogistics.gateway.security.JwtService;
 import com.smartlogistics.gateway.security.Role;
 import com.smartlogistics.gateway.security.TokenSessionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,22 +33,41 @@ class AuthControllerTest {
 
     @BeforeEach
     void setUp() {
-        InMemoryUserStore userStore = new InMemoryUserStore();
-        jwtService = new JwtService(TEST_SECRET, JwtService.DEFAULT_ACCESS_EXPIRATION_MS, JwtService.DEFAULT_REFRESH_EXPIRATION_MS);
+        jwtService = new JwtService(
+                TEST_SECRET,
+                JwtService.DEFAULT_ACCESS_EXPIRATION_MS,
+                JwtService.DEFAULT_REFRESH_EXPIRATION_MS
+        );
         tokenSessionService = new TokenSessionService(null, false);
-        authController = new AuthController(userStore, jwtService, tokenSessionService);
+        ExchangeFunction stubExchange = request -> {
+            String path = request.url().getPath();
+            if (path.equals("/api/users") || path.equals("/api/users/authenticate")) {
+                String json = """
+                        {"id":7,"email":"alice@test.ma","fullName":"Alice Test","role":"CLIENT"}
+                        """;
+                return Mono.just(ClientResponse.create(HttpStatus.OK)
+                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                        .body(json)
+                        .build());
+            }
+            return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+        };
+        WebClient.Builder webClientBuilder = WebClient.builder().exchangeFunction(stubExchange);
+        authController = new AuthController(webClientBuilder, jwtService, tokenSessionService);
     }
 
     @Test
-    void loginShouldIssueAccessAndRefreshTokens() {
+    void registerAndLoginShouldIssueAccessAndRefreshTokensWithUserId() {
         StepVerifier.create(authController.register(new RegisterRequest("Alice Test", "alice@test.ma", "secret123", Role.CLIENT)))
                 .assertNext(resp -> {
                     assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.CREATED);
                     AuthResponse body = (AuthResponse) resp.getBody();
                     assertThat(body).isNotNull();
+                    assertThat(body.userId()).isEqualTo(7L);
                     assertThat(body.token()).isNotBlank();
                     assertThat(body.refreshToken()).isNotBlank();
                     assertThat(body.expiresIn()).isEqualTo(900L);
+                    assertThat(jwtService.extractUserId(body.token())).isEqualTo(7L);
                 })
                 .verifyComplete();
 
@@ -52,6 +76,7 @@ class AuthControllerTest {
                     assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
                     AuthResponse body = (AuthResponse) resp.getBody();
                     assertThat(body).isNotNull();
+                    assertThat(body.userId()).isEqualTo(7L);
                     assertThat(jwtService.isAccessTokenValid(body.token())).isTrue();
                     assertThat(jwtService.isRefreshTokenValid(body.refreshToken())).isTrue();
                 })
@@ -59,28 +84,40 @@ class AuthControllerTest {
     }
 
     @Test
-    void refreshShouldRotateAndDetectReuseByInvalidatingWholeSession() {
-        ResponseEntity<?> loginResp = authController.register(
-                new RegisterRequest("Bob Test", "bob@test.ma", "secret123", Role.CLIENT)
-        ).block();
+    void loginShouldReturn401WhenClientServiceRejectsCredentials() {
+        WebClient.Builder failingBuilder = WebClient.builder().exchangeFunction(req ->
+                Mono.just(ClientResponse.create(HttpStatus.UNAUTHORIZED)
+                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                        .body("{\"message\":\"invalid\"}")
+                        .build())
+        );
+        AuthController failingController = new AuthController(failingBuilder, jwtService, tokenSessionService);
+
+        StepVerifier.create(failingController.login(new LoginRequest("bad@test.ma", "wrong")))
+                .assertNext(resp -> assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED))
+                .verifyComplete();
+    }
+
+    @Test
+    void refreshShouldRotatePreserveUserIdAndDetectReuseByInvalidatingWholeSession() {
+        ResponseEntity<Object> loginResp = authController.login(new LoginRequest("alice@test.ma", "secret123")).block();
         assertThat(loginResp).isNotNull();
         AuthResponse initial = (AuthResponse) loginResp.getBody();
         assertThat(initial).isNotNull();
 
-        // First rotation succeeds
-        ResponseEntity<?> firstRefreshResp = authController.refresh(new RefreshTokenRequest(initial.refreshToken())).block();
+        ResponseEntity<Object> firstRefreshResp = authController.refresh(new RefreshTokenRequest(initial.refreshToken())).block();
         assertThat(firstRefreshResp).isNotNull();
         assertThat(firstRefreshResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         AuthResponse rotated = (AuthResponse) firstRefreshResp.getBody();
         assertThat(rotated).isNotNull();
+        assertThat(rotated.userId()).isEqualTo(7L);
         assertThat(rotated.refreshToken()).isNotEqualTo(initial.refreshToken());
 
-        // Reusing the old revoked refresh token must fail AND invalidate the entire session
+        // Reuse of the old revoked refresh token invalidates the entire session family
         StepVerifier.create(authController.refresh(new RefreshTokenRequest(initial.refreshToken())))
                 .assertNext(resp -> assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED))
                 .verifyComplete();
 
-        // Even the newly rotated token from the compromised family is now rejected
         StepVerifier.create(authController.refresh(new RefreshTokenRequest(rotated.refreshToken())))
                 .assertNext(resp -> assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED))
                 .verifyComplete();
@@ -88,11 +125,9 @@ class AuthControllerTest {
 
     @Test
     void logoutShouldBlacklistAccessJtiAndRevokeRefreshToken() {
-        ResponseEntity<?> regResp = authController.register(
-                new RegisterRequest("Clara Test", "clara@test.ma", "secret123", Role.DRIVER)
-        ).block();
-        assertThat(regResp).isNotNull();
-        AuthResponse initial = (AuthResponse) regResp.getBody();
+        ResponseEntity<Object> loginResp = authController.login(new LoginRequest("alice@test.ma", "secret123")).block();
+        assertThat(loginResp).isNotNull();
+        AuthResponse initial = (AuthResponse) loginResp.getBody();
         assertThat(initial).isNotNull();
 
         String accessJti = jwtService.extractJti(initial.token());

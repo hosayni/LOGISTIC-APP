@@ -147,4 +147,26 @@ class TrackingServiceTest {
 
         verify(delayRepository).saveAll(anyList());
     }
+
+    @Test
+    void equalTimestampDoesNotReplaceCurrentStatus() {
+        java.time.Instant watermark = java.time.Instant.parse("2026-12-26T12:00:00.123456Z");
+        ShipmentTrackingSummary summary = ShipmentTrackingSummary.builder()
+                .shipmentId(1L).trackingCode("SL-TEST-001")
+                .currentStatus(TrackingStatus.IN_TRANSIT).lastUpdate(watermark).build();
+        TrackingEventRequest request = TrackingEventRequest.builder()
+                .shipmentId(1L).trackingCode("SL-TEST-001")
+                .status(TrackingStatus.CREATED).location("Tanger")
+                .timestamp(watermark.plusNanos(999)).build();
+
+        when(summaryRepository.findById(1L)).thenReturn(Optional.of(summary));
+        when(summaryRepository.findByTrackingCode("SL-TEST-001")).thenReturn(Optional.of(summary));
+        when(eventRepository.save(any(TrackingEvent.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        TrackingEvent event = trackingService.createEvent(request);
+        assertEquals(watermark, event.getTimestamp());
+        assertEquals(TrackingStatus.IN_TRANSIT, summary.getCurrentStatus());
+        verify(summaryRepository, never()).save(any());
+    }
+
 }

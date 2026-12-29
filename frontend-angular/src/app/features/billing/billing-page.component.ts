@@ -1,214 +1,108 @@
-import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, inject } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
-import { environment } from '../../../environments/environment';
-type Invoice = {
-  id: number;
-  invoiceNumber: string;
-  clientId: number;
-  shipmentId: number;
-  amount: number;
-  currency: string;
-  status: string;
-};
-type Report = {
-  id: number;
-  reportDate: string;
-  totalShipments: number;
-  deliveredCount: number;
-  delayedCount: number;
-  onTimeRatePercent: number;
-  totalRevenue: number;
-};
+import { DecimalPipe } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { InvoicePanelComponent } from './components/invoice-panel.component';
+import { CodPanelComponent } from './components/cod-panel.component';
+import { ReportsPanelComponent } from './components/reports-panel.component';
+import { TariffSimulatorComponent } from './components/tariff-simulator.component';
+import { BillingService } from './services/billing.service';
+import { Invoice } from './models/billing.model';
+import { ToastService } from '../../core/services/toast.service';
+
+type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
+
 @Component({
   standalone: true,
   selector: 'app-billing-page',
-  imports: [CommonModule, ReactiveFormsModule],
-  template: ` <section class="space-y-6">
-    <header>
-      <p class="text-sm font-semibold text-indigo-600">FACTURATION & ANALYSE</p>
-      <h1 class="text-3xl font-bold text-slate-900">Billing</h1>
-      <p class="text-slate-500">Tarification, factures et rapports quotidiens</p>
-    </header>
-    <div class="grid gap-6 xl:grid-cols-2">
-      <article class="rounded-2xl border bg-white p-6 shadow-sm">
-        <h2 class="mb-4 text-xl font-semibold">Simulateur de frais</h2>
-        <form [formGroup]="form" (ngSubmit)="calculate()" class="grid grid-cols-2 gap-4">
-          <label class="text-sm"
-            >Poids (kg)<input
-              class="mt-1 w-full rounded-lg border p-2"
-              type="number"
-              formControlName="weightKg" /></label
-          ><label class="text-sm"
-            >Volume (m³)<input
-              class="mt-1 w-full rounded-lg border p-2"
-              type="number"
-              formControlName="volumeM3" /></label
-          ><label class="text-sm"
-            >Distance (km)<input
-              class="mt-1 w-full rounded-lg border p-2"
-              type="number"
-              formControlName="distanceKm" /></label
-          ><label class="text-sm"
-            >Priorité<select class="mt-1 w-full rounded-lg border p-2" formControlName="priority">
-              <option>STANDARD</option>
-              <option>EXPRESS</option>
-            </select></label
-          ><button class="col-span-2 rounded-lg bg-indigo-600 p-3 font-semibold text-white">
-            Calculer le tarif
-          </button>
-        </form>
-        <p *ngIf="quote !== null" class="mt-4 text-xl font-bold text-indigo-700">
-          {{ quote | number: '1.2-2' }} MAD
-        </p>
-      </article>
-      <article class="rounded-2xl border bg-white p-6 shadow-sm">
-        <div class="mb-4 flex items-center justify-between">
-          <h2 class="text-xl font-semibold">Factures</h2>
-          <button (click)="loadInvoices()" class="text-sm text-indigo-600">Actualiser</button>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="text-slate-500">
-              <tr>
-                <th class="p-2">N°</th>
-                <th>Client</th>
-                <th>Montant</th>
-                <th>Statut</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let i of invoices" class="border-t">
-                <td class="p-2">{{ i.invoiceNumber }}</td>
-                <td>{{ i.clientId }}</td>
-                <td>{{ i.amount }} {{ i.currency }}</td>
-                <td>{{ i.status }}</td>
-                <td>
-                  <button
-                    *ngIf="i.status !== 'PAID'"
-                    (click)="pay(i.id)"
-                    class="rounded bg-emerald-50 px-2 py-1 text-emerald-700"
-                  >
-                    Marquer comme payée
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <p *ngIf="!invoices.length" class="p-4 text-slate-500">Aucune facture à afficher.</p>
-        </div>
-      </article>
-    </div>
-    <article class="rounded-2xl border bg-white p-6 shadow-sm">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+  imports: [DecimalPipe, InvoicePanelComponent, CodPanelComponent, ReportsPanelComponent, TariffSimulatorComponent],
+  template: `
+    <main class="space-y-6">
+      <header class="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 class="text-xl font-semibold">Rapports quotidiens</h2>
-          <p class="text-sm text-slate-500">Synthèse journalière et export CSV</p>
+          <p class="text-xs font-bold uppercase tracking-[.18em] text-emsi">Pilotage financier</p>
+          <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-900">Facturation &amp; règlements</h1>
+          <p class="mt-2 text-sm text-slate-500">Tarification, conformité fiscale et suivi des encaissements</p>
         </div>
-        <button
-          (click)="generate()"
-          class="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white"
-        >
-          Générer le rapport maintenant
-        </button>
-      </div>
-      <p *ngIf="message" class="mt-3 text-sm text-indigo-700">{{ message }}</p>
-      <div *ngIf="reports.length" class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div *ngFor="let r of reports" class="rounded-xl bg-slate-50 p-4">
-          <p class="text-xs text-slate-500">{{ r.reportDate }}</p>
-          <p class="mt-2 text-sm">Livraisons</p>
-          <strong class="text-2xl">{{ r.deliveredCount }} / {{ r.totalShipments }}</strong>
-          <p class="mt-2 text-sm">
-            Retards <b>{{ r.delayedCount }}</b>
-          </p>
-          <p class="text-sm">
-            À l'heure <b>{{ r.onTimeRatePercent }}%</b>
-          </p>
-          <p class="text-sm">
-            CA <b>{{ r.totalRevenue | number: '1.2-2' }} MAD</b>
-          </p>
-          <button (click)="download(r.id)" class="mt-3 text-sm font-semibold text-indigo-600">
-            Télécharger CSV
-          </button>
-          <div class="mt-2 h-2 rounded bg-slate-200">
-            <div class="h-2 rounded bg-indigo-500" [style.width.%]="r.onTimeRatePercent"></div>
-          </div>
+        <span class="rounded-full border border-emsi/15 bg-emsi-soft px-3 py-1.5 text-xs font-semibold text-emsi">Devise de référence · MAD</span>
+      </header>
+
+      <section aria-label="Indicateurs financiers" [attr.aria-busy]="kpiLoading()" class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        @if (kpiLoading()) {
+          @for (card of [1, 2, 3, 4]; track card) {
+            <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-hidden="true">
+              <div class="flex items-center justify-between"><div class="h-4 w-32 animate-pulse rounded bg-slate-100"></div><div class="h-9 w-9 animate-pulse rounded-xl bg-slate-100"></div></div>
+              <div class="mt-4 h-7 w-36 animate-pulse rounded bg-slate-100"></div>
+              <div class="mt-2 h-3 w-28 animate-pulse rounded bg-slate-100"></div>
+            </article>
+          }
+        } @else {
+          @for (kpi of kpis(); track kpi.label) {
+            <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div class="flex items-center justify-between">
+                <p class="text-sm font-medium text-slate-500">{{ kpi.label }}</p>
+                <span class="grid h-9 w-9 place-items-center rounded-xl bg-emsi-soft text-sm font-bold text-emsi">{{ kpi.icon }}</span>
+              </div>
+              <p class="mt-3 text-2xl font-bold tabular-nums text-slate-900">{{ kpi.value | number:'1.0-2' }} <span class="text-sm font-semibold text-slate-500">{{ kpi.unit }}</span></p>
+              <p class="mt-1 text-xs text-slate-400">{{ kpi.caption }}</p>
+            </article>
+          }
+        }
+      </section>
+
+      <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <nav class="flex gap-1 overflow-x-auto border-b border-slate-200 px-3 pt-3" aria-label="Sections de facturation">
+          @for (tab of tabs; track tab.id) {
+            <button type="button" (click)="activeTab.set(tab.id)"
+              class="whitespace-nowrap rounded-t-xl border-b-2 px-4 py-3 text-sm font-semibold transition"
+              [class.border-emsi]="activeTab() === tab.id" [class.text-emsi]="activeTab() === tab.id"
+              [class.border-transparent]="activeTab() !== tab.id" [class.text-slate-500]="activeTab() !== tab.id"
+              [attr.aria-current]="activeTab() === tab.id ? 'page' : null">{{ tab.label }}</button>
+          }
+        </nav>
+        <div class="p-4 sm:p-6">
+          @switch (activeTab()) {
+            @case ('tarif') { <app-tariff-simulator /> }
+            @case ('factures') { <app-invoice-panel (metricsChanged)="refreshKpis()" /> }
+            @case ('cod') { <app-cod-panel (codCollected)="codCollected.set($event)" /> }
+            @case ('rapports') { <app-reports-panel /> }
+          }
         </div>
-      </div>
-      <p *ngIf="!reports.length" class="mt-5 text-slate-500">
-        Aucun rapport. Lancez une génération pour créer le premier export.
-      </p>
-    </article>
-  </section>`,
+      </section>
+    </main>
+  `
 })
 export class BillingPageComponent implements OnInit {
-  private http = inject(HttpClient);
-  private readonly api = environment.apiUrl;
-  private fb = inject(FormBuilder);
-  invoices: Invoice[] = [];
-  reports: Report[] = [];
-  quote: number | null = null;
-  message = '';
-  form = this.fb.group({
-    weightKg: [1, [Validators.required, Validators.min(0)]],
-    volumeM3: [1, [Validators.required, Validators.min(0)]],
-    distanceKm: [10, [Validators.required, Validators.min(0)]],
-    priority: ['STANDARD', Validators.required],
+  private readonly billing = inject(BillingService);
+  private readonly toast = inject(ToastService);
+  readonly activeTab = signal<BillingTab>('tarif');
+  readonly invoices = signal<Invoice[]>([]);
+  readonly kpiLoading = signal(true);
+  readonly codCollected = signal(0);
+  readonly tabs: { id: BillingTab; label: string }[] = [
+    { id: 'tarif', label: 'Simulateur tarifaire' },
+    { id: 'factures', label: 'Factures CGI Art. 145 & avoirs' },
+    { id: 'cod', label: 'Réconciliation COD' },
+    { id: 'rapports', label: 'Rapports & batch CSV' }
+  ];
+
+  readonly kpis = computed(() => {
+    const rows = this.invoices();
+    const paid = rows.filter((invoice) => invoice.status === 'PAID');
+    const outstanding = rows.filter((invoice) => invoice.status === 'PENDING' || invoice.status === 'ISSUED' || invoice.status === 'OVERDUE');
+    return [
+      { label: 'Revenu total', value: paid.reduce((sum, invoice) => sum + Number(invoice.totalTtc ?? invoice.amount ?? 0), 0), unit: 'MAD', icon: '↗', caption: 'Factures réglées' },
+      { label: 'Factures payées', value: paid.length, unit: '', icon: '✓', caption: 'Statut payé confirmé' },
+      { label: 'Impayés / en attente', value: outstanding.length, unit: '', icon: '…', caption: 'À suivre ou à relancer' },
+      { label: 'COD collecté', value: this.codCollected(), unit: 'MAD', icon: '◇', caption: 'Collectes enregistrées dans cette session' }
+    ];
   });
-  ngOnInit() {
-    this.loadInvoices();
-    this.loadReports();
-  }
-  loadInvoices() {
-    this.http.get<Invoice[]>(this.api + '/invoices').subscribe({
-      next: (v) => (this.invoices = v),
-      error: () => (this.message = 'Service factures indisponible'),
+
+  ngOnInit(): void { this.refreshKpis(); }
+
+  refreshKpis(): void {
+    this.kpiLoading.set(true);
+    this.billing.getInvoices().subscribe({
+      next: (rows) => { this.invoices.set(rows); this.kpiLoading.set(false); },
+      error: () => { this.invoices.set([]); this.kpiLoading.set(false); this.toast.error('Service factures indisponible.'); }
     });
-  }
-  loadReports() {
-    this.http
-      .get<Report[]>(this.api + '/reports/daily')
-      .subscribe({ next: (v) => (this.reports = v), error: () => (this.reports = []) });
-  }
-  calculate() {
-    if (this.form.invalid) return;
-    this.http
-      .post<{ amount: number }>(this.api + '/billing/calculate', this.form.getRawValue())
-      .subscribe({
-        next: (r) => (this.quote = r.amount),
-        error: () => (this.message = 'Calcul impossible'),
-      });
-  }
-  pay(id: number) {
-    this.http.patch<Invoice>(this.api + '/invoices/' + id + '/pay', {}).subscribe({
-      next: () => this.loadInvoices(),
-      error: () => (this.message = 'Paiement impossible'),
-    });
-  }
-  generate() {
-    this.message = 'Génération en cours…';
-    this.http.post<Report>(this.api + '/reports/daily/trigger', {}).subscribe({
-      next: (r) => {
-        this.message = 'Rapport du ' + r.reportDate + ' généré.';
-        this.loadReports();
-      },
-      error: () => (this.message = 'échec de génération du rapport'),
-    });
-  }
-  download(id: number) {
-    firstValueFrom(
-      this.http.get(this.api + '/reports/daily/' + id + '/csv', { responseType: 'blob' }),
-    )
-      .then((blob) => {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'daily-report.csv';
-        a.click();
-        URL.revokeObjectURL(a.href);
-      })
-      .catch(() => (this.message = 'Téléchargement impossible'));
   }
 }

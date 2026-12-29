@@ -1,20 +1,23 @@
-<aside class="w-64 shrink-0 bg-emsi text-white flex flex-col min-h-screen shadow-lg">
-  <div class="px-6 py-5 border-b border-white/15 flex items-center gap-3">
+<aside class="lg:w-64 shrink-0 bg-emsi text-white flex flex-col lg:min-h-screen shadow-lg">
+  <div class="hidden lg:flex px-6 py-5 border-b border-white/15 items-center gap-3">
     <div class="w-10 h-10 rounded-lg bg-white text-emsi font-bold flex items-center justify-center text-lg shadow-sm">
       SL
     </div>
     <div>
       <h1 class="font-bold text-lg tracking-tight leading-tight">SmartLogistics</h1>
-      <p class="text-xs text-white/75">Plateforme Microservices</p>
+      <p class="text-xs text-white/75">Transport &amp; Livraison</p>
     </div>
   </div>
 
-  <nav class="flex-1 px-3 py-5 space-y-1">
+  <nav [class]="isDriver() ? 'grid grid-cols-3 text-center' : 'flex overflow-x-auto'" class="lg:block lg:overflow-visible gap-1 flex-1 p-2 lg:px-3 lg:py-5 lg:space-y-1">
     @for (item of visibleItems(); track item.route) {
       <a
         [routerLink]="item.route"
+        [routerLinkActiveOptions]="{ exact: item.route === '/drivers' }"
+        ariaCurrentWhenActive="page"
+        [class]="isDriver() ? 'justify-center lg:justify-start px-1 text-xs sm:text-sm' : 'justify-between px-3 text-sm'"
         routerLinkActive="bg-white text-emsi! font-semibold shadow-sm"
-        class="flex items-center justify-between px-4 py-2.5 rounded-lg text-sm text-white/90 hover:bg-emsi-light transition-colors"
+        class="flex items-center shrink-0 py-3 lg:px-4 rounded-lg text-white/90 hover:bg-white/15 transition-colors"
       >
         <span>{{ item.label }}</span>
         @if (item.badge) {
@@ -26,7 +29,7 @@
     }
   </nav>
 
-  <div class="px-6 py-4 border-t border-white/15 text-xs text-white/70">
-    EMSI SmartLogistics &copy; 2026
+  <div class="hidden lg:block px-6 py-4 border-t border-white/15 text-xs text-white/70">
+    SmartLogistics &copy; 2026
   </div>
 </aside>

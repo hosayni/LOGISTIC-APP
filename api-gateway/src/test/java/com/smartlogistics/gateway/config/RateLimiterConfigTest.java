@@ -52,7 +52,7 @@ class RateLimiterConfigTest {
     @Test
     void jwtSubjectKeyResolverShouldExtractSubjectFromBearerToken() {
         KeyResolver resolver = config.jwtSubjectKeyResolver(jwtService);
-        UserAccount user = new UserAccount("1", "Driver", "driver@smartlogistics.com", "hash", Role.DRIVER);
+        UserAccount user = new UserAccount(1L, "Driver", "driver@smartlogistics.com", Role.DRIVER);
         String token = jwtService.generateToken(user);
 
         MockServerWebExchange exchange = MockServerWebExchange.from(

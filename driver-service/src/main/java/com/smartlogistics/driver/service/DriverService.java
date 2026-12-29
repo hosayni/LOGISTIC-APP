@@ -2,6 +2,7 @@ package com.smartlogistics.driver.service;
 
 import com.smartlogistics.driver.dto.DriverRequest;
 import com.smartlogistics.driver.dto.DriverResponse;
+import com.smartlogistics.driver.dto.HosRemainingResponse;
 import com.smartlogistics.driver.entity.DriverStatus;
 
 import java.util.List;
@@ -21,4 +22,6 @@ public interface DriverService {
     DriverResponse updateDriver(Long id, DriverRequest request);
 
     DriverResponse updateDriverStatus(Long id, DriverStatus status);
+
+    HosRemainingResponse getHosRemaining(Long id);
 }

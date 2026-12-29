@@ -1,0 +1,297 @@
+.records-grid  {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);
+  gap:1rem;
+  align-items:start;
+}
+
+.timeline-panel,.replay-panel  {
+  padding:1rem;
+}
+
+.section-heading {
+  margin-bottom:.9rem;
+}
+
+.section-heading>div {
+  flex:1;
+  min-width:0;
+}
+
+.delivery-timeline {
+  margin-left:.65rem;
+  padding-left:1.45rem;
+  border-left:2px solid #e0e9e0;
+}
+
+.delivery-timeline li {
+  position:relative;
+  padding:.25rem 0 1rem;
+}
+
+.delivery-timeline li:last-child {
+  padding-bottom:0;
+}
+
+.timeline-icon {
+  position:absolute;
+  left:-2.05rem;
+  top:.15rem;
+  display:grid;
+  place-items:center;
+  width:1.15rem;
+  height:1.15rem;
+  border:2px solid white;
+  border-radius:50%;
+  background:#e3ece1;
+  color:var(--green);
+  font-size:.65rem;
+}
+
+.delivery-timeline li.current .timeline-icon {
+  background:#385623;
+  color:white;
+}
+
+.delivery-timeline strong {
+  font-size:.82rem;
+}
+
+.delivery-timeline p,.delivery-timeline time {
+  font-size:.7rem;
+  color:#65766b;
+}
+
+.delivery-timeline time {
+  display:block;
+  margin-top:.18rem;
+}
+
+.timeline-empty {
+  font-size:.76rem;
+  color:var(--muted);
+}
+
+.replay-heading {
+  flex-wrap:wrap;
+}
+
+.replay-control {
+  border:1px solid #e3ebe3;
+  background:#f7faf7;
+  border-radius:.75rem;
+  padding:.7rem;
+}
+
+.replay-time {
+  font-size:.75rem;
+  color:#617467;
+}
+
+.replay-time strong {
+  color:#263d2c;
+}
+
+.replay-range {
+  display:block;
+  width:100%;
+  height:.9rem;
+  accent-color:#385623;
+  margin:.7rem 0;
+}
+
+.replay-buttons {
+  margin-top:.65rem;
+}
+
+.table-scroll {
+  overflow:auto;
+  max-height:18rem;
+  margin-top:.75rem;
+  border:1px solid #e1e8e2;
+  border-radius:.65rem;
+}
+
+.table-scroll table {
+  border-collapse:collapse;
+  width:100%;
+  text-align:left;
+  font-size:.72rem;
+  white-space:nowrap;
+}
+
+.table-scroll th {
+  position:sticky;
+  top:0;
+  background:#f4f7f4;
+  color:#64766c;
+  font-weight:650;
+}
+
+.table-scroll td,.table-scroll th {
+  padding:.62rem .75rem;
+  border-bottom:1px solid #e9eee9;
+}
+
+.current-row {
+  background:#eaf4e7;
+}
+
+.coordinates {
+  color:#64766c;
+}
+
+.spinner {
+  width:.95rem;
+  height:.95rem;
+  border:2px solid currentColor;
+  border-right-color:transparent;
+  border-radius:50%;
+  animation:spin .8s linear infinite;
+  flex:none;
+}
+
+@keyframes spin {
+  to {
+    transform:rotate(360deg)
+  }
+}
+
+@media (max-width:1150px) {
+  .operations-grid {
+    grid-template-columns:minmax(0,1fr) minmax(225px,255px);
+  }
+  .journey-metrics {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .kpi-top {
+    font-size:.7rem;
+  }
+  .records-grid {
+    grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);
+  }
+}
+
+@media (max-width:900px) {
+  .operations-grid,.records-grid {
+    grid-template-columns:1fr;
+  }
+  .fleet-list {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    max-height:24rem;
+  }
+  .simulation-map {
+    height:clamp(20rem,48vh,30rem);
+  }
+  .kpi-grid {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .scenario-fields {
+    width:100%;
+  }
+  .map-panel:fullscreen .simulation-map {
+    height:100%;
+  }
+}
+
+@media (max-width:480px) {
+  .fleet-dashboard {
+    gap:.75rem;
+  }
+  .dashboard-heading h2 {
+    font-size:1.3rem;
+  }
+  .heading-icon {
+    width:2.5rem;
+    height:2.5rem;
+  }
+  .source-tag {
+    font-size:.65rem;
+  }
+  .kpi {
+    padding:.7rem;
+  }
+  .kpi-top {
+    align-items:flex-start;
+    font-size:.67rem;
+    gap:.35rem;
+  }
+  .metric-icon {
+    width:1.7rem;
+    height:1.7rem;
+    font-size:.9rem;
+  }
+  .kpi strong {
+    font-size:1.65rem;
+  }
+  .kpi small {
+    font-size:.62rem;
+  }
+  .scenario-toolbar {
+    padding:.7rem;
+  }
+  .scenario-fields {
+    gap:.45rem;
+  }
+  .scenario-fields .primary {
+    width:100%;
+  }
+  .map-header {
+    padding:.65rem;
+  }
+  .map-actions {
+    width:100%;
+  }
+  .map-overlay {
+    left:.45rem;
+    bottom:1rem;
+    max-width:85%;
+  }
+  .simulation-map {
+    height:21rem;
+  }
+  .map-legend {
+    gap:.45rem .55rem;
+    font-size:.61rem;
+  }
+  .fleet-list {
+    grid-template-columns:1fr;
+  }
+  .journey {
+    padding:.7rem;
+  }
+  .journey-metrics strong {
+    font-size:1.15rem;
+  }
+  .journey-metrics span {
+    font-size:.61rem;
+  }
+  .simulation-controls .action {
+    flex:1 1 43%;
+  }
+  .simulation-controls label {
+    flex:1 1 43%;
+  }
+  .geofence-state {
+    flex-wrap:wrap;
+  }
+  .timeline-panel,.replay-panel {
+    padding:.75rem;
+  }
+  .replay-heading .action {
+    width:100%;
+  }
+  .replay-buttons .action {
+    flex:1 1 45%;
+  }
+  .map-panel:fullscreen .simulation-map {
+    height:100%;
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {
+    transition:none!important;
+    animation-duration:.01ms!important;
+  }
+}

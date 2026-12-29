@@ -383,10 +383,19 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/tracking_db
       DB_USER: ${POSTGRES_USER:-smartlogistics}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
+      TRACKING_SHIPMENT_SYNC_ENABLED: "true"
+      TRACKING_SHIPMENT_URL: http://shipment-service:8082
+      TRACKING_DRIVER_ASSIGNMENT_CHECK: "true"
+      TRACKING_DRIVER_URL: http://driver-service:8084
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JWT_SECRET: ${JWT_SECRET:-U21hcnRMb2dpc3RpY3NTZWNyZXRLZXlGb3JKV1RUb2tlbkdlbmVyYXRpb24yMDI2U2VjdXJlS2V5MTIzNDU2}
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -417,12 +426,16 @@ services:
       BILLING_DB_URL: jdbc:postgresql://postgres:5432/billing_db
       DB_USERNAME: ${POSTGRES_USER:-smartlogistics}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
+      MAIL_HOST: mailpit
+      SANDBOX_PAYMENT_WEBHOOK_SECRET: ${SANDBOX_PAYMENT_WEBHOOK_SECRET:-local-sandbox-secret}
     depends_on:
       postgres:
         condition: service_healthy
       config-server:
         condition: service_healthy
       discovery-server:
+        condition: service_healthy
+      mailpit:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8086/actuator/health || exit 1"]

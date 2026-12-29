@@ -22,6 +22,7 @@ public class JwtService {
     public static final String TOKEN_TYPE_REFRESH = "refresh";
     public static final String CLAIM_TYPE = "type";
     public static final String CLAIM_FAMILY_ID = "fid";
+    public static final String CLAIM_USER_ID = "userId";
     public static final long DEFAULT_ACCESS_EXPIRATION_MS = 900_000L; // 15 min
     public static final long DEFAULT_REFRESH_EXPIRATION_MS = 604_800_000L; // 7 days
 
@@ -61,6 +62,7 @@ public class JwtService {
         return Jwts.builder()
                 .id(UUID.randomUUID().toString())
                 .subject(user.email())
+                .claim(CLAIM_USER_ID, user.id())
                 .claim("role", user.role().name())
                 .claim("fullName", user.fullName())
                 .claim(CLAIM_TYPE, TOKEN_TYPE_ACCESS)
@@ -83,6 +85,7 @@ public class JwtService {
         return Jwts.builder()
                 .id(UUID.randomUUID().toString())
                 .subject(user.email())
+                .claim(CLAIM_USER_ID, user.id())
                 .claim("role", user.role().name())
                 .claim("fullName", user.fullName())
                 .claim(CLAIM_TYPE, TOKEN_TYPE_REFRESH)
@@ -137,12 +140,24 @@ public class JwtService {
         }
     }
 
+    public Long extractUserId(String token) {
+        Object userIdClaim = extractAllClaims(token).get(CLAIM_USER_ID);
+        if (userIdClaim instanceof Number number) {
+            return number.longValue();
+        }
+        return null;
+    }
+
     public String extractEmail(String token) {
         return extractAllClaims(token).getSubject();
     }
 
     public String extractRole(String token) {
         return extractAllClaims(token).get("role", String.class);
+    }
+
+    public String extractFullName(String token) {
+        return extractAllClaims(token).get("fullName", String.class);
     }
 
     public String extractJti(String token) {

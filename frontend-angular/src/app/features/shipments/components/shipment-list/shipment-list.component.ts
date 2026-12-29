@@ -1,22 +1,30 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ShipmentService } from '../../services/shipment.service';
+import { ConfirmDialogService } from '../../../../core/services/confirm-dialog.service';
+import { ToastService } from '../../../../core/services/toast.service';
 import {
+  BulkImportReport,
+  ExtendedShipmentStatus,
   NotificationLogResponse,
+  PaymentMode,
+  ReturnRequestResponse,
   ShipmentResponse,
-  ShipmentStatus
+  StatusHistoryResponse
 } from '../../models/shipment.model';
 
-const NEXT_STATUSES: Record<ShipmentStatus, ShipmentStatus[]> = {
+const NEXT_STATUSES: Record<ExtendedShipmentStatus, ExtendedShipmentStatus[]> = {
   CREATED: ['ASSIGNED', 'CANCELLED'],
-  ASSIGNED: ['PICKED_UP', 'CANCELLED'],
-  PICKED_UP: ['IN_TRANSIT', 'DELAYED'],
-  IN_TRANSIT: ['AT_HUB', 'OUT_FOR_DELIVERY', 'DELAYED'],
-  AT_HUB: ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELAYED'],
-  OUT_FOR_DELIVERY: ['DELIVERED', 'DELAYED'],
-  DELAYED: ['IN_TRANSIT', 'AT_HUB', 'OUT_FOR_DELIVERY', 'DELIVERED'],
+  ASSIGNED: ['PICKED_UP', 'FAILED', 'RETURNED', 'CANCELLED'],
+  PICKED_UP: ['IN_TRANSIT', 'DELAYED', 'FAILED', 'RETURNED'],
+  IN_TRANSIT: ['AT_HUB', 'OUT_FOR_DELIVERY', 'DELAYED', 'FAILED', 'RETURNED'],
+  AT_HUB: ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELAYED', 'FAILED', 'RETURNED'],
+  OUT_FOR_DELIVERY: ['DELIVERED', 'DELAYED', 'FAILED', 'RETURNED'],
+  DELAYED: ['IN_TRANSIT', 'AT_HUB', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED', 'RETURNED'],
+  FAILED: ['ASSIGNED', 'OUT_FOR_DELIVERY', 'RETURNED', 'CANCELLED'],
+  RETURNED: [],
   DELIVERED: [],
   CANCELLED: []
 };
@@ -29,22 +37,77 @@ const NEXT_STATUSES: Record<ShipmentStatus, ShipmentStatus[]> = {
 })
 export class ShipmentListComponent implements OnInit {
   private readonly shipmentService = inject(ShipmentService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
+  private readonly toast = inject(ToastService);
+
+  readonly activeTab = signal<'shipments' | 'notifications'>('shipments');
 
   readonly shipments = signal<ShipmentResponse[]>([]);
   readonly notifications = signal<NotificationLogResponse[]>([]);
-  readonly loading = signal(false);
+  readonly loading = signal(true);
   readonly loadingNotifications = signal(false);
   readonly errorMessage = signal<string | null>(null);
-  readonly showNotifications = signal(true);
 
+  // Filtres rapides
   readonly trackingCodeFilter = signal('');
-  readonly statusFilter = signal<ShipmentStatus | ''>('');
+  readonly statusFilter = signal<ExtendedShipmentStatus | ''>('');
+  readonly paymentModeFilter = signal<PaymentMode | ''>('');
   readonly page = signal(0);
   readonly totalPages = signal(0);
   readonly totalElements = signal(0);
-  readonly pageSize = 8;
+  readonly pageSize = 10;
 
-  readonly allStatuses: ShipmentStatus[] = [
+  readonly filteredShipments = computed(() => {
+    const mode = this.paymentModeFilter();
+    const list = this.shipments();
+    if (!mode) {
+      return list;
+    }
+    return list.filter((s) => (s.paymentMode ?? 'PREPAID') === mode);
+  });
+
+  // Cartes KPI temps réel
+  readonly inProgressCount = computed(() =>
+    this.shipments().filter((s) =>
+      ['CREATED', 'ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'AT_HUB', 'OUT_FOR_DELIVERY'].includes(s.status)
+    ).length
+  );
+  readonly deliveredCount = computed(() =>
+    this.shipments().filter((s) => s.status === 'DELIVERED').length
+  );
+  readonly codCount = computed(() =>
+    this.shipments().filter((s) => s.paymentMode === 'COD').length
+  );
+  readonly codTotalAmount = computed(() =>
+    this.shipments()
+      .filter((s) => s.paymentMode === 'COD' && s.codAmount != null)
+      .reduce((sum, s) => sum + Number(s.codAmount ?? 0), 0)
+  );
+
+  // Modale Import CSV
+  readonly bulkImportOpen = signal(false);
+  readonly selectedCsvFile = signal<File | null>(null);
+  readonly importingCsv = signal(false);
+  readonly importReport = signal<BulkImportReport | null>(null);
+
+  // Modale Retour RMA
+  readonly rmaTarget = signal<ShipmentResponse | null>(null);
+  readonly rmaReason = signal('');
+  readonly existingReturns = signal<ReturnRequestResponse[]>([]);
+  readonly loadingReturns = signal(false);
+  readonly submittingRma = signal(false);
+
+  // Modale Modification COD
+  readonly codTarget = signal<ShipmentResponse | null>(null);
+  readonly codNewAmount = signal<number>(0);
+  readonly updatingCod = signal(false);
+
+  // Modale Historique immuable
+  readonly historyTarget = signal<ShipmentResponse | null>(null);
+  readonly historyEntries = signal<StatusHistoryResponse[]>([]);
+  readonly loadingHistory = signal(false);
+
+  readonly allStatuses: ExtendedShipmentStatus[] = [
     'CREATED',
     'ASSIGNED',
     'PICKED_UP',
@@ -53,12 +116,21 @@ export class ShipmentListComponent implements OnInit {
     'OUT_FOR_DELIVERY',
     'DELIVERED',
     'DELAYED',
+    'FAILED',
+    'RETURNED',
     'CANCELLED'
   ];
 
   ngOnInit(): void {
     this.loadShipments();
     this.loadNotifications();
+  }
+
+  switchTab(tab: 'shipments' | 'notifications'): void {
+    this.activeTab.set(tab);
+    if (tab === 'notifications') {
+      this.loadNotifications();
+    }
   }
 
   loadShipments(): void {
@@ -107,6 +179,7 @@ export class ShipmentListComponent implements OnInit {
   resetFilters(): void {
     this.trackingCodeFilter.set('');
     this.statusFilter.set('');
+    this.paymentModeFilter.set('');
     this.page.set(0);
     this.loadShipments();
   }
@@ -125,7 +198,7 @@ export class ShipmentListComponent implements OnInit {
     }
   }
 
-  getAllowedNextStatuses(status: ShipmentStatus): ShipmentStatus[] {
+  getAllowedNextStatuses(status: ExtendedShipmentStatus): ExtendedShipmentStatus[] {
     return NEXT_STATUSES[status] ?? [];
   }
 
@@ -133,13 +206,16 @@ export class ShipmentListComponent implements OnInit {
     if (!newStatus || newStatus === shipment.status) {
       return;
     }
-    this.shipmentService.updateStatus(shipment.id, newStatus as ShipmentStatus).subscribe({
+    this.shipmentService.updateStatus(shipment.id, newStatus as ExtendedShipmentStatus).subscribe({
       next: () => {
+        this.toast.success(`Statut de ${shipment.trackingCode} mis à jour : ${newStatus}`);
         this.loadShipments();
         this.loadNotifications();
       },
       error: (err) => {
-        this.errorMessage.set(err.error?.message || 'Transition de statut impossible.');
+        const msg = err.error?.message || 'Transition de statut impossible.';
+        this.errorMessage.set(msg);
+        this.toast.error(msg);
       }
     });
   }
@@ -148,29 +224,213 @@ export class ShipmentListComponent implements OnInit {
     return shipment.status === 'CREATED' || shipment.status === 'ASSIGNED';
   }
 
-  cancelShipment(shipment: ShipmentResponse): void {
+  async cancelShipment(shipment: ShipmentResponse): Promise<void> {
+    const confirmed = await this.confirmDialog.confirm({
+      title: `Annuler l'expédition ${shipment.trackingCode} ?`,
+      message:
+        "Cette action passera l'expédition au statut CANCELLED et notifiera le client via RabbitMQ.",
+      confirmLabel: "Oui, annuler l'expédition",
+      cancelLabel: 'Conserver',
+      variant: 'danger'
+    });
+    if (!confirmed) {
+      return;
+    }
+
     this.shipmentService.cancelShipment(shipment.id).subscribe({
       next: () => {
+        this.toast.info(`Expédition ${shipment.trackingCode} annulée.`);
         this.loadShipments();
         this.loadNotifications();
       },
       error: (err) => {
-        this.errorMessage.set(err.error?.message || 'Annulation impossible.');
+        const msg = err.error?.message || 'Annulation impossible.';
+        this.errorMessage.set(msg);
+        this.toast.error(msg);
+      }
+    });
+  }
+
+  downloadLabel(shipment: ShipmentResponse): void {
+    this.shipmentService.downloadLabelPdf(shipment.id).subscribe({
+      next: (blob) => {
+        this.triggerBlobDownload(blob, `label-${shipment.trackingCode}.pdf`);
+        this.toast.success(`Étiquette PDF 4×6 ${shipment.trackingCode} téléchargée.`);
+      },
+      error: () => {
+        this.toast.error("Impossible de télécharger l'étiquette PDF.");
+      }
+    });
+  }
+
+  downloadLabelZpl(shipment: ShipmentResponse): void {
+    this.shipmentService.downloadLabelZpl(shipment.id).subscribe({
+      next: (blob) => {
+        this.triggerBlobDownload(blob, `label-${shipment.trackingCode}.zpl`);
+        this.toast.success(`Étiquette ZPL 203 dpi ${shipment.trackingCode} téléchargée.`);
+      },
+      error: () => {
+        this.toast.error("Impossible de télécharger l'étiquette ZPL.");
+      }
+    });
+  }
+
+  private triggerBlobDownload(blob: Blob, filename: string): void {
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    window.URL.revokeObjectURL(url);
+  }
+
+  canEditCod(shipment: ShipmentResponse): boolean {
+    return shipment.status === 'CREATED' || shipment.status === 'ASSIGNED';
+  }
+
+  openCodModal(shipment: ShipmentResponse): void {
+    this.codTarget.set(shipment);
+    this.codNewAmount.set(Number(shipment.codAmount ?? 0));
+  }
+
+  submitCodUpdate(): void {
+    const target = this.codTarget();
+    const amount = Number(this.codNewAmount());
+    if (!target || amount <= 0) {
+      this.toast.warning('Veuillez saisir un montant COD strictement positif.');
+      return;
+    }
+    this.updatingCod.set(true);
+    this.shipmentService.updateCodAmount(target.id, amount).subscribe({
+      next: (updated) => {
+        this.updatingCod.set(false);
+        this.codTarget.set(null);
+        this.toast.success(`Montant COD de ${updated.trackingCode} mis à jour : ${updated.codAmount} MAD.`);
+        this.loadShipments();
+      },
+      error: (err) => {
+        this.updatingCod.set(false);
+        this.toast.error(err.error?.message || 'Modification COD impossible.');
+      }
+    });
+  }
+
+  openHistoryModal(shipment: ShipmentResponse): void {
+    this.historyTarget.set(shipment);
+    this.historyEntries.set([]);
+    this.loadingHistory.set(true);
+    this.shipmentService.getStatusHistory(shipment.id).subscribe({
+      next: (entries) => {
+        this.historyEntries.set(entries);
+        this.loadingHistory.set(false);
+      },
+      error: () => {
+        this.loadingHistory.set(false);
+        this.toast.error("Impossible de charger l'historique immuable.");
+      }
+    });
+  }
+
+  openRmaModal(shipment: ShipmentResponse): void {
+    this.rmaTarget.set(shipment);
+    this.rmaReason.set('');
+    this.existingReturns.set([]);
+    this.loadingReturns.set(true);
+    this.shipmentService.getReturnRequests(shipment.id).subscribe({
+      next: (list) => {
+        this.existingReturns.set(list);
+        this.loadingReturns.set(false);
+      },
+      error: () => {
+        this.loadingReturns.set(false);
+      }
+    });
+  }
+
+  submitRma(): void {
+    const target = this.rmaTarget();
+    const reason = this.rmaReason().trim();
+    if (!target || !reason) {
+      this.toast.warning('Veuillez préciser le motif du retour RMA.');
+      return;
+    }
+
+    this.submittingRma.set(true);
+    this.shipmentService.createReturnRequest(target.id, reason).subscribe({
+      next: (rma) => {
+        this.submittingRma.set(false);
+        this.rmaTarget.set(null);
+        this.toast.success(`Retour RMA créé : ${rma.returnTrackingCode}`);
+        this.loadShipments();
+        this.loadNotifications();
+      },
+      error: (err) => {
+        this.submittingRma.set(false);
+        this.toast.error(err.error?.message || 'Impossible de créer le retour RMA.');
+      }
+    });
+  }
+
+  openBulkImportModal(): void {
+    this.importReport.set(null);
+    this.selectedCsvFile.set(null);
+    this.bulkImportOpen.set(true);
+  }
+
+  downloadSampleCsv(): void {
+    const csv =
+      'clientId,originAddress,destinationAddress,priority,weightKg,lengthCm,widthCm,heightCm,fragile,paymentMode,codAmount\n' +
+      '1,Casablanca Maarif,Rabat Agdal,EXPRESS,3.5,40,30,20,false,COD,350.00\n' +
+      '1,Tanger Centre,Fes Ville Nouvelle,STANDARD,5.0,30,25,20,true,PREPAID,\n';
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'modele-expeditions-smartlogistics.csv';
+    a.click();
+    window.URL.revokeObjectURL(url);
+  }
+
+  onCsvSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this.selectedCsvFile.set(input.files?.[0] ?? null);
+  }
+
+  submitBulkImport(): void {
+    const file = this.selectedCsvFile();
+    if (!file) {
+      return;
+    }
+    this.importingCsv.set(true);
+    this.shipmentService.bulkImportCsv(file).subscribe({
+      next: (report) => {
+        this.importReport.set(report);
+        this.importingCsv.set(false);
+        this.toast.success(`${report.createdCount}/${report.totalRows} expédition(s) importée(s).`);
+        this.loadShipments();
+        this.loadNotifications();
+      },
+      error: (err) => {
+        this.toast.error(err.error?.message || "Erreur lors de l'import CSV.");
+        this.importingCsv.set(false);
       }
     });
   }
 
   totalWeight(shipment: ShipmentResponse): number {
+    if (shipment.totalBillableWeightKg !== null && shipment.totalBillableWeightKg !== undefined) {
+      return shipment.totalBillableWeightKg;
+    }
     return shipment.parcels.reduce((acc, p) => acc + p.weightKg, 0);
   }
 
-  statusBadgeClass(status: ShipmentStatus): string {
+  statusBadgeClass(status: ExtendedShipmentStatus): string {
     switch (status) {
       case 'CREATED':
         return 'bg-slate-100 text-slate-700';
       case 'ASSIGNED':
       case 'PICKED_UP':
-        return 'bg-blue-100 text-blue-700';
+        return 'bg-sky-100 text-sky-800';
       case 'IN_TRANSIT':
       case 'AT_HUB':
       case 'OUT_FOR_DELIVERY':
@@ -179,8 +439,12 @@ export class ShipmentListComponent implements OnInit {
         return 'bg-emerald-100 text-emerald-800';
       case 'DELAYED':
         return 'bg-orange-100 text-orange-800';
+      case 'FAILED':
+        return 'bg-rose-100 text-rose-800';
+      case 'RETURNED':
+        return 'bg-amber-100 text-amber-900';
       case 'CANCELLED':
-        return 'bg-red-100 text-red-700';
+        return 'bg-rose-100 text-rose-700';
     }
   }
 }

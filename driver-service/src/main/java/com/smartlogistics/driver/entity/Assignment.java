@@ -27,6 +27,12 @@ public class Assignment {
     @Column(name = "shipment_id", nullable = false)
     private Long shipmentId;
 
+    @Column(name = "idempotency_key", unique = true, length = 120)
+    private String idempotencyKey;
+
+    @Version
+    private Long version;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     @Builder.Default
@@ -34,6 +40,17 @@ public class Assignment {
 
     @Column(length = 500)
     private String notes;
+
+    @Column(name = "attempt_count", nullable = false)
+    @Builder.Default
+    private Integer attemptCount = 0;
+
+    @Column(name = "otp_hash", length = 120)
+    private String otpHash;
+
+    @Column(name = "otp_attempts", nullable = false)
+    @Builder.Default
+    private Integer otpAttempts = 0;
 
     @Column(name = "assigned_at", nullable = false, updatable = false)
     private Instant assignedAt;
@@ -48,6 +65,12 @@ public class Assignment {
         }
         if (this.status == null) {
             this.status = AssignmentStatus.ACTIVE;
+        }
+        if (this.attemptCount == null) {
+            this.attemptCount = 0;
+        }
+        if (this.otpAttempts == null) {
+            this.otpAttempts = 0;
         }
     }
 }

@@ -6,11 +6,12 @@ public record AuthResponse(
         String token,
         String refreshToken,
         long expiresIn,
+        Long userId,
         String email,
         String fullName,
         Role role
 ) {
-    public AuthResponse(String token, String email, String fullName, Role role) {
-        this(token, null, 0L, email, fullName, role);
+    public AuthResponse(String token, Long userId, String email, String fullName, Role role) {
+        this(token, null, 0L, userId, email, fullName, role);
     }
 }

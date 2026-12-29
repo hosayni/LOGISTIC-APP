@@ -31,6 +31,11 @@ export interface ShipmentTrackingSummary {
   etaSource?: string | null;
   lastGeofence?: string | null;
   geofenceInside?: boolean | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  positionRecordedAt?: string | null;
+  vehicleId?: number | null;
+  speedKmh?: number | null;
   delayed: boolean;
 }
 
@@ -54,13 +59,67 @@ export interface TrackingEventRequest {
 }
 
 export const TRACKING_STATUS_LABELS: Record<TrackingStatus, string> = {
-  CREATED: 'Cree',
-  ASSIGNED: 'Assigne',
-  PICKED_UP: 'Recupere',
+  CREATED: 'Créé',
+  ASSIGNED: 'Assigné',
+  PICKED_UP: 'Récupéré',
   IN_TRANSIT: 'En transit',
   AT_HUB: 'Au centre logistique',
   OUT_FOR_DELIVERY: 'En cours de livraison',
-  DELIVERED: 'Livre',
+  DELIVERED: 'Livré',
   DELAYED: 'En retard',
-  CANCELLED: 'Annule'
+  CANCELLED: 'Annulé'
 };
+
+export interface TelemetryRequest {
+  vehicleId: number;
+  shipmentId: number;
+  lat: number;
+  lng: number;
+  speedKmh: number;
+  recordedAt: string;
+}
+export interface GeofenceZone {
+  id: number;
+  name: string;
+  kind: 'WAREHOUSE' | 'DESTINATION';
+  shipmentId: number | null;
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+}
+export interface GpsPosition {
+  id: number;
+  shipmentId: number;
+  vehicleId: number;
+  latitude: number;
+  longitude: number;
+  speedKmh: number;
+  recordedAt: string;
+}
+
+export interface GpsSnapshot {
+  status: TrackingStatus;
+  vehicleId: number | null;
+  latitude: number | null;
+  longitude: number | null;
+  speedKmh: number | null;
+  positionRecordedAt: string | null;
+  estimatedArrival: string | null;
+  etaSource: string | null;
+  lastGeofence: string | null;
+  geofenceInside: boolean | null;
+  delayed: boolean;
+}
+
+export interface DemoShipment {
+  shipmentId: number;
+  vehicleId: number;
+  trackingCode: string;
+  route: { source: 'OSRM' | 'FALLBACK'; points: [number, number][] };
+  zones: GeofenceZone[];
+}
+
+export interface DemoOverview {
+  vehicleId: number;
+  summary: ShipmentTrackingSummary;
+}

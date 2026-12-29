@@ -25,6 +25,20 @@ spring:
       hibernate:
         format_sql: true
 
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 4
+          initial-interval: 1s
+          multiplier: 2
+
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
@@ -47,6 +61,9 @@ eureka:
       defaultZone: ${EUREKA_URI:http://localhost:8761/eureka/}
 
 management:
+  health:
+    rabbit:
+      enabled: ${TRACKING_SHIPMENT_SYNC_ENABLED:false}
   endpoints:
     web:
       exposure:
@@ -64,3 +81,12 @@ springdoc:
 app:
   jwt:
     secret: ${JWT_SECRET}
+
+tracking:
+  shipment:
+    sync:
+      enabled: ${TRACKING_SHIPMENT_SYNC_ENABLED:false}
+    url: ${TRACKING_SHIPMENT_URL:http://localhost:8082}
+  driver:
+    assignment-check: ${TRACKING_DRIVER_ASSIGNMENT_CHECK:false}
+    url: ${TRACKING_DRIVER_URL:http://localhost:8084}

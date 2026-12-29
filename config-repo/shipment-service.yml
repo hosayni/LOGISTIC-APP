@@ -32,6 +32,10 @@ spring:
           enabled: true
           initial-interval: 1000ms
           max-attempts: 3
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: true
 
 eureka:
   client:
@@ -46,13 +50,49 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,circuitbreakers
   endpoint:
     health:
       show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        registerHealthIndicator: true
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: 15s
+        failureRateThreshold: 50
+        ignoreExceptions:
+          - com.smartlogistics.shipment.exception.ClientValidationException
+    instances:
+      clientService:
+        baseConfig: default
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 3s
+        cancelRunningFuture: true
+    instances:
+      clientService:
+        baseConfig: default
 
 springdoc:
   api-docs:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
+
+minio:
+  enabled: ${MINIO_ENABLED:false}
+  url: ${MINIO_URL:http://localhost:9000}
+  access-key: ${MINIO_ROOT_USER:smartlogistics}
+  secret-key: ${MINIO_ROOT_PASSWORD:smartlogistics_pass}
+  bucket: ${MINIO_LABELS_BUCKET:labels}

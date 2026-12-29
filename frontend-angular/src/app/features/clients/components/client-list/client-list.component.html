@@ -1,102 +1,432 @@
 <div class="space-y-6">
-  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
-      <h2 class="text-2xl font-bold text-slate-900">Clients</h2>
-      <p class="text-sm text-slate-600">Gestion des comptes clients et carnets d'adresses</p>
+      <p class="text-xs font-bold uppercase tracking-wider text-emsi">CRM &amp; Conformité CNDP/RGPD</p>
+      <h2 class="mt-0.5 text-2xl font-bold text-slate-900">Clients &amp; Comptes B2B</h2>
+      <p class="text-sm text-slate-500">Gestion des clients, validation E.164, adresses vérifiées et plafonds de crédit B2B</p>
     </div>
-    <a
-      routerLink="/clients/new"
-      class="inline-flex items-center justify-center px-4 py-2.5 rounded-lg bg-emsi text-white text-sm font-semibold hover:bg-emsi-dark transition-colors"
+    <div class="flex flex-wrap items-center gap-2.5">
+      @if (activeTab() === 'clients') {
+        <button
+          type="button"
+          (click)="exportClientsCsv()"
+          class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+        >
+          Exporter CSV
+        </button>
+        <a
+          routerLink="/clients/new"
+          class="inline-flex items-center justify-center rounded-xl bg-emsi px-4 py-2.5 text-sm font-semibold text-white hover:bg-emsi-dark transition-colors"
+        >
+          + Nouveau client
+        </a>
+      } @else {
+        <button
+          type="button"
+          (click)="openCompanyModal()"
+          class="inline-flex items-center justify-center rounded-xl bg-emsi px-4 py-2.5 text-sm font-semibold text-white hover:bg-emsi-dark transition-colors cursor-pointer"
+        >
+          + Nouvelle entreprise B2B
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- Onglets Clients / Comptes B2B -->
+  <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+    <button
+      type="button"
+      (click)="switchTab('clients')"
+      class="rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer"
+      [class]="activeTab() === 'clients' ? 'bg-emsi text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
     >
-      + Nouveau client
-    </a>
+      Clients ({{ clients().length }})
+    </button>
+    <button
+      type="button"
+      (click)="switchTab('companies')"
+      class="rounded-lg px-4 py-2 text-sm font-semibold transition-colors cursor-pointer"
+      [class]="activeTab() === 'companies' ? 'bg-emsi text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
+    >
+      Comptes B2B ({{ companies().length }})
+    </button>
   </div>
 
-  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
-    <input
-      type="text"
-      [value]="searchTerm()"
-      (input)="onSearch($event)"
-      placeholder="Rechercher par nom, email ou téléphone..."
-      class="w-full sm:max-w-md px-3.5 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emsi focus:border-emsi"
-    />
-    <span class="text-xs font-medium text-slate-500">
-      {{ filteredClients().length }} client(s) actif(s)
-    </span>
-  </div>
+  @if (activeTab() === 'clients') {
+    <div class="flex flex-col items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row">
+      <input
+        type="text"
+        [value]="searchTerm()"
+        (input)="onSearch($event)"
+        placeholder="Rechercher par nom, email ou téléphone E.164..."
+        class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi sm:max-w-md"
+      />
+      <span class="text-xs font-medium text-slate-500">
+        {{ filteredClients().length }} client(s) actif(s)
+      </span>
+    </div>
 
-  @if (errorMessage()) {
-    <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700 flex items-center justify-between">
-      <span>{{ errorMessage() }}</span>
-      <button (click)="loadClients()" class="text-xs font-semibold underline cursor-pointer">
-        Réessayer
-      </button>
-    </div>
-  }
+    @if (errorMessage()) {
+      <div class="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+        <span>{{ errorMessage() }}</span>
+        <button type="button" (click)="loadClients()" class="text-xs font-semibold underline cursor-pointer">
+          Réessayer
+        </button>
+      </div>
+    }
 
-  @if (loading()) {
-    <div class="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-      Chargement des clients...
-    </div>
-  } @else if (filteredClients().length === 0) {
-    <div class="bg-white rounded-xl border border-slate-200 p-10 text-center">
-      <p class="text-slate-700 font-medium">Aucun client trouvé</p>
-      <p class="text-xs text-slate-500 mt-1">Créez un premier client pour alimenter le carnet.</p>
-    </div>
-  } @else {
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
-      <table class="w-full text-left border-collapse">
-        <thead>
-          <tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
-            <th class="px-5 py-3.5">Nom complet</th>
-            <th class="px-5 py-3.5">Email</th>
-            <th class="px-5 py-3.5">Téléphone</th>
-            <th class="px-5 py-3.5">Notifications</th>
-            <th class="px-5 py-3.5">Adresses</th>
-            <th class="px-5 py-3.5 text-right">Actions</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100 text-sm">
-          @for (client of filteredClients(); track client.id) {
-            <tr class="hover:bg-slate-50/70 transition-colors">
-              <td class="px-5 py-3.5 font-semibold text-slate-900">{{ client.fullName }}</td>
-              <td class="px-5 py-3.5 text-slate-600">{{ client.email }}</td>
-              <td class="px-5 py-3.5 text-slate-600">{{ client.phone }}</td>
-              <td class="px-5 py-3.5">
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emsi-soft text-emsi">
-                  {{ client.notificationPreference }}
-                </span>
-              </td>
-              <td class="px-5 py-3.5 text-slate-600">
-                {{ client.addresses?.length ?? 0 }}
-              </td>
-              <td class="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
-                <a
-                  [routerLink]="['/clients', client.id]"
-                  class="px-2.5 py-1 rounded text-xs font-semibold text-emsi bg-emsi-soft hover:bg-emsi hover:text-white transition-colors"
-                >
-                  Adresses
-                </a>
-                <a
-                  [routerLink]="['/clients', client.id, 'edit']"
-                  class="px-2.5 py-1 rounded text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors"
-                >
-                  Modifier
-                </a>
-                @if (isAdmin()) {
-                  <button
-                    type="button"
-                    (click)="deleteClient(client)"
-                    class="px-2.5 py-1 rounded text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 transition-colors cursor-pointer"
-                  >
-                    Désactiver
-                  </button>
-                }
-              </td>
+    @if (loadingClients()) {
+      <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm animate-pulse space-y-3">
+        @for (row of [1, 2, 3, 4]; track row) {
+          <div class="h-12 w-full rounded-lg bg-slate-100"></div>
+        }
+      </div>
+    } @else if (filteredClients().length === 0) {
+      <div class="rounded-xl border border-slate-200 bg-white p-10 text-center">
+        <p class="font-medium text-slate-700">Aucun client trouvé</p>
+        <p class="mt-1 text-xs text-slate-500">Créez un premier client pour alimenter le carnet.</p>
+      </div>
+    } @else {
+      <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+        <table class="w-full border-collapse text-left">
+          <thead>
+            <tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-600">
+              <th class="px-5 py-3.5">Client</th>
+              <th class="px-5 py-3.5">Téléphone (E.164)</th>
+              <th class="px-5 py-3.5">Compte B2B</th>
+              <th class="px-5 py-3.5">Consentement CNDP</th>
+              <th class="px-5 py-3.5">Adresses</th>
+              <th class="px-5 py-3.5 text-right">Actions</th>
             </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-sm">
+            @for (client of filteredClients(); track client.id) {
+              <tr class="transition-colors hover:bg-slate-50/70">
+                <td class="px-5 py-3.5">
+                  <p class="font-semibold text-slate-900">{{ client.fullName }}</p>
+                  <p class="text-xs text-slate-500">{{ client.email }}</p>
+                </td>
+                <td class="px-5 py-3.5">
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-mono text-xs text-slate-700">{{ client.phoneE164 || client.phone }}</span>
+                    @if (client.phoneCountryIso) {
+                      <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                        {{ client.phoneCountryIso }}
+                      </span>
+                    }
+                    @if (client.phoneVerified) {
+                      <span class="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700" title="Numéro vérifié">
+                        Vérifié
+                      </span>
+                    }
+                  </div>
+                </td>
+                <td class="px-5 py-3.5">
+                  @if (client.companyId) {
+                    <span class="inline-flex rounded-full bg-emsi-soft px-2.5 py-0.5 text-xs font-semibold text-emsi">
+                      {{ companyNameById().get(client.companyId) || ('B2B #' + client.companyId) }}
+                    </span>
+                  } @else {
+                    <span class="text-xs text-slate-400">Particulier</span>
+                  }
+                </td>
+                <td class="px-5 py-3.5">
+                  <span class="inline-flex rounded-full border border-emsi/20 bg-emsi-soft px-2.5 py-0.5 text-xs font-semibold text-emsi">
+                    {{ client.notificationPreference }}
+                  </span>
+                </td>
+                <td class="px-5 py-3.5 text-slate-600">
+                  {{ client.addresses?.length ?? 0 }}
+                </td>
+                <td class="whitespace-nowrap px-5 py-3.5 text-right space-x-2">
+                  <a
+                    [routerLink]="['/clients', client.id]"
+                    class="rounded-lg bg-emsi-soft px-2.5 py-1 text-xs font-semibold text-emsi transition-colors hover:bg-emsi hover:text-white"
+                  >
+                    Dossier
+                  </a>
+                  <a
+                    [routerLink]="['/clients', client.id, 'edit']"
+                    class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-200"
+                  >
+                    Modifier
+                  </a>
+                  @if (isAdmin()) {
+                    <button
+                      type="button"
+                      (click)="deleteClient(client)"
+                      class="rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 cursor-pointer"
+                    >
+                      Désactiver
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  } @else {
+    @if (companyError()) {
+      <div class="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+        <span>{{ companyError() }}</span>
+        <button type="button" (click)="loadCompanies()" class="text-xs font-semibold underline cursor-pointer">
+          Réessayer
+        </button>
+      </div>
+    }
+
+    @if (loadingCompanies()) {
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 animate-pulse">
+        @for (row of [1, 2]; track row) {
+          <div class="h-44 rounded-2xl border border-slate-200 bg-white p-6"></div>
+        }
+      </div>
+    } @else if (companies().length === 0) {
+      <div class="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+        <p class="font-semibold text-slate-700">Aucun compte entreprise B2B</p>
+        <p class="mt-1 text-xs text-slate-500">Ajoutez une entreprise avec son ICE à 15 chiffres et son plafond de crédit.</p>
+      </div>
+    } @else {
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        @for (company of companies(); track company.id) {
+          <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h3 class="text-lg font-bold text-slate-900">{{ company.legalName }}</h3>
+                <p class="mt-0.5 font-mono text-xs text-slate-500">
+                  ICE : {{ company.taxIdIce }}
+                  @if (company.vatNumber) {
+                    &nbsp;• TVA : {{ company.vatNumber }}
+                  }
+                </p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span
+                  class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                  [class]="company.creditCheckMode === 'BLOCK' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'"
+                >
+                  {{ company.creditCheckMode }}
+                </span>
+                <span
+                  class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                  [class]="company.status === 'ACTIVE' ? 'bg-emsi-soft text-emsi' : 'bg-slate-100 text-slate-600'"
+                >
+                  {{ company.status }}
+                </span>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-500">Encours / Plafond crédit</span>
+                <span class="font-semibold text-slate-900">
+                  {{ company.currentExposure | number: '1.2-2' }} / {{ company.creditLimit | number: '1.2-2' }} MAD
+                </span>
+              </div>
+              <div class="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  class="h-2.5 rounded-full transition-all"
+                  [class]="exposurePercent(company) >= 90 ? 'bg-rose-600' : exposurePercent(company) >= 70 ? 'bg-amber-500' : 'bg-emsi'"
+                  [style.width.%]="exposurePercent(company)"
+                ></div>
+              </div>
+              <p class="text-xs text-slate-500">
+                Disponible :
+                <strong class="text-slate-900">{{ company.availableCredit | number: '1.2-2' }} MAD</strong>
+              </p>
+            </div>
+
+            <div class="flex items-center justify-between border-t border-slate-100 pt-3">
+              <span class="text-[11px] text-slate-400">Version #{{ company.version }} • Audit Envers actif</span>
+              <button
+                type="button"
+                (click)="openCreditCheck(company)"
+                class="rounded-lg bg-emsi-soft px-3 py-1.5 text-xs font-semibold text-emsi transition-colors hover:bg-emsi hover:text-white cursor-pointer"
+              >
+                Vérifier crédit
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+    }
   }
 </div>
+
+<!-- Modale création entreprise B2B -->
+@if (companyModalOpen()) {
+  <div class="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/45 p-4" (click)="closeCompanyModal()">
+    <div class="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4" (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-lg font-bold text-slate-900">Nouvelle entreprise B2B</h3>
+        <button type="button" (click)="closeCompanyModal()" class="text-slate-400 hover:text-slate-700 cursor-pointer">✕</button>
+      </div>
+
+      <form [formGroup]="companyForm" (ngSubmit)="submitCompany()" class="space-y-3.5">
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-700">Raison sociale</label>
+          <input
+            type="text"
+            formControlName="legalName"
+            placeholder="Ex. Atlas Distribution SARL"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+          />
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">ICE (15 chiffres)</label>
+            <input
+              type="text"
+              maxlength="15"
+              formControlName="taxIdIce"
+              placeholder="001234567000089"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+            />
+            @if (companyForm.controls.taxIdIce.touched && companyForm.controls.taxIdIce.invalid) {
+              <p class="mt-1 text-xs text-rose-600">Exactement 15 chiffres requis.</p>
+            }
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">N° TVA (optionnel)</label>
+            <input
+              type="text"
+              formControlName="vatNumber"
+              placeholder="MA00123456"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+            />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Plafond crédit (MAD)</label>
+            <input
+              type="number"
+              min="0"
+              formControlName="creditLimit"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+            />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Encours initial (MAD)</label>
+            <input
+              type="number"
+              min="0"
+              formControlName="currentExposure"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+            />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Mode contrôle crédit</label>
+            <select
+              formControlName="creditCheckMode"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+            >
+              @for (m of creditCheckModes; track m) {
+                <option [value]="m">{{ m }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Statut</label>
+            <select
+              formControlName="status"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+            >
+              @for (s of companyStatuses; track s) {
+                <option [value]="s">{{ s }}</option>
+              }
+            </select>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2.5 border-t border-slate-100 pt-4">
+          <button
+            type="button"
+            (click)="closeCompanyModal()"
+            class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            Annuler
+          </button>
+          <button
+            type="submit"
+            [disabled]="savingCompany()"
+            class="rounded-xl bg-emsi px-4 py-2 text-sm font-semibold text-white hover:bg-emsi-dark disabled:opacity-60 cursor-pointer"
+          >
+            {{ savingCompany() ? 'Création...' : 'Créer le compte' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
+<!-- Modale contrôle crédit -->
+@if (creditModalCompany(); as comp) {
+  <div class="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/45 p-4" (click)="closeCreditCheck()">
+    <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4" (click)="$event.stopPropagation()">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Contrôle crédit avant expédition</h3>
+          <p class="text-xs text-slate-500">{{ comp.legalName }} (ICE {{ comp.taxIdIce }})</p>
+        </div>
+        <button type="button" (click)="closeCreditCheck()" class="text-slate-400 hover:text-slate-700 cursor-pointer">✕</button>
+      </div>
+
+      <form [formGroup]="creditForm" (ngSubmit)="submitCreditCheck()" class="space-y-3">
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-700">Montant demandé (MAD)</label>
+          <input
+            type="number"
+            min="0.01"
+            step="0.01"
+            formControlName="amount"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+          />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-700">Référence expédition (optionnel)</label>
+          <input
+            type="text"
+            formControlName="shipmentReference"
+            placeholder="SL-2026-001"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+          />
+        </div>
+        <button
+          type="submit"
+          [disabled]="checkingCredit()"
+          class="w-full rounded-xl bg-emsi py-2.5 text-sm font-semibold text-white hover:bg-emsi-dark disabled:opacity-60 cursor-pointer"
+        >
+          {{ checkingCredit() ? 'Vérification...' : 'Tester le plafond' }}
+        </button>
+      </form>
+
+      @if (creditResult(); as res) {
+        <div
+          class="rounded-xl border p-4 text-sm space-y-1.5"
+          [class]="
+            res.decision === 'APPROVED'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : res.decision === 'APPROVED_WITH_WARNING'
+                ? 'border-amber-200 bg-amber-50 text-amber-900'
+                : 'border-rose-200 bg-rose-50 text-rose-900'
+          "
+        >
+          <p class="font-bold">{{ res.decision }}</p>
+          <p class="text-xs">{{ res.message }}</p>
+          <p class="text-xs pt-1">
+            Encours projeté : <strong>{{ res.projectedExposure | number: '1.2-2' }} MAD</strong> /
+            {{ res.creditLimit | number: '1.2-2' }} MAD
+          </p>
+        </div>
+      }
+    </div>
+  </div>
+}

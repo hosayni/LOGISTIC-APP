@@ -25,10 +25,14 @@ public class TelemetryService {
     private final ShipmentTrackingSummaryRepository summaries;
     private final Validator validator;
     private final GeofenceService geofences;
+    private final com.smartlogistics.tracking.repository.GpsPositionRepository positions;
 
     public void publish(TelemetryRequest request) {
-        if (!summaries.existsById(request.shipmentId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found");
+        var summary = summaries.findById(request.shipmentId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found"));
+        if (summary.getCurrentStatus() == com.smartlogistics.tracking.entity.TrackingStatus.DELIVERED
+                || summary.getCurrentStatus() == com.smartlogistics.tracking.entity.TrackingStatus.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tracking is closed for this shipment");
         }
         try {
             kafka.send(TOPIC, request.vehicleId().toString(), mapper.writeValueAsString(request))
@@ -48,8 +52,13 @@ public class TelemetryService {
         if (!validator.validate(request).isEmpty() || !request.vehicleId().toString().equals(key)) {
             return;
         }
+        request = new TelemetryRequest(request.vehicleId(), request.shipmentId(), request.lat(), request.lng(), request.speedKmh(), request.recordedAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         if (summaries.updatePosition(request.shipmentId(), request.vehicleId(), request.lat(), request.lng(),
                 request.speedKmh(), request.recordedAt()) > 0) {
+            positions.save(com.smartlogistics.tracking.entity.GpsPosition.builder()
+                    .shipmentId(request.shipmentId()).vehicleId(request.vehicleId())
+                    .latitude(request.lat()).longitude(request.lng()).speedKmh(request.speedKmh())
+                    .recordedAt(request.recordedAt()).build());
             geofences.accept(request);
         }
     }

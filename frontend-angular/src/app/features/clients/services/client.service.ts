@@ -1,8 +1,20 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
-import { Address, AddressRequest, Client, ClientRequest } from '../models/client.model';
+import {
+  Address,
+  AddressRequest,
+  AddressValidationRequest,
+  AddressValidationResponse,
+  Client,
+  ClientRequest,
+  CompanyAccount,
+  CompanyAccountRequest,
+  CompanyAccountStatus,
+  CreditCheckRequest,
+  CreditCheckResponse
+} from '../models/client.model';
 
 @Injectable({
   providedIn: 'root'
@@ -10,6 +22,7 @@ import { Address, AddressRequest, Client, ClientRequest } from '../models/client
 export class ClientService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/clients`;
+  private readonly companiesUrl = `${environment.apiUrl}/companies`;
 
   getAll(): Observable<Client[]> {
     return this.http.get<Client[]>(this.baseUrl);
@@ -37,5 +50,29 @@ export class ClientService {
 
   addAddress(clientId: number, payload: AddressRequest): Observable<Address> {
     return this.http.post<Address>(`${this.baseUrl}/${clientId}/addresses`, payload);
+  }
+
+  validateAddress(payload: AddressValidationRequest): Observable<AddressValidationResponse> {
+    return this.http.post<AddressValidationResponse>(`${this.baseUrl}/addresses/validate`, payload);
+  }
+
+  getCompanies(status?: CompanyAccountStatus | ''): Observable<CompanyAccount[]> {
+    let params = new HttpParams();
+    if (status) {
+      params = params.set('status', status);
+    }
+    return this.http.get<CompanyAccount[]>(this.companiesUrl, { params });
+  }
+
+  getCompanyById(id: number): Observable<CompanyAccount> {
+    return this.http.get<CompanyAccount>(`${this.companiesUrl}/${id}`);
+  }
+
+  createCompany(payload: CompanyAccountRequest): Observable<CompanyAccount> {
+    return this.http.post<CompanyAccount>(this.companiesUrl, payload);
+  }
+
+  checkCompanyCredit(id: number, payload: CreditCheckRequest): Observable<CreditCheckResponse> {
+    return this.http.post<CreditCheckResponse>(`${this.companiesUrl}/${id}/credit-check`, payload);
   }
 }
