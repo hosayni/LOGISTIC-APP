@@ -151,14 +151,14 @@
     </form>
     @if (capacityFilterActive()) {
       <p class="text-xs text-emerald-700 font-medium mt-2">
-        Filtre actif : seuls les véhicules <span class="font-bold">AVAILABLE</span> répondant aux contraintes de capacité sont affichés (jamais ceux en MAINTENANCE).
+        Filtre actif : seuls les véhicules <span class="font-bold">Disponibles</span> répondant aux contraintes de capacité sont affichés (jamais ceux en maintenance).
       </p>
     }
   </div>
 
   <!-- Tableau des véhicules + Carnet de maintenance -->
-  <div class="grid grid-cols-1 gap-6" [class.lg:grid-cols-3]="selectedVehicle()">
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden" [class.lg:col-span-2]="selectedVehicle()">
+  <div class="grid grid-cols-1 gap-6" [class.2xl:grid-cols-3]="selectedVehicle()">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden" [class.2xl:col-span-2]="selectedVehicle()">
       @if (loading()) {
         <div class="p-10 text-center text-sm text-slate-500">Chargement de la flotte...</div>
       } @else if (vehicles().length === 0) {
@@ -199,7 +199,7 @@
                       <select
                         [value]="vehicle.status"
                         (change)="changeStatus(vehicle, $event)"
-                        class="rounded-full border px-2.5 py-1 text-xs font-semibold cursor-pointer focus:outline-none"
+                        class="h-9 whitespace-nowrap rounded-full border px-2.5 text-xs font-semibold cursor-pointer focus:outline-none"
                         [class]="statusBadgeClass(vehicle.status)"
                       >
                         @for (st of vehicleStatuses; track st) {
@@ -292,7 +292,7 @@
         <!-- ONGLET 1 : Maintenance -->
         @if (activeTab() === 'maintenance') {
           <p class="text-xs text-slate-500">
-            Coût total maintenance : <span class="font-bold text-slate-800">{{ totalMaintenanceCost() | number:'1.2-2' }} DH</span>
+            Coût total maintenance : <span class="font-bold text-slate-800">{{ totalMaintenanceCost() | number:'1.2-2' }} MAD</span>
           </p>
 
           @if (isAdmin()) {
@@ -309,7 +309,7 @@
                           class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"></textarea>
               </div>
               <div>
-                <label class="block text-xs text-slate-600 mb-1">Coût (DH) *</label>
+                <label class="block text-xs text-slate-600 mb-1">Coût (MAD) *</label>
                 <input formControlName="cost" type="number" min="0" step="0.01"
                        class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm" />
               </div>
@@ -330,7 +330,7 @@
                 <div class="rounded-xl border border-slate-200 p-3 text-xs space-y-1">
                   <div class="flex items-center justify-between">
                     <span class="font-semibold text-slate-700">{{ log.date | date:'dd/MM/yyyy' }}</span>
-                    <span class="font-bold text-slate-900">{{ log.cost | number:'1.2-2' }} DH</span>
+                    <span class="font-bold text-slate-900">{{ log.cost | number:'1.2-2' }} MAD</span>
                   </div>
                   <p class="text-slate-600">{{ log.description }}</p>
                 </div>
@@ -522,12 +522,12 @@
             <div class="grid grid-cols-2 gap-2 text-xs">
               <div class="rounded-xl border border-indigo-200 bg-indigo-50 p-2.5">
                 <p class="text-[11px] text-indigo-700">Coût total (TCO)</p>
-                <p class="text-sm font-bold text-indigo-950">{{ metrics.totalCost | number:'1.2-2' }} DH</p>
+                <p class="text-sm font-bold text-indigo-950">{{ metrics.totalCost | number:'1.2-2' }} MAD</p>
               </div>
               <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
                 <p class="text-[11px] text-slate-600">Coût / km</p>
                 <p class="text-sm font-bold text-slate-900">
-                  {{ metrics.costPerKm !== null ? ((metrics.costPerKm | number:'1.2-4') + ' DH/km') : 'N/A' }}
+                  {{ metrics.costPerKm !== null ? ((metrics.costPerKm | number:'1.2-4') + ' MAD/km') : 'N/A' }}
                 </p>
               </div>
               <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
@@ -539,7 +539,7 @@
               <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
                 <p class="text-[11px] text-slate-600">Carburant / Maint.</p>
                 <p class="text-xs font-bold text-slate-800">
-                  {{ metrics.totalFuelCost | number:'1.0-0' }} / {{ metrics.totalMaintenanceCost | number:'1.0-0' }} DH
+                  {{ metrics.totalFuelCost | number:'1.0-0' }} / {{ metrics.totalMaintenanceCost | number:'1.0-0' }} MAD
                 </p>
               </div>
             </div>
@@ -561,7 +561,7 @@
                 <input formControlName="liters" type="number" min="0.01" step="0.01" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs" />
               </div>
               <div>
-                <label class="block text-[11px] text-slate-500">Coût total (DH)</label>
+                <label class="block text-[11px] text-slate-500">Coût total (MAD)</label>
                 <input formControlName="totalCost" type="number" min="0" step="0.01" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs" />
               </div>
             </div>
@@ -587,7 +587,7 @@
                     <p class="font-semibold text-slate-800">{{ fuel.filledAt | date:'dd/MM/yyyy' }} &bull; {{ fuel.odometerKm | number:'1.0-0' }} km</p>
                     <p class="text-[11px] text-slate-500">{{ fuel.liters | number:'1.2-2' }} L {{ fuel.fullTankFlag ? '(Plein complet)' : '(Partiel)' }}</p>
                   </div>
-                  <span class="font-bold text-slate-900">{{ fuel.totalCost | number:'1.2-2' }} DH</span>
+                  <span class="font-bold text-slate-900">{{ fuel.totalCost | number:'1.2-2' }} MAD</span>
                 </div>
               }
             }

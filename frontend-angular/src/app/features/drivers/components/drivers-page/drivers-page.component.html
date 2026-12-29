@@ -266,9 +266,9 @@
                       <span class="text-xs font-semibold text-slate-600">{{ driver.licenseClasses || driver.licenseCategory }}</span>
                     </div>
                     @if (driver.licenseExpired) {
-                      <span class="inline-block text-[11px] font-semibold text-rose-600 mt-1">Expiré le {{ driver.licenseExpiryDate }}</span>
+                      <span class="inline-block text-[11px] font-semibold text-rose-600 mt-1">Expiré le {{ driver.licenseExpiryDate | date:'dd/MM/yyyy' }}</span>
                     } @else if (driver.licenseExpiryDate) {
-                      <span class="inline-block text-[11px] text-emerald-700 mt-1">Valide jusqu'au {{ driver.licenseExpiryDate }}</span>
+                      <span class="inline-block text-[11px] text-emerald-700 mt-1">Valide jusqu'au {{ driver.licenseExpiryDate | date:'dd/MM/yyyy' }}</span>
                     }
                   </td>
                   <td class="px-5 py-4 w-40">
@@ -537,7 +537,7 @@
                   <tr class="hover:bg-slate-50/60">
                     <td class="px-5 py-4">
                       <p class="font-semibold text-slate-900">#{{ item.id }} @if (item.routePlanId) { &middot; Tourn&eacute;e #{{ item.routePlanId }} } · Exp&eacute;dition #{{ item.shipmentId }}</p>
-                      <p class="text-xs text-slate-400">{{ item.assignedAt | date:'short' }} · Véhicule #{{ item.vehicleId }}</p>
+                      <p class="text-xs text-slate-400">{{ item.assignedAt | date:'dd/MM/yyyy HH:mm' }} · Véhicule #{{ item.vehicleId }}</p>
                     </td>
                     <td class="px-5 py-4 text-slate-700 font-medium">{{ driverLabel(item.driverId) }}</td>
                     <td class="px-5 py-4">
@@ -1034,7 +1034,7 @@
                   </div>
                   <div class="text-right text-xs text-slate-500 shrink-0">
                     @if (stop.plannedArrival) {
-                      <span class="font-semibold text-slate-800">{{ stop.plannedArrival | date:'shortTime' }}</span>
+                      <span class="font-semibold text-slate-800">{{ stop.plannedArrival | date:'HH:mm' }}</span>
                     }
                     <a routerLink="/tracking" class="block text-emsi font-semibold hover:underline">Suivre</a>
                   </div>

@@ -55,7 +55,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <span class="rounded-full bg-emsi-soft px-3 py-1 text-xs font-semibold text-emsi">
-            CNDP/RGPD : {{ current.notificationPreference }}
+            CNDP/RGPD : {{ notificationLabel(current.notificationPreference) }}
           </span>
           @if (current.phoneVerified) {
             <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
@@ -125,7 +125,7 @@
               @if (comp.vatNumber) {
                 • TVA : {{ comp.vatNumber }}
               }
-              • Mode : {{ comp.creditCheckMode }}
+              • Mode : {{ creditModeLabel(comp.creditCheckMode) }}
             </p>
           </div>
           <div class="flex items-center gap-3">
@@ -193,7 +193,7 @@
                         : 'inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800'
                     "
                   >
-                    {{ addr.type }}
+                    {{ addressTypeLabel(addr.type) }}
                   </span>
                   @if (addr.validationStatus) {
                     <span
@@ -206,7 +206,7 @@
                             : 'bg-slate-100 text-slate-600'
                       "
                     >
-                      {{ addr.validationStatus }}
+                      {{ validationStatusLabel(addr.validationStatus) }}
                     </span>
                   }
                   @if (addr.pudoCode) {

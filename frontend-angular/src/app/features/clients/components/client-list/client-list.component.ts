@@ -295,4 +295,26 @@ export class ClientListComponent implements OnInit {
     }
     return Math.min(100, Math.round((company.currentExposure / company.creditLimit) * 100));
   }
+
+  notificationLabel(pref: string): string {
+    switch (pref) {
+      case 'EMAIL': return 'Email';
+      case 'SMS': return 'SMS';
+      case 'BOTH': return 'Email & SMS';
+      default: return pref;
+    }
+  }
+
+  creditModeLabel(mode: string): string {
+    return mode === 'BLOCK' ? 'Blocage' : mode === 'WARN' ? 'Avertissement' : mode;
+  }
+
+  companyStatusLabel(status: string): string {
+    switch (status) {
+      case 'ACTIVE': return 'Actif';
+      case 'SUSPENDED': return 'Suspendu';
+      case 'CLOSED': return 'Fermé';
+      default: return status;
+    }
+  }
 }

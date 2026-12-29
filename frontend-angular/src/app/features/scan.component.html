@@ -116,7 +116,7 @@
         <p class="eyebrow">Journal de session</p>
         <h2 id="scan-history-title">Scans enregistrés</h2>
       </div>
-      <span class="scan-event-count">{{ events().length }} événement(s)</span>
+      <span class="scan-event-count">{{ events().length }} {{ events().length > 1 ? 'événements' : 'événement' }}</span>
     </div>
 
     @if (events().length === 0) {

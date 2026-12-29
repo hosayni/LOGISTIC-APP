@@ -2,7 +2,7 @@
   <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
       <p class="text-xs font-bold uppercase tracking-wider text-emsi">CRM &amp; Conformité CNDP/RGPD</p>
-      <h2 class="mt-0.5 text-2xl font-bold text-slate-900">Clients &amp; Comptes B2B</h2>
+      <h1 class="mt-0.5 text-2xl font-bold text-slate-900">Clients &amp; Comptes B2B</h1>
       <p class="text-sm text-slate-500">Gestion des clients, validation E.164, adresses vérifiées et plafonds de crédit B2B</p>
     </div>
     <div class="flex flex-wrap items-center gap-2.5">
@@ -62,7 +62,7 @@
         class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi sm:max-w-md"
       />
       <span class="text-xs font-medium text-slate-500">
-        {{ filteredClients().length }} client(s) actif(s)
+        {{ filteredClients().length }} {{ filteredClients().length > 1 ? 'clients actifs' : 'client actif' }}
       </span>
     </div>
 
@@ -91,22 +91,22 @@
         <table class="w-full border-collapse text-left">
           <thead>
             <tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-600">
-              <th class="px-3.5 py-3">Client</th>
-              <th class="px-3.5 py-3 whitespace-nowrap">Téléphone (E.164)</th>
-              <th class="px-3.5 py-3 whitespace-nowrap">Compte B2B</th>
-              <th class="px-3.5 py-3 whitespace-nowrap">CNDP</th>
-              <th class="px-3.5 py-3 whitespace-nowrap">Adr.</th>
-              <th class="px-3.5 py-3 text-right whitespace-nowrap">Actions</th>
+              <th class="px-3 py-2.5">Client</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">Téléphone (E.164)</th>
+              <th class="hidden lg:table-cell px-3 py-2.5 whitespace-nowrap">Compte B2B</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">CNDP</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">Adr.</th>
+              <th class="px-3 py-2.5 text-right whitespace-nowrap">Actions</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 text-sm">
             @for (client of filteredClients(); track client.id) {
               <tr class="transition-colors hover:bg-slate-50/70">
-                <td class="px-3.5 py-3">
+                <td class="px-3 py-2.5">
                   <p class="font-semibold text-slate-900">{{ client.fullName }}</p>
                   <p class="text-xs text-slate-500">{{ client.email }}</p>
                 </td>
-                <td class="px-3.5 py-3 whitespace-nowrap">
+                <td class="px-3 py-2.5 whitespace-nowrap">
                   <div class="flex items-center gap-1.5">
                     <span class="font-mono text-xs text-slate-700">{{ client.phoneE164 || client.phone }}</span>
                     @if (client.phoneCountryIso) {
@@ -121,7 +121,7 @@
                     }
                   </div>
                 </td>
-                <td class="px-3.5 py-3 whitespace-nowrap">
+                <td class="hidden lg:table-cell px-3 py-2.5 whitespace-nowrap">
                   @if (client.companyId) {
                     <span class="inline-flex whitespace-nowrap rounded-full bg-emsi-soft px-2.5 py-0.5 text-xs font-semibold text-emsi">
                       {{ companyNameById().get(client.companyId) || ('B2B #' + client.companyId) }}
@@ -130,36 +130,38 @@
                     <span class="text-xs text-slate-400">Particulier</span>
                   }
                 </td>
-                <td class="px-3.5 py-3 whitespace-nowrap">
+                <td class="px-3 py-2.5 whitespace-nowrap">
                   <span class="inline-flex whitespace-nowrap rounded-full border border-emsi/20 bg-emsi-soft px-2.5 py-0.5 text-xs font-semibold text-emsi">
-                    {{ client.notificationPreference }}
+                    {{ notificationLabel(client.notificationPreference) }}
                   </span>
                 </td>
-                <td class="px-3.5 py-3 text-slate-600 whitespace-nowrap">
+                <td class="px-3 py-2.5 text-slate-600 whitespace-nowrap">
                   {{ client.addresses?.length ?? 0 }}
                 </td>
-                <td class="whitespace-nowrap px-3.5 py-3 text-right space-x-1.5">
-                  <a
-                    [routerLink]="['/clients', client.id]"
-                    class="rounded-lg bg-emsi-soft px-2.5 py-1 text-xs font-semibold text-emsi transition-colors hover:bg-emsi hover:text-white"
-                  >
-                    Dossier
-                  </a>
-                  <a
-                    [routerLink]="['/clients', client.id, 'edit']"
-                    class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-200"
-                  >
-                    Modifier
-                  </a>
-                  @if (isAdmin()) {
-                    <button
-                      type="button"
-                      (click)="deleteClient(client)"
-                      class="rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 cursor-pointer"
+                <td class="px-3 py-2.5 text-right">
+                  <div class="flex flex-wrap justify-end gap-1">
+                    <a
+                      [routerLink]="['/clients', client.id]"
+                      class="rounded-lg bg-emsi-soft px-2.5 py-1 text-xs font-semibold text-emsi transition-colors hover:bg-emsi hover:text-white"
                     >
-                      Désactiver
-                    </button>
-                  }
+                      Dossier
+                    </a>
+                    <a
+                      [routerLink]="['/clients', client.id, 'edit']"
+                      class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-200"
+                    >
+                      Modifier
+                    </a>
+                    @if (isAdmin()) {
+                      <button
+                        type="button"
+                        (click)="deleteClient(client)"
+                        class="rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 cursor-pointer"
+                      >
+                        Désactiver
+                      </button>
+                    }
+                  </div>
                 </td>
               </tr>
             }
@@ -207,13 +209,13 @@
                   class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                   [class]="company.creditCheckMode === 'BLOCK' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'"
                 >
-                  {{ company.creditCheckMode }}
+                  {{ creditModeLabel(company.creditCheckMode) }}
                 </span>
                 <span
                   class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                   [class]="company.status === 'ACTIVE' ? 'bg-emsi-soft text-emsi' : 'bg-slate-100 text-slate-600'"
                 >
-                  {{ company.status }}
+                  {{ companyStatusLabel(company.status) }}
                 </span>
               </div>
             </div>
@@ -239,7 +241,7 @@
             </div>
 
             <div class="flex items-center justify-between border-t border-slate-100 pt-3">
-              <span class="text-[11px] text-slate-400">Version #{{ company.version }} • Audit Envers actif</span>
+              <span class="text-[11px] text-slate-400">Version #{{ company.version }} • Historique audité</span>
               <button
                 type="button"
                 (click)="openCreditCheck(company)"

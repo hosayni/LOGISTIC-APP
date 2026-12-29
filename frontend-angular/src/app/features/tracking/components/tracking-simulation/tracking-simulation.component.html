@@ -110,7 +110,7 @@
         <div class="section-heading"><span class="metric-icon green"><app-tracking-icon name="history" /></span><div><h3>Journal de livraison</h3><p>{{ timeline().length }} {{ timeline().length > 1 ? 'événements enregistrés' : 'événement enregistré' }}</p></div></div>
         <ol class="delivery-timeline">
           @for (event of timeline(); track event.id; let last = $last) {
-            <li [class.current]="last"><span class="timeline-icon"><app-tracking-icon [name]="event.status === 'DELIVERED' ? 'check' : 'truck'" /></span><div><strong>{{ labels[event.status] }}</strong><p>{{ event.location }}</p><time>{{ event.timestamp | date:'dd MMM · HH:mm:ss' }}</time></div></li>
+            <li [class.current]="last"><span class="timeline-icon"><app-tracking-icon [name]="event.status === 'DELIVERED' ? 'check' : 'truck'" /></span><div><strong>{{ labels[event.status] }}</strong><p>{{ event.location }}</p><time>{{ event.timestamp | date:'dd/MM · HH:mm:ss' }}</time></div></li>
           } @empty { <li class="timeline-empty">Aucun événement disponible.</li> }
         </ol>
       </section>

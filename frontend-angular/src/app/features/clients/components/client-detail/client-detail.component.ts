@@ -223,4 +223,31 @@ export class ClientDetailComponent implements OnInit {
     }
     return Math.min(100, Math.round((comp.currentExposure / comp.creditLimit) * 100));
   }
+
+  notificationLabel(pref: string): string {
+    switch (pref) {
+      case 'EMAIL': return 'Email';
+      case 'SMS': return 'SMS';
+      case 'BOTH': return 'Email & SMS';
+      default: return pref;
+    }
+  }
+
+  creditModeLabel(mode: string): string {
+    return mode === 'BLOCK' ? 'Blocage' : mode === 'WARN' ? 'Avertissement' : mode;
+  }
+
+  addressTypeLabel(type: string): string {
+    return type === 'SHIPPING' ? 'Livraison' : type === 'BILLING' ? 'Facturation' : type;
+  }
+
+  validationStatusLabel(status: string): string {
+    switch (status) {
+      case 'VERIFIED': return 'Vérifiée';
+      case 'WARNING': return 'À vérifier';
+      case 'INVALID': return 'Invalide';
+      case 'PENDING': return 'En attente';
+      default: return status;
+    }
+  }
 }

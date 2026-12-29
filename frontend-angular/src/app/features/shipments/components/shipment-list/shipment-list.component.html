@@ -3,12 +3,12 @@
   <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
       <p class="text-xs font-bold uppercase tracking-wider text-emsi">Pilotage des expéditions</p>
-      <h2 class="mt-0.5 text-2xl font-bold text-slate-900">Expéditions &amp; Colis</h2>
+      <h1 class="mt-0.5 text-2xl font-bold text-slate-900">Expéditions &amp; Colis</h1>
       <p class="text-sm text-slate-500">
         @if (isAdmin()) {
           Création, étiquettes PDF/ZPL, paiement à la livraison, retours et import CSV
         } @else if (canCreateShipment()) {
-          Création, suivi, étiquettes PDF/ZPL et demandes de retour
+          Création, suivi et étiquettes PDF/ZPL
         } @else {
           Vos livraisons assignées, étiquettes et suivi en cours
         }
@@ -34,7 +34,7 @@
       @if (canCreateShipment()) {
         <a
           routerLink="/shipments/new"
-          class="inline-flex items-center justify-center rounded-xl bg-emsi px-4 py-2.5 text-sm font-semibold text-white hover:bg-emsi-dark transition-colors"
+          class="inline-flex items-center justify-center whitespace-nowrap rounded-xl bg-emsi px-4 py-2.5 text-sm font-semibold text-white hover:bg-emsi-dark transition-colors"
         >
           + Nouvelle expédition
         </a>
@@ -128,7 +128,7 @@
         >
           <option value="">Tous paiements</option>
           <option value="COD">COD uniquement</option>
-          <option value="PREPAID">PREPAID uniquement</option>
+          <option value="PREPAID">Prépayé uniquement</option>
         </select>
         <button
           type="button"
@@ -146,7 +146,7 @@
         </button>
       </div>
       <span class="whitespace-nowrap text-xs font-medium text-slate-500">
-        {{ filteredShipments().length }} affichée(s)
+        {{ filteredShipments().length }} {{ filteredShipments().length > 1 ? 'affichées' : 'affichée' }}
       </span>
     </div>
 
@@ -200,20 +200,20 @@
         <table class="w-full border-collapse text-left">
           <thead>
             <tr class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-600">
-              <th class="px-4 py-3.5">Code Suivi</th>
-              <th class="px-4 py-3.5">Client</th>
-              <th class="px-4 py-3.5">Trajet</th>
-              <th class="px-4 py-3.5">Paiement</th>
-              <th class="px-4 py-3.5">Poids fact.</th>
-              <th class="px-4 py-3.5">Statut</th>
-              <th class="px-4 py-3.5">Livraison est.</th>
-              <th class="px-4 py-3.5 text-right">Actions</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">Code Suivi</th>
+              <th class="hidden xl:table-cell px-3 py-2.5 whitespace-nowrap">Client</th>
+              <th class="px-3 py-2.5">Trajet</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">Paiement</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">Poids fact.</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">Statut</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">Livraison est.</th>
+              <th class="px-3 py-2.5 text-right whitespace-nowrap">Actions</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 text-sm">
             @for (shipment of filteredShipments(); track shipment.id) {
               <tr class="hover:bg-slate-50/70 transition-colors">
-                <td class="px-4 py-3.5">
+                <td class="px-3 py-2.5">
                   <div class="font-mono font-semibold text-emsi whitespace-nowrap">{{ shipment.trackingCode }}</div>
                   <span
                     class="mt-0.5 inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold"
@@ -223,43 +223,44 @@
                         : 'bg-slate-100 text-slate-700'
                     "
                   >
-                    {{ shipment.priority }}
+                    {{ shipment.priority === 'EXPRESS' ? 'Express' : 'Standard' }}
                   </span>
                 </td>
-                <td class="px-4 py-3.5 text-slate-700">#{{ shipment.clientId }}</td>
-                <td class="max-w-xs px-4 py-3.5 text-slate-600">
+                <td class="hidden xl:table-cell px-3 py-2.5 text-slate-700 whitespace-nowrap">#{{ shipment.clientId }}</td>
+                <td class="max-w-[200px] px-3 py-2.5 text-slate-600">
                   <div class="truncate font-medium text-slate-800">{{ shipment.originAddress }}</div>
                   <div class="truncate text-xs text-slate-500">&rarr; {{ shipment.destinationAddress }}</div>
                 </td>
-                <td class="px-4 py-3.5 text-xs">
+                <td class="px-3 py-2.5 text-xs">
                   @if (shipment.paymentMode === 'COD') {
                     <span class="inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-800">
                       COD {{ shipment.codAmount | number: '1.2-2' }} MAD
                     </span>
                   } @else {
                     <span class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-600">
-                      PREPAID
+                      Prépayé
                     </span>
                   }
                 </td>
-                <td class="px-4 py-3.5 text-xs text-slate-600">
+                <td class="px-3 py-2.5 text-xs text-slate-600">
                   @for (p of shipment.parcels; track p.id) {
                     @if (p.anomaly) { <div class="text-red-700">PCL-{{ p.id }} · {{ p.anomaly }}</div> }
                   }
                   {{ shipment.parcels.length }} colis ({{ totalWeight(shipment) | number: '1.1-2' }} kg)
                 </td>
-                <td class="px-4 py-3.5">
+                <td class="px-3 py-2.5">
                   <span
-                    class="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                    class="inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold"
                     [ngClass]="statusBadgeClass(shipment.status)"
                   >
                     {{ statusLabel(shipment.status) }}
                   </span>
                 </td>
-                <td class="px-4 py-3.5 text-xs text-slate-600">
+                <td class="px-3 py-2.5 text-xs text-slate-600 whitespace-nowrap">
                   {{ shipment.estimatedDelivery | date: 'dd/MM/yyyy' }}
                 </td>
-                <td class="px-4 py-3.5 text-right space-x-1.5 whitespace-nowrap">
+                <td class="px-3 py-2.5 text-right">
+                  <div class="flex flex-wrap justify-end gap-1">
                   <button
                     type="button"
                     (click)="printLabel(shipment)"
@@ -343,6 +344,7 @@
                       Annuler
                     </button>
                   }
+                  </div>
                 </td>
               </tr>
             }

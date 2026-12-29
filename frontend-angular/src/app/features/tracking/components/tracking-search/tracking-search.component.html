@@ -38,7 +38,7 @@
         <app-tracking-map [latitude]="item.currentStatus === 'DELIVERED' || item.currentStatus === 'CANCELLED' ? null : item.latitude" [longitude]="item.currentStatus === 'DELIVERED' || item.currentStatus === 'CANCELLED' ? null : item.longitude" [speed]="item.speedKmh" [recordedAt]="item.positionRecordedAt" [history]="gpsHistory()" />
         @if (item.estimatedArrival || item.lastGeofence) {
           <div class="surface route-details">
-            @if (item.estimatedArrival) { <div><span><app-tracking-icon name="clock" /> ETA dynamique · {{ item.etaSource }}</span><strong>{{ item.estimatedArrival | date:'medium' }}</strong></div> }
+            @if (item.estimatedArrival) { <div><span><app-tracking-icon name="clock" /> ETA dynamique · {{ item.etaSource }}</span><strong>{{ item.estimatedArrival | date:'dd/MM/yyyy HH:mm' }}</strong></div> }
             @if (item.lastGeofence) { <div><span><app-tracking-icon name="pin" /> Géofence · {{ item.geofenceInside ? 'Entrée' : 'Sortie' }}</span><strong>{{ item.lastGeofence }}</strong></div> }
           </div>
         }
@@ -49,7 +49,7 @@
         }
       </div>
       <section class="surface history-panel">
-        <div class="history-heading"><span class="icon-tile"><app-tracking-icon name="history" /></span><div><h2>Historique du colis</h2><p>{{ events().length }} événement(s) enregistré(s)</p></div></div>
+        <div class="history-heading"><span class="icon-tile"><app-tracking-icon name="history" /></span><div><h2>Historique du colis</h2><p>{{ events().length }} {{ events().length > 1 ? 'événements enregistrés' : 'événement enregistré' }}</p></div></div>
         <ol class="timeline">
           @for (event of events(); track event.id; let last = $last) {
             <li class="timeline-item" [class.current]="last"><span class="timeline-marker"><app-tracking-icon [name]="event.status === 'DELIVERED' ? 'check' : 'truck'" /></span><div><h3>{{ statusLabels[event.status] }}</h3><p class="location"><app-tracking-icon name="pin" /> {{ event.location }}</p><time>{{ event.timestamp | date:'dd/MM/yyyy HH:mm' }}</time>@if (event.comment) { <p class="comment">{{ event.comment }}</p> }</div></li>

@@ -2,7 +2,7 @@
   <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
     <div>
       <p class="text-xs font-bold uppercase tracking-wider text-emsi">Expéditions V2</p>
-      <h2 class="mt-0.5 text-2xl font-bold text-slate-900">Nouvelle Expédition</h2>
+      <h1 class="mt-0.5 text-2xl font-bold text-slate-900">Nouvelle Expédition</h1>
       <p class="text-sm text-slate-500">
         Calcul temps réel du poids volumétrique (L × l × H / 5000), mode COD et protection Idempotency-Key
       </p>
@@ -34,10 +34,10 @@
             @if (clients().length > 0) {
               <select
                 formControlName="clientId"
-                class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+                class="h-10 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
               >
                 @for (c of clients(); track c.id) {
-                  <option [ngValue]="c.id">{{ c.fullName }} — {{ c.email }} (#{{ c.id }})</option>
+                  <option [ngValue]="c.id">{{ c.fullName }} (#{{ c.id }})</option>
                 }
               </select>
             } @else {
@@ -106,19 +106,19 @@
                     : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                 "
               >
-                PREPAID
+                Prépayé
               </button>
               <button
                 type="button"
                 (click)="setPaymentMode('COD')"
-                class="rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                class="whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
                 [class]="
                   isCod
                     ? 'border-amber-600 bg-amber-600 text-white'
                     : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                 "
               >
-                COD (Contre-Remb.)
+                COD
               </button>
             </div>
           </div>

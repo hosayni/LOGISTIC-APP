@@ -326,6 +326,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     this.closePodModal();
     this.activeTab.set(tab);
     if (tab === 'assignments' && this.isAdmin()) {
+      this.driverService.getAllAssignments().pipe(catchError(() => of([]))).subscribe((data) => this.assignments.set(data));
       this.loadAssignmentReferences();
     }
     if (tab === 'missions') {
@@ -444,21 +445,18 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     });
     this.loading.set(true);
     this.clearMessages();
-    this.driverService.getAllDrivers().subscribe({
-      next: (data) => {
-        this.drivers.set(data);
-        this.loading.set(false);
-      },
-      error: (err) => {
-        this.loading.set(false);
+    forkJoin({
+      drivers: this.driverService.getAllDrivers().pipe(catchError((err) => {
         this.errorMessage.set(
           this.extractErrorMessage(err, 'Impossible de charger la liste des chauffeurs.')
         );
-      }
-    });
-    this.driverService.getAllAssignments().subscribe({
-      next: (data) => this.assignments.set(data),
-      error: () => this.assignments.set([])
+        return of([] as Driver[]);
+      })),
+      assignments: this.driverService.getAllAssignments().pipe(catchError(() => of([] as Assignment[])))
+    }).subscribe(({ drivers, assignments }) => {
+      this.drivers.set(drivers);
+      this.assignments.set(assignments);
+      this.loading.set(false);
     });
     this.loadAssignmentReferences();
   }
@@ -1219,7 +1217,11 @@ export class DriversPageComponent implements OnInit, OnDestroy {
 
   vehicleLabel(vehicle: AvailableVehicle): string {
     const plate = vehicle.licensePlate ?? vehicle.plateNumber ?? vehicle.registrationNumber ?? `#${vehicle.id}`;
-    const desc = [vehicle.brand, vehicle.model, vehicle.type].filter(Boolean).join(' ');
+    const typeFr = vehicle.type === 'VAN' ? 'Fourgon'
+      : vehicle.type === 'TRUCK' ? 'Camion'
+        : vehicle.type === 'MOTORCYCLE' ? 'Moto'
+          : vehicle.type;
+    const desc = [vehicle.brand, vehicle.model, typeFr].filter(Boolean).join(' ');
     return desc ? `${plate} — ${desc}` : plate;
   }
 
