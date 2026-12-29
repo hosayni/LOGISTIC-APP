@@ -59,6 +59,8 @@ export class VehiclesPageComponent implements OnInit, OnDestroy {
   readonly capacityFilterActive = signal(false);
   readonly showVehicleForm = signal(false);
   readonly editingVehicleId = signal<number | null>(null);
+  readonly vehicleToDelete = signal<Vehicle | null>(null);
+  readonly deletingVehicle = signal(false);
 
   readonly selectedVehicle = signal<Vehicle | null>(null);
   readonly activeTab = signal<VehicleDetailTab>('maintenance');
@@ -292,12 +294,28 @@ export class VehiclesPageComponent implements OnInit, OnDestroy {
   }
 
   deleteVehicle(vehicle: Vehicle): void {
-    if (!window.confirm(`Supprimer définitivement le véhicule ${vehicle.licensePlate} ?`)) {
+    this.clearMessages();
+    this.vehicleToDelete.set(vehicle);
+  }
+
+  cancelDeleteVehicle(): void {
+    if (this.deletingVehicle()) {
       return;
     }
+    this.vehicleToDelete.set(null);
+  }
+
+  confirmDeleteVehicle(): void {
+    const vehicle = this.vehicleToDelete();
+    if (!vehicle || this.deletingVehicle()) {
+      return;
+    }
+    this.deletingVehicle.set(true);
     this.clearMessages();
     this.vehicleService.delete(vehicle.id).subscribe({
       next: () => {
+        this.deletingVehicle.set(false);
+        this.vehicleToDelete.set(null);
         this.vehicles.update((list) => list.filter((v) => v.id !== vehicle.id));
         if (this.selectedVehicle()?.id === vehicle.id) {
           this.closeMaintenance();
@@ -305,6 +323,8 @@ export class VehiclesPageComponent implements OnInit, OnDestroy {
         this.successMessage.set(`Véhicule ${vehicle.licensePlate} supprimé de la flotte.`);
       },
       error: (err) => {
+        this.deletingVehicle.set(false);
+        this.vehicleToDelete.set(null);
         this.errorMessage.set(
           err?.error?.message ?? 'Impossible de supprimer ce véhicule.'
         );
