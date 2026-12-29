@@ -20,6 +20,15 @@ import {
   ShipmentSummary
 } from '../models/driver.model';
 
+export interface DriverShift {
+  id: number;
+  driverId: number;
+  clockInAt: string;
+  clockOutAt?: string | null;
+  status: 'ACTIVE' | 'COMPLETED';
+  logs: { id: number; dutyStatus: 'DRIVING' | 'BREAK' | 'ON_DUTY' | 'OFF_DUTY'; startedAt: string; endedAt?: string | null }[];
+}
+
 export interface DriverIncident {
   id: number;
   type: string;
@@ -178,5 +187,21 @@ export class DriverService {
 
   getRoutePlan(planId: number): Observable<RoutePlanResponse> {
     return this.http.get<RoutePlanResponse>(`${this.routePlansUrl}/${planId}`);
+  }
+
+  getShifts(driverId: number): Observable<DriverShift[]> {
+    return this.http.get<DriverShift[]>(`${this.driversUrl}/${driverId}/shifts`);
+  }
+
+  clockIn(driverId: number): Observable<DriverShift> {
+    return this.http.post<DriverShift>(`${this.driversUrl}/${driverId}/shifts/clock-in`, {});
+  }
+
+  updateDutyStatus(driverId: number, dutyStatus: 'DRIVING' | 'BREAK' | 'ON_DUTY' | 'OFF_DUTY'): Observable<DriverShift> {
+    return this.http.patch<DriverShift>(`${this.driversUrl}/${driverId}/shifts/status`, { dutyStatus });
+  }
+
+  clockOut(driverId: number): Observable<DriverShift> {
+    return this.http.post<DriverShift>(`${this.driversUrl}/${driverId}/shifts/clock-out`, {});
   }
 }

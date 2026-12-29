@@ -9,7 +9,7 @@ RUN mvn clean package -DskipTests -B
 # Stage 2: Minimal runtime image
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
-RUN addgroup -S spring && adduser -S spring -G spring
+RUN addgroup -S spring && adduser -S spring -G spring && mkdir -p /app/uploads && chown -R spring:spring /app/uploads
 USER spring:spring
 COPY --from=build /app/target/*.jar app.jar
 EXPOSE 8084

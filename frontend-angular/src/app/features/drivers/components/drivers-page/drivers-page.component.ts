@@ -1,4 +1,4 @@
-import type { DriverIncident } from '../../services/driver.service';
+import type { DriverIncident, DriverShift } from '../../services/driver.service';
 import { forkJoin, catchError, of } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MissionShipmentComponent } from './mission-shipment.component';
@@ -335,6 +335,76 @@ export class DriversPageComponent implements OnInit, OnDestroy {
 
   readonly incidents = signal<DriverIncident[]>([]);
   readonly incidentError = signal(false);
+  readonly activeShift = signal<DriverShift | null>(null);
+  readonly shiftBusy = signal(false);
+  readonly currentDutyStatus = computed(() => {
+    const shift = this.activeShift();
+    if (!shift?.logs?.length) return null;
+    const open = shift.logs.find((l) => !l.endedAt);
+    return open?.dutyStatus ?? shift.logs[shift.logs.length - 1]?.dutyStatus ?? null;
+  });
+
+  loadDriverShifts(driverId: number): void {
+    if (typeof this.driverService.getShifts !== 'function') return;
+    this.driverService.getShifts(driverId).subscribe({
+      next: (shifts) => this.activeShift.set(shifts.find((s) => s.status === 'ACTIVE') ?? null),
+      error: () => this.activeShift.set(null)
+    });
+  }
+
+  clockInShift(): void {
+    const driver = this.myDriverProfile();
+    if (!driver || this.shiftBusy() || typeof this.driverService.clockIn !== 'function') return;
+    this.shiftBusy.set(true);
+    this.clearMessages();
+    this.driverService.clockIn(driver.id).subscribe({
+      next: (shift) => {
+        this.shiftBusy.set(false);
+        this.activeShift.set(shift);
+        this.successMessage.set('Prise de service enregistrée.');
+      },
+      error: (err) => {
+        this.shiftBusy.set(false);
+        this.errorMessage.set(this.extractErrorMessage(err, 'Impossible de démarrer le service.'));
+      }
+    });
+  }
+
+  setDutyStatus(status: 'DRIVING' | 'BREAK' | 'ON_DUTY' | 'OFF_DUTY'): void {
+    const driver = this.myDriverProfile();
+    if (!driver || this.shiftBusy() || typeof this.driverService.updateDutyStatus !== 'function') return;
+    this.shiftBusy.set(true);
+    this.clearMessages();
+    this.driverService.updateDutyStatus(driver.id, status).subscribe({
+      next: (shift) => {
+        this.shiftBusy.set(false);
+        this.activeShift.set(shift);
+        this.successMessage.set(status === 'BREAK' ? 'Pause enregistrée.' : 'Statut de conduite mis à jour.');
+      },
+      error: (err) => {
+        this.shiftBusy.set(false);
+        this.errorMessage.set(this.extractErrorMessage(err, 'Impossible de modifier le statut HOS.'));
+      }
+    });
+  }
+
+  clockOutShift(): void {
+    const driver = this.myDriverProfile();
+    if (!driver || this.shiftBusy() || typeof this.driverService.clockOut !== 'function') return;
+    this.shiftBusy.set(true);
+    this.clearMessages();
+    this.driverService.clockOut(driver.id).subscribe({
+      next: () => {
+        this.shiftBusy.set(false);
+        this.activeShift.set(null);
+        this.successMessage.set('Fin de service enregistrée.');
+      },
+      error: (err) => {
+        this.shiftBusy.set(false);
+        this.errorMessage.set(this.extractErrorMessage(err, 'Impossible de clôturer le service.'));
+      }
+    });
+  }
   readonly selectedIncident = signal('');
   readonly reporting = signal<number | null>(null);
   readonly incidentTypes = [
@@ -431,6 +501,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     this.driverService.getDriverByEmail(email).subscribe({
       next: (driver) => {
         this.myDriverProfile.set(driver);
+        this.loadDriverShifts(driver.id);
         if (this.profileOnly) {
           this.loading.set(false);
           return;
