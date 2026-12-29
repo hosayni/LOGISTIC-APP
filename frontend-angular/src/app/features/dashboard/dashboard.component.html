@@ -1,47 +1,53 @@
 <div class="space-y-6">
-  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-    <div>
-      <h2 class="text-2xl font-bold text-slate-900">
-        Bienvenue, {{ currentUser()?.fullName ?? 'Utilisateur' }}
-      </h2>
-      <p class="text-sm text-slate-600 mt-1">
-        Plateforme SmartLogistics — Socle microservices Spring Cloud & Angular.
-      </p>
+  <section class="dashboard-welcome">
+    <div><p class="dashboard-kicker">TABLEAU DE BORD</p>
+      <h1>Bienvenue, {{ currentUser()?.fullName ?? 'Utilisateur' }}</h1>
+      <p>Retrouvez vos opérations logistiques et accédez à vos modules.</p>
     </div>
-    <span class="self-start sm:self-center px-3 py-1.5 rounded-lg bg-emsi text-white text-xs font-semibold">
-      Rôle : {{ currentUser()?.role }}
-    </span>
-  </div>
-
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-    @for (card of visibleCards(); track card.route) {
-      <a
-        [routerLink]="card.route"
-        class="group bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:border-emsi hover:shadow-md transition-all flex flex-col justify-between"
-      >
-        <div>
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <span class="text-xs font-medium text-slate-500">{{ card.owner }}</span>
-            <span
-              [class]="
-                card.status === 'Actif'
-                  ? 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emsi-soft text-emsi'
-                  : 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600'
-              "
-            >
-              {{ card.status }}
-            </span>
-          </div>
-          <h3 class="text-lg font-bold text-slate-900 group-hover:text-emsi transition-colors">
-            {{ card.title }}
-          </h3>
-          <p class="text-sm text-slate-600 mt-1.5">{{ card.description }}</p>
-        </div>
-
-        <span class="mt-4 text-xs font-semibold text-emsi inline-flex items-center gap-1">
-          Ouvrir le module &rarr;
-        </span>
-      </a>
-    }
-  </div>
+    <span class="dashboard-role">{{ currentUser()?.role }}</span>
+  </section>
+  @if (metrics().length) {
+    <section class="metric-grid" aria-label="Indicateurs opérationnels">
+      @for (item of metrics(); track item.label) {
+        <a [routerLink]="item.route" class="surface metric-card">
+          <p class="muted font-medium">{{ item.label }}</p>
+          @if (item.failed) { <p class="text-sm text-red-700 mt-3">Indisponible</p> }
+          @else if (item.value === null) { <span class="skeleton mt-4 w-16"></span> }
+          @else { <p class="metric-value">{{ item.value }}</p> }
+          <span class="metric-arrow" aria-hidden="true">↗</span>
+        </a>
+      }
+    </section>
+    <div class="dashboard-charts">
+    <section class="surface p-6">
+      <div class="flex flex-wrap justify-between items-center gap-3 mb-5"><h2 class="text-lg font-bold">Répartition de la flotte</h2><a routerLink="/vehicles" class="text-emsi font-semibold">Voir la flotte →</a></div>
+      @if (distributionState() === 'ready') {
+        @for (item of distribution(); track item.label) {
+          <div class="chart-row"><span>{{ item.label }}</span><div class="chart-track"><div [style.width.%]="item.count / maxCount() * 100"></div></div><strong>{{ item.count }}</strong></div>
+        }
+      } @else if (distributionState() === 'loading') { <div class="loading-panel muted">Chargement de la flotte…</div> } @else { <p role="alert" class="muted">Les données de flotte sont actuellement indisponibles.</p> }
+    </section>
+    <section class="surface p-6">
+      <div class="flex flex-wrap justify-between items-center gap-3 mb-5"><h2 class="text-lg font-bold">Retards par étape</h2><a routerLink="/tracking/delays" class="text-emsi font-semibold">Voir les alertes →</a></div>
+      @if (delayState() === 'ready') {
+        @for (item of delayDistribution(); track item.label) {
+          <div class="chart-row delay-chart"><span>{{ item.label }}</span><div class="chart-track"><div [style.width.%]="item.count / maxDelayCount() * 100"></div></div><strong>{{ item.count }}</strong></div>
+        } @empty { <p class="muted">Aucune alerte active.</p> }
+      } @else if (delayState() === 'loading') { <div class="loading-panel muted">Chargement des alertes…</div> }
+      @else { <p role="alert" class="muted">Les données de retard sont actuellement indisponibles.</p> }
+    </section>
+    </div>
+  }
+  <section>
+    <h2 class="text-lg font-bold mb-4">Vos modules</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      @for (card of visibleCards(); track card.route) {
+        <a [routerLink]="card.route" class="surface module-card">
+          <div class="flex justify-between items-start gap-2 mb-5"><span class="module-symbol" aria-hidden="true">{{ card.title.slice(0,1) }}</span><span [class]="card.status === 'Intégré' ? 'module-status' : 'module-status pending'">{{ card.status }}</span></div>
+          <h3 class="text-lg font-bold">{{ card.title }}</h3><p class="muted mt-2">{{ card.description }}</p>
+          <span class="text-emsi font-semibold mt-5 block">Ouvrir le module →</span>
+        </a>
+      }
+    </div>
+  </section>
 </div>

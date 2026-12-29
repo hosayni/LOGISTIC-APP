@@ -42,7 +42,7 @@
 
   @if (loading()) {
 
-    <div class="rounded-xl bg-white p-10 text-center text-slate-500">
+    <div class="loading-panel rounded-xl bg-white p-10 text-center text-slate-500">
       Chargement des alertes...
     </div>
 
@@ -50,7 +50,7 @@
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
 
-      <div class="rounded-2xl border border-red-200 bg-red-50 p-5">
+      <div class="rounded-2xl border border-red-200 bg-red-50 p-5" role="alert">
         <p class="text-sm font-medium text-red-600">
           Alertes actives
         </p>
@@ -154,7 +154,7 @@
 
       } @else {
 
-        <div class="p-12 text-center">
+        <div class="empty-panel p-12 text-center">
           <p class="text-lg font-semibold text-emerald-700">
             Aucune alerte active
           </p>

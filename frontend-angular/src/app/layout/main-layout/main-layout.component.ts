@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { SidebarComponent } from '../sidebar/sidebar.component';
 import { HeaderComponent } from '../header/header.component';
@@ -9,4 +9,15 @@ import { HeaderComponent } from '../header/header.component';
   imports: [RouterOutlet, SidebarComponent, HeaderComponent],
   templateUrl: './main-layout.component.html'
 })
-export class MainLayoutComponent {}
+export class MainLayoutComponent {
+  readonly collapsed = signal(false);
+  readonly mobileOpen = signal(false);
+
+  toggleNavigation(): void {
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      this.mobileOpen.update(value => !value);
+    } else {
+      this.collapsed.update(value => !value);
+    }
+  }
+}

@@ -2,12 +2,9 @@
   <!-- En-tête -->
   <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
-      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emsi-soft text-emsi">
-        Membre 3 &bull; vehicle-service (port 8083) &bull; Flotte & Maintenance
-      </span>
       <h1 class="text-2xl font-bold text-slate-900 mt-2">Flotte de Véhicules</h1>
       <p class="text-sm text-slate-500 mt-1">
-        Gestion CRUD des véhicules, recherche par capacité disponible et suivi du carnet de maintenance.
+        Gérez votre flotte, recherchez les véhicules disponibles et consultez leur maintenance.
       </p>
     </div>
 
@@ -26,19 +23,19 @@
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
     <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
       <p class="text-xs font-medium text-slate-500">Total flotte</p>
-      <p class="text-2xl font-bold text-slate-900 mt-1">{{ stats().total }}</p>
+      <p class="text-2xl font-bold text-slate-900 mt-1">{{ loading() || (errorMessage() && stats().total === 0) ? '—' : stats().total }}</p>
     </div>
     <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-      <p class="text-xs font-medium text-emerald-600">Disponibles (AVAILABLE)</p>
-      <p class="text-2xl font-bold text-emerald-700 mt-1">{{ stats().available }}</p>
+      <p class="text-xs font-medium text-emerald-600">Disponibles</p>
+      <p class="text-2xl font-bold text-emerald-700 mt-1">{{ loading() || (errorMessage() && stats().total === 0) ? '—' : stats().available }}</p>
     </div>
     <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-      <p class="text-xs font-medium text-sky-600">En mission (IN_USE)</p>
-      <p class="text-2xl font-bold text-sky-700 mt-1">{{ stats().inUse }}</p>
+      <p class="text-xs font-medium text-sky-600">En mission</p>
+      <p class="text-2xl font-bold text-sky-700 mt-1">{{ loading() || (errorMessage() && stats().total === 0) ? '—' : stats().inUse }}</p>
     </div>
     <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
       <p class="text-xs font-medium text-amber-600">Maintenance</p>
-      <p class="text-2xl font-bold text-amber-700 mt-1">{{ stats().maintenance }}</p>
+      <p class="text-2xl font-bold text-amber-700 mt-1">{{ loading() || (errorMessage() && stats().total === 0) ? '—' : stats().maintenance }}</p>
     </div>
   </div>
 
@@ -53,7 +50,7 @@
   }
 
   @if (errorMessage()) {
-    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 flex items-center justify-between gap-4">
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 flex items-center justify-between gap-4" role="alert">
       <span>{{ errorMessage() }}</span>
       <button type="button" (click)="errorMessage.set(null)" class="text-xs font-semibold hover:underline">
         Fermer
@@ -163,9 +160,9 @@
   <div class="grid grid-cols-1 gap-6" [class.lg:grid-cols-3]="selectedVehicle()">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden" [class.lg:col-span-2]="selectedVehicle()">
       @if (loading()) {
-        <div class="p-10 text-center text-sm text-slate-500">Chargement de la flotte...</div>
+        <div class="loading-panel p-10 text-center text-sm text-slate-500">Chargement de la flotte...</div>
       } @else if (vehicles().length === 0) {
-        <div class="p-10 text-center text-sm text-slate-500">
+        <div class="empty-panel p-10 text-center text-sm text-slate-500">
           Aucun véhicule trouvé{{ capacityFilterActive() ? ' pour cette capacité minimale' : '' }}.
         </div>
       } @else {
@@ -285,7 +282,7 @@
 
         <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
           @if (loadingMaintenance()) {
-            <p class="text-xs text-slate-500 text-center py-4">Chargement de l'historique...</p>
+            <p class="loading-panel text-xs text-slate-500 text-center py-4">Chargement de l'historique...</p>
           } @else if (maintenanceLogs().length === 0) {
             <p class="text-xs text-slate-500 text-center py-4">Aucune intervention enregistrée.</p>
           } @else {

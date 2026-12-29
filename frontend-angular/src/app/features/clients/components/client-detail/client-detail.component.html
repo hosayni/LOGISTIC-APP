@@ -17,13 +17,13 @@
   </div>
 
   @if (errorMessage()) {
-    <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+    <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700" role="alert">
       {{ errorMessage() }}
     </div>
   }
 
   @if (loading()) {
-    <div class="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+    <div class="loading-panel bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
       Chargement du dossier client...
     </div>
   } @else if (client(); as current) {

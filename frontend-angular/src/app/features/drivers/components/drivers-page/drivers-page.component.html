@@ -2,16 +2,13 @@
   <!-- En-tête -->
   <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
-      <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emsi-soft text-emsi">
-        Membre 4 &bull; driver-service (port 8084) &bull; OpenFeign + Resilience4j
-      </span>
       <h1 class="text-2xl font-bold text-slate-900 mt-2">
         {{ isDriver() ? 'Mes Missions' : 'Chauffeurs & Affectations' }}
       </h1>
       <p class="text-sm text-slate-500 mt-1">
         {{ isDriver()
           ? 'Consultez vos livraisons actives et clôturez vos missions pour libérer automatiquement le véhicule.'
-          : 'Gestion des profils chauffeurs, de leur disponibilité et des affectations résilientes véhicule / expédition.' }}
+          : 'Gérez les chauffeurs, leurs disponibilités et leurs affectations.' }}
       </p>
     </div>
 
@@ -31,19 +28,19 @@
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
         <p class="text-xs font-medium text-slate-500">Total chauffeurs</p>
-        <p class="text-2xl font-bold text-slate-900 mt-1">{{ stats().total }}</p>
+        <p class="text-2xl font-bold text-slate-900 mt-1">{{ loading() || (errorMessage() && stats().total === 0) ? '—' : stats().total }}</p>
       </div>
       <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-        <p class="text-xs font-medium text-emerald-600">Disponibles (AVAILABLE)</p>
-        <p class="text-2xl font-bold text-emerald-700 mt-1">{{ stats().available }}</p>
+        <p class="text-xs font-medium text-emerald-600">Disponibles</p>
+        <p class="text-2xl font-bold text-emerald-700 mt-1">{{ loading() || (errorMessage() && stats().total === 0) ? '—' : stats().available }}</p>
       </div>
       <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-        <p class="text-xs font-medium text-amber-600">En livraison (ON_DELIVERY)</p>
-        <p class="text-2xl font-bold text-amber-700 mt-1">{{ stats().onDelivery }}</p>
+        <p class="text-xs font-medium text-amber-600">En livraison</p>
+        <p class="text-2xl font-bold text-amber-700 mt-1">{{ loading() || (errorMessage() && stats().total === 0) ? '—' : stats().onDelivery }}</p>
       </div>
       <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
         <p class="text-xs font-medium text-sky-600">Affectations actives</p>
-        <p class="text-2xl font-bold text-sky-700 mt-1">{{ stats().activeAssignments }}</p>
+        <p class="text-2xl font-bold text-sky-700 mt-1">{{ loading() || (errorMessage() && stats().total === 0) ? '—' : stats().activeAssignments }}</p>
       </div>
     </div>
   }
@@ -59,7 +56,7 @@
   }
 
   @if (errorMessage()) {
-    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 flex items-center justify-between gap-4">
+    <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 flex items-center justify-between gap-4" role="alert">
       <span>{{ errorMessage() }}</span>
       <button type="button" (click)="errorMessage.set(null)" class="text-rose-700 font-semibold text-xs hover:underline">
         Fermer
@@ -196,9 +193,9 @@
       </div>
 
       @if (loading()) {
-        <div class="p-10 text-center text-sm text-slate-500">Chargement des chauffeurs...</div>
+        <div class="loading-panel p-10 text-center text-sm text-slate-500">Chargement des chauffeurs...</div>
       } @else if (filteredDrivers().length === 0) {
-        <div class="p-10 text-center text-sm text-slate-500">Aucun chauffeur trouvé.</div>
+        <div class="empty-panel p-10 text-center text-sm text-slate-500">Aucun chauffeur trouvé.</div>
       } @else {
         <div class="overflow-x-auto">
           <table class="min-w-full divide-y divide-slate-200 text-sm">
@@ -411,7 +408,7 @@
           Missions actives ({{ activeMissions().length }})
         </h3>
         @if (loading()) {
-          <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+          <div class="loading-panel bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
             Chargement des missions...
           </div>
         } @else if (activeMissions().length === 0) {

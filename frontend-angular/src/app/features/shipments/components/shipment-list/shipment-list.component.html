@@ -6,7 +6,7 @@
         Gestion du cycle de vie des expéditions et centre de notifications RabbitMQ
       </p>
     </div>
-    <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center gap-3">
       <button
         type="button"
         (click)="showNotifications.set(!showNotifications())"
@@ -43,7 +43,7 @@
       </div>
 
       @if (loadingNotifications()) {
-        <p class="text-xs text-slate-500">Chargement des alertes...</p>
+        <p class="loading-panel text-xs text-slate-500">Chargement des alertes...</p>
       } @else if (notifications().length === 0) {
         <p class="text-xs text-slate-500">Aucune notification reçue pour le moment.</p>
       } @else {
@@ -107,12 +107,12 @@
       </button>
     </div>
     <span class="text-xs font-medium text-slate-500 whitespace-nowrap">
-      {{ totalElements() }} expédition(s)
+      {{ loading() || (errorMessage() && totalElements() === 0) ? '—' : totalElements() }} expédition(s)
     </span>
   </div>
 
   @if (errorMessage()) {
-    <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700 flex items-center justify-between">
+    <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700 flex items-center justify-between" role="alert">
       <span>{{ errorMessage() }}</span>
       <button (click)="loadShipments()" class="text-xs font-semibold underline cursor-pointer">
         Réessayer
@@ -121,11 +121,11 @@
   }
 
   @if (loading()) {
-    <div class="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+    <div class="loading-panel bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
       Chargement des expéditions...
     </div>
   } @else if (shipments().length === 0) {
-    <div class="bg-white rounded-xl border border-slate-200 p-10 text-center">
+    <div class="empty-panel bg-white rounded-xl border border-slate-200 p-10 text-center">
       <p class="text-slate-700 font-medium">Aucune expédition trouvée</p>
       <p class="text-xs text-slate-500 mt-1">Créez une nouvelle expédition ou ajustez vos filtres.</p>
     </div>
