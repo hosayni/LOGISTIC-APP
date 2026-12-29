@@ -38,6 +38,15 @@ public class VehicleAnalyticsController {
         return ResponseEntity.ok(vehicleAnalyticsService.getInspections(id));
     }
 
+    @PatchMapping("/{id}/defects/{defectId}/resolve")
+    @Operation(summary = "Marquer un défaut d'inspection DVIR comme résolu")
+    public ResponseEntity<InspectionDefectResponse> resolveDefect(
+            @PathVariable Long id,
+            @PathVariable Long defectId
+    ) {
+        return ResponseEntity.ok(vehicleAnalyticsService.resolveDefect(id, defectId));
+    }
+
     @PostMapping("/{id}/fuel-logs")
     @Operation(summary = "Enregistrer un plein de carburant pour un véhicule")
     public ResponseEntity<FuelLogResponse> addFuelLog(

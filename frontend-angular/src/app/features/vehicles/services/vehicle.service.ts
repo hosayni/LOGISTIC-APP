@@ -6,6 +6,7 @@ import {
   ComplianceStatus,
   FuelLog,
   FuelLogRequest,
+  InspectionDefect,
   InspectionReport,
   InspectionReportRequest,
   MaintenanceLog,
@@ -102,6 +103,13 @@ export class VehicleService {
 
   submitInspection(vehicleId: number, payload: InspectionReportRequest): Observable<InspectionReport> {
     return this.http.post<InspectionReport>(`${this.apiUrl}/${vehicleId}/inspections`, payload);
+  }
+
+  resolveDefect(vehicleId: number, defectId: number): Observable<InspectionDefect> {
+    return this.http.patch<InspectionDefect>(
+      `${this.apiUrl}/${vehicleId}/defects/${defectId}/resolve`,
+      {}
+    );
   }
 
   getFuelLogs(vehicleId: number): Observable<FuelLog[]> {

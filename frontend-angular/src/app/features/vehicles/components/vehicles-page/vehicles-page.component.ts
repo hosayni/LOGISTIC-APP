@@ -632,6 +632,30 @@ export class VehiclesPageComponent implements OnInit, OnDestroy {
     return status === 'SAFE' ? 'Sûr (OK)' : 'Dangereux (Bloqué)';
   }
 
+  resolveDefect(defectId: number | undefined): void {
+    const vehicle = this.selectedVehicle();
+    if (!vehicle || !defectId) {
+      return;
+    }
+    this.clearMessages();
+    this.vehicleService.resolveDefect(vehicle.id, defectId).subscribe({
+      next: () => {
+        this.inspections.update((reports) =>
+          reports.map((rep) => ({
+            ...rep,
+            defects: rep.defects.map((d) => (d.id === defectId ? { ...d, resolved: true } : d))
+          }))
+        );
+        this.successMessage.set(
+          'Défaut marqué comme résolu. Vous pouvez repasser le véhicule en AVAILABLE si tous les documents sont valides.'
+        );
+      },
+      error: (err) => {
+        this.errorMessage.set(err?.error?.message ?? 'Impossible de marquer ce défaut comme résolu.');
+      }
+    });
+  }
+
   // --- Carburant & TCO ---
   private loadFuelAndTco(vehicleId: number): void {
     this.loadingTco.set(true);

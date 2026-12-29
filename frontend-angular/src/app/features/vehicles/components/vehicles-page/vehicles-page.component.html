@@ -481,9 +481,24 @@
                   </div>
                   <p class="text-[11px] text-slate-400">{{ rep.submittedAt | date:'short' }}</p>
                   @for (d of rep.defects; track d.id) {
-                    <div class="rounded-lg bg-slate-50 px-2 py-1 border border-slate-200 text-[11px]">
-                      <span class="font-bold" [class]="d.severity === 'CRITICAL' ? 'text-rose-700' : 'text-amber-700'">[{{ defectSeverityShortLabel(d.severity) }}]</span>
-                      {{ defectCategoryLabel(d.category) }} : {{ d.description }}
+                    <div class="rounded-lg bg-slate-50 px-2 py-1.5 border border-slate-200 text-[11px] flex items-center justify-between gap-2">
+                      <div>
+                        <span class="font-bold" [class]="d.severity === 'CRITICAL' ? 'text-rose-700' : 'text-amber-700'">[{{ defectSeverityShortLabel(d.severity) }}]</span>
+                        {{ defectCategoryLabel(d.category) }} : {{ d.description }}
+                      </div>
+                      @if (d.resolved) {
+                        <span class="shrink-0 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                          Résolu ✓
+                        </span>
+                      } @else if (isAdmin()) {
+                        <button
+                          type="button"
+                          (click)="resolveDefect(d.id)"
+                          class="shrink-0 px-2 py-0.5 rounded-md bg-emerald-600 text-white font-semibold hover:bg-emerald-700 transition"
+                        >
+                          Marquer résolu
+                        </button>
+                      }
                     </div>
                   }
                 </div>

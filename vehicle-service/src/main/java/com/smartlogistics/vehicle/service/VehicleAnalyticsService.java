@@ -11,6 +11,8 @@ public interface VehicleAnalyticsService {
 
     List<InspectionReportResponse> getInspections(Long vehicleId);
 
+    InspectionDefectResponse resolveDefect(Long vehicleId, Long defectId);
+
     FuelLogResponse addFuelLog(Long vehicleId, FuelLogRequest request);
 
     List<FuelLogResponse> getFuelLogs(Long vehicleId);
