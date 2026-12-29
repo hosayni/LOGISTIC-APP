@@ -310,10 +310,66 @@
       <div class="assignment-form-panel bg-white rounded-2xl border border-slate-200 p-6 shadow-xs h-fit">
         <h2 class="text-base font-bold text-slate-900">Nouvelle tourn&eacute;e</h2>
         <p class="text-xs text-slate-500 mt-1">
-          Choisissez les envois et le centre de d&eacute;part. Pour une livraison locale, laissez le centre de destination vide.
+          Choisissez le type de tourn&eacute;e, l'entrep&ocirc;t, le v&eacute;hicule adapt&eacute; et les colis.
         </p>
 
+        <!-- Sélecteur de type de tournée -->
+        <div class="grid grid-cols-2 gap-2 mt-4 p-1 rounded-xl bg-slate-100 border border-slate-200">
+          <button
+            type="button"
+            (click)="setDispatchMode('DELIVERY')"
+            class="px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-center"
+            [class]="dispatchMode() === 'DELIVERY' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+          >
+            Livraison finale
+            <span class="block text-[10px] font-normal text-slate-500">Entrep&ocirc;t &rarr; Clients</span>
+          </button>
+          <button
+            type="button"
+            (click)="setDispatchMode('TRANSFER')"
+            class="px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-center"
+            [class]="dispatchMode() === 'TRANSFER' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
+          >
+            Transfert inter-villes
+            <span class="block text-[10px] font-normal text-slate-500">Entrep&ocirc;t &rarr; Entrep&ocirc;t</span>
+          </button>
+        </div>
+
         <form [formGroup]="assignmentForm" (ngSubmit)="submitAssignment()" class="space-y-4 mt-5">
+          <!-- Entrepôt de départ -->
+          <div>
+            <label for="originHub" class="block text-xs font-semibold text-slate-700 mb-1.5">Entrep&ocirc;t de d&eacute;part *</label>
+            <select
+              id="originHub"
+              formControlName="originHub"
+              (change)="onOriginHubChange()"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"
+            >
+              <option value="">Choisir un entrep&ocirc;t...</option>
+              @for (hub of hubOptions; track hub.code) {
+                <option [value]="hub.code">{{ hub.label }}</option>
+              }
+            </select>
+          </div>
+
+          <!-- Entrepôt d'arrivée (uniquement en mode Transfert) -->
+          @if (dispatchMode() === 'TRANSFER') {
+            <div>
+              <label for="destinationHub" class="block text-xs font-semibold text-slate-700 mb-1.5">Entrep&ocirc;t d'arriv&eacute;e *</label>
+              <select
+                id="destinationHub"
+                formControlName="destinationHub"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"
+              >
+                <option value="">Choisir l'entrep&ocirc;t de destination...</option>
+                @for (hub of destinationHubOptions; track hub.code) {
+                  <option [value]="hub.code">{{ hub.label }}</option>
+                }
+              </select>
+            </div>
+          }
+
+          <!-- Chauffeur -->
           <div>
             <label for="driverId" class="block text-xs font-semibold text-slate-700 mb-1.5">Chauffeur disponible *</label>
             <select id="driverId" formControlName="driverId" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white">
@@ -324,49 +380,103 @@
             </select>
           </div>
 
+          <!-- Véhicule filtré selon le mode -->
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Véhicule disponible *</label>
-            @if (availableVehicles().length > 0) {
-              <select formControlName="vehicleId" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white">
-                <option value="">Choisir un véhicule...</option>
-                @for (v of availableVehicles(); track v.id) {
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="vehicleId" class="block text-xs font-semibold text-slate-700">V&eacute;hicule adapt&eacute; *</label>
+              <span class="text-[11px] text-slate-500">
+                {{ dispatchMode() === 'TRANSFER' ? 'Camions uniquement' : 'Moto ou Fourgon' }}
+              </span>
+            </div>
+            @if (filteredDispatchVehicles().length > 0) {
+              <select id="vehicleId" formControlName="vehicleId" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white">
+                <option value="">Choisir un v&eacute;hicule...</option>
+                @for (v of filteredDispatchVehicles(); track v.id) {
                   <option [value]="v.id">{{ vehicleLabel(v) }}</option>
                 }
               </select>
             } @else {
-              <input formControlName="vehicleId" type="number" min="1" placeholder="N° du véhicule"
-                     class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+              <div class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                {{ dispatchMode() === 'TRANSFER'
+                  ? 'Aucun camion (TRUCK) disponible pour un transfert.'
+                  : 'Aucune moto ou fourgon (MOTORCYCLE / VAN) disponible pour une livraison.' }}
+              </div>
             }
           </div>
 
+          <!-- Liste des expéditions avec checkboxes -->
           <div>
-            <label class="block text-sm font-medium text-slate-700">Dépôt de départ *
-              <input formControlName="originHub" placeholder="Ex: CASA-01" class="w-full rounded-xl border border-slate-300 p-3 mt-1 mb-3 text-sm"/>
-            </label>
-            <label class="block text-sm font-medium text-slate-700">Dépôt de destination (optionnel)
-              <input formControlName="destinationHub" placeholder="Ex: RAB-01 (laisser vide = livraison client)" class="w-full rounded-xl border border-slate-300 p-3 mt-1 mb-2 text-sm"/>
-            </label>
-            @if (assignmentForm.controls.destinationHub.value.trim()) {
-              <div class="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                <strong>Mode : Transfert Dépôt → Dépôt</strong><br />
-                Les colis seront réceptionnés au dépôt d’arrivée. Il faudra ensuite créer une <strong>2ᵉ tournée</strong> (destination vide) pour la livraison finale chez le client.
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="block text-xs font-semibold text-slate-700">Colis &agrave; embarquer *</span>
+              <span class="text-[11px] font-semibold text-emsi">
+                {{ loadSummary.count }} s&eacute;lectionn&eacute;(s)
+              </span>
+            </div>
+
+            @if (shipments().length === 0) {
+              <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
+                Aucune exp&eacute;dition en attente d'affectation.
               </div>
             } @else {
-              <div class="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
-                <strong>Mode : Livraison finale chez le client</strong><br />
-                Laissez la destination vide pour livrer directement au destinataire. Indiquez un code dépôt (ex: <code>RAB-01</code>) pour un transfert entre dépôts.
+              <div class="max-h-52 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white">
+                @for (s of shipments(); track s.id) {
+                  <label
+                    class="flex items-start gap-2.5 px-3 py-2.5 text-xs cursor-pointer hover:bg-slate-50 transition"
+                    [class.bg-emerald-50/60]="isShipmentSelected(s.id)"
+                  >
+                    <input
+                      type="checkbox"
+                      [checked]="isShipmentSelected(s.id)"
+                      (change)="toggleShipmentSelection(s.id)"
+                      class="mt-0.5 rounded border-slate-300 text-emsi focus:ring-emsi cursor-pointer"
+                    />
+                    <div class="flex-1 min-w-0">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-mono font-semibold text-slate-900">{{ s.trackingCode }}</span>
+                        <span class="shrink-0 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[11px]">
+                          {{ s.totalWeightKg ?? 0 }} kg
+                        </span>
+                      </div>
+                      <p class="text-[11px] text-slate-500 truncate mt-0.5">{{ s.destinationAddress }}</p>
+                    </div>
+                  </label>
+                }
               </div>
             }
-            <label class="text-sm">Exp&eacute;ditions (choix multiple)
-              <select multiple size="7" formControlName="shipmentIds" class="w-full rounded-xl border p-2 text-sm">
-                @for (s of shipments(); track s.id) {
-                  <option [ngValue]="s.id">{{ s.trackingCode }} &middot; {{ s.destinationAddress }} &middot; {{ s.totalWeightKg }} kg</option>
-                }
-              </select>
-            </label>
+
+            <!-- Jauge de charge (poids & volume) -->
             @if (loadSummary; as load) {
-              <p class="rounded-xl bg-slate-100 p-3 text-sm">{{ load.weight }} / {{ load.vehicle?.maxWeightKg ?? '-' }} kg
-                &middot; {{ load.volume }} / {{ load.vehicle?.maxVolumeM3 ?? '-' }} m&sup3;</p>
+              <div
+                class="mt-2.5 rounded-xl border p-3 text-xs space-y-2"
+                [class]="load.overloaded ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-slate-50 border-slate-200 text-slate-700'"
+              >
+                <div class="flex items-center justify-between font-semibold">
+                  <span>Charge poids</span>
+                  <span [class.text-rose-700]="load.weightExceeded">
+                    {{ load.weight }} / {{ load.vehicle?.maxWeightKg ?? '—' }} kg
+                  </span>
+                </div>
+                @if (load.vehicle?.maxWeightKg) {
+                  <div class="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                    <div
+                      class="h-full rounded-full transition-all"
+                      [class]="load.weightExceeded ? 'bg-rose-600' : 'bg-emerald-500'"
+                      [style.width.%]="load.weightPercent"
+                    ></div>
+                  </div>
+                }
+                <div class="flex items-center justify-between text-[11px] text-slate-500">
+                  <span>Volume</span>
+                  <span [class.text-rose-700]="load.volumeExceeded" [class.font-semibold]="load.volumeExceeded">
+                    {{ load.volume }} / {{ load.vehicle?.maxVolumeM3 ?? '—' }} m&sup3;
+                  </span>
+                </div>
+                @if (load.overloaded) {
+                  <p class="text-[11px] font-semibold text-rose-700 pt-0.5">
+                    Capacit&eacute; du v&eacute;hicule d&eacute;pass&eacute;e ! Choisissez un v&eacute;hicule plus grand ou retirez des colis.
+                  </p>
+                }
+              </div>
             }
           </div>
 
@@ -376,9 +486,9 @@
                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"></textarea>
           </div>
 
-          <button type="submit" [disabled]="submitting() || assignmentForm.invalid"
+          <button type="submit" [disabled]="!canSubmitAssignment"
                   class="w-full px-4 py-2.5 rounded-xl bg-emsi text-white text-sm font-semibold shadow-sm hover:opacity-95 disabled:opacity-50 cursor-pointer">
-            {{ submitting() ? 'Affectation...' : 'Valider la tournée' }}
+            {{ submitting() ? 'Affectation...' : (dispatchMode() === 'TRANSFER' ? 'Lancer le transfert' : 'Lancer la livraison') }}
           </button>
         </form>
       </div>

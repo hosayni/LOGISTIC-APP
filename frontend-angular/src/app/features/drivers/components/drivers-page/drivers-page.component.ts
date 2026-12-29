@@ -100,6 +100,16 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   @ViewChild('signatureCanvas') signatureCanvas?: ElementRef<HTMLCanvasElement>;
 
   readonly driverStatuses: DriverStatus[] = ['AVAILABLE', 'ON_DELIVERY', 'OFF_DUTY'];
+  readonly dispatchMode = signal<'DELIVERY' | 'TRANSFER'>('DELIVERY');
+  readonly hubOptions: { code: string; label: string }[] = [
+    { code: 'CASA-01', label: 'Casablanca (CASA-01)' },
+    { code: 'RABAT-01', label: 'Rabat (RABAT-01)' },
+    { code: 'TANGER-01', label: 'Tanger (TANGER-01)' },
+    { code: 'MARRAKECH-01', label: 'Marrakech (MARRAKECH-01)' },
+    { code: 'AGADIR-01', label: 'Agadir (AGADIR-01)' },
+    { code: 'FES-01', label: 'Fès (FES-01)' },
+    { code: 'OUJDA-01', label: 'Oujda (OUJDA-01)' }
+  ];
   readonly failureReasons: { value: FailureReason; label: string }[] = [
     { value: 'CUSTOMER_ABSENT', label: 'Client absent' },
     { value: 'REFUSED', label: 'Colis refusé (retour à l’expéditeur)' },
@@ -166,6 +176,55 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   readonly availableDrivers = computed(() =>
     this.drivers().filter((d) => d.status === 'AVAILABLE')
   );
+
+  readonly filteredDispatchVehicles = computed(() => {
+    const mode = this.dispatchMode();
+    const vehicles = this.availableVehicles();
+    if (mode === 'TRANSFER') {
+      return vehicles.filter((v) => v.type === 'TRUCK');
+    }
+    return vehicles.filter((v) => v.type === 'MOTORCYCLE' || v.type === 'VAN');
+  });
+
+  setDispatchMode(mode: 'DELIVERY' | 'TRANSFER'): void {
+    if (this.dispatchMode() === mode) {
+      return;
+    }
+    this.dispatchMode.set(mode);
+    if (mode === 'DELIVERY') {
+      this.assignmentForm.controls.destinationHub.setValue('');
+    }
+    const currentVehicleId = Number(this.assignmentForm.controls.vehicleId.value);
+    const allowed = this.filteredDispatchVehicles().some((v) => v.id === currentVehicleId);
+    if (!allowed) {
+      this.assignmentForm.controls.vehicleId.setValue('');
+    }
+  }
+
+  get destinationHubOptions(): { code: string; label: string }[] {
+    const origin = this.assignmentForm.controls.originHub.value;
+    return this.hubOptions.filter((h) => h.code !== origin);
+  }
+
+  onOriginHubChange(): void {
+    if (
+      this.assignmentForm.controls.destinationHub.value &&
+      this.assignmentForm.controls.destinationHub.value === this.assignmentForm.controls.originHub.value
+    ) {
+      this.assignmentForm.controls.destinationHub.setValue('');
+    }
+  }
+
+  isShipmentSelected(id: number): boolean {
+    return this.assignmentForm.controls.shipmentIds.value.includes(id);
+  }
+
+  toggleShipmentSelection(id: number): void {
+    const current = this.assignmentForm.controls.shipmentIds.value;
+    const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
+    this.assignmentForm.controls.shipmentIds.setValue(next);
+    this.assignmentForm.controls.shipmentIds.markAsTouched();
+  }
 
   readonly filteredDrivers = computed(() => {
     const query = this.searchTerm().trim().toLowerCase();
@@ -506,21 +565,52 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     const raw = this.assignmentForm.getRawValue();
     const selected = this.shipments().filter(s => raw.shipmentIds.includes(s.id));
     const vehicle = this.availableVehicles().find(v => v.id === Number(raw.vehicleId));
+    const weight = +selected.reduce((sum, s) => sum + (s.totalWeightKg ?? 0), 0).toFixed(2);
+    const volume = +selected.reduce((sum, s) => sum + (s.totalVolumeM3 ?? 0), 0).toFixed(4);
+    const maxWeight = vehicle?.maxWeightKg ?? null;
+    const maxVolume = vehicle?.maxVolumeM3 ?? null;
+    const weightPercent = maxWeight && maxWeight > 0 ? Math.min(100, Math.round((weight / maxWeight) * 100)) : 0;
+    const volumePercent = maxVolume && maxVolume > 0 ? Math.min(100, Math.round((volume / maxVolume) * 100)) : 0;
+    const weightExceeded = maxWeight !== null && weight > maxWeight;
+    const volumeExceeded = maxVolume !== null && volume > maxVolume;
     return {
-      weight: +selected.reduce((sum,s) => sum + (s.totalWeightKg ?? 0), 0).toFixed(2),
-      volume: +selected.reduce((sum,s) => sum + (s.totalVolumeM3 ?? 0), 0).toFixed(4),
-      vehicle
+      count: selected.length,
+      weight,
+      volume,
+      vehicle,
+      weightPercent,
+      volumePercent,
+      weightExceeded,
+      volumeExceeded,
+      overloaded: weightExceeded || volumeExceeded
     };
   }
 
+  get canSubmitAssignment(): boolean {
+    if (this.submitting() || this.assignmentForm.invalid) {
+      return false;
+    }
+    const raw = this.assignmentForm.getRawValue();
+    if (!raw.shipmentIds || raw.shipmentIds.length === 0) {
+      return false;
+    }
+    if (this.dispatchMode() === 'TRANSFER') {
+      if (!raw.destinationHub || raw.destinationHub === raw.originHub) {
+        return false;
+      }
+    }
+    return !this.loadSummary.overloaded;
+  }
+
   submitAssignment(): void {
-    if (this.assignmentForm.invalid) {
+    if (!this.canSubmitAssignment) {
       this.assignmentForm.markAllAsTouched();
       return;
     }
     this.submitting.set(true);
     this.clearMessages();
     const raw = this.assignmentForm.getRawValue();
+    const destinationHub = this.dispatchMode() === 'TRANSFER' ? raw.destinationHub.trim() : '';
 
     this.driverService
       .dispatch({
@@ -528,13 +618,20 @@ export class DriversPageComponent implements OnInit, OnDestroy {
         vehicleId: Number(raw.vehicleId),
         shipmentIds: raw.shipmentIds,
         originHub: raw.originHub.trim(),
-        destinationHub: raw.destinationHub.trim(),
+        destinationHub,
         notes: raw.notes?.trim() || undefined
       })
       .subscribe({
         next: (created) => {
           this.submitting.set(false);
-          this.assignmentForm.reset();
+          this.assignmentForm.reset({
+            driverId: '',
+            vehicleId: '',
+            shipmentIds: [],
+            originHub: '',
+            destinationHub: '',
+            notes: ''
+          });
           this.successMessage.set('Tournee #' + created.id + ' : ' + raw.shipmentIds.length + ' expedition(s) affectee(s).');
           this.loadAdminData();
         },
