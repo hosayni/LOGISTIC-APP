@@ -33,6 +33,10 @@ public interface ShipmentService {
 
     ReturnRequestResponse createReturnRequest(Long originalShipmentId, String reason);
 
+    ReturnRequestResponse approveReturnRequest(Long returnId);
+
+    ReturnRequestResponse completeReturnRequest(Long returnId);
+
     List<ReturnRequestResponse> getReturnRequests(Long originalShipmentId);
 
     BulkImportReport bulkImportCsv(MultipartFile file);

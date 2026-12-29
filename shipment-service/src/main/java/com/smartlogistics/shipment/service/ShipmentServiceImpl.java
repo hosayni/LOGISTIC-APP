@@ -365,6 +365,41 @@ public class ShipmentServiceImpl implements ShipmentService {
     }
 
     @Override
+    @Transactional
+    public ReturnRequestResponse approveReturnRequest(Long returnId) {
+        return transitionReturnRequest(returnId, ReturnStatus.REQUESTED, ReturnStatus.APPROVED);
+    }
+
+    @Override
+    @Transactional
+    public ReturnRequestResponse completeReturnRequest(Long returnId) {
+        return transitionReturnRequest(returnId, ReturnStatus.APPROVED, ReturnStatus.COMPLETED);
+    }
+
+    private ReturnRequestResponse transitionReturnRequest(Long returnId, ReturnStatus expected, ReturnStatus target) {
+        ReturnRequest rma = returnRequestRepository.findById(returnId)
+                .orElseThrow(() -> new ResourceNotFoundException("Demande de retour introuvable : id=" + returnId));
+        if (rma.getStatus() != expected) {
+            throw new BusinessRuleException(
+                    "Transition RMA invalide : " + rma.getStatus() + " -> " + target + " (attendu : " + expected + ")");
+        }
+        rma.setStatus(target);
+        ReturnRequest saved = returnRequestRepository.save(rma);
+        String returnCode = shipmentRepository.findById(saved.getReturnShipmentId())
+                .map(Shipment::getTrackingCode)
+                .orElse(null);
+        return new ReturnRequestResponse(
+                saved.getId(),
+                saved.getOriginalShipmentId(),
+                saved.getReturnShipmentId(),
+                returnCode,
+                saved.getReason(),
+                saved.getStatus(),
+                saved.getCreatedAt()
+        );
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<ReturnRequestResponse> getReturnRequests(Long originalShipmentId) {
         findShipmentOrThrow(originalShipmentId);
@@ -409,6 +444,9 @@ public class ShipmentServiceImpl implements ShipmentService {
                 }
                 if (lineNumber == 1 && trimmed.toLowerCase(Locale.ROOT).startsWith("clientid")) {
                     continue;
+                }
+                if (totalRows >= 500) {
+                    throw new BusinessRuleException("Le fichier CSV dépasse la limite maximale de 500 lignes.");
                 }
                 totalRows++;
                 try {

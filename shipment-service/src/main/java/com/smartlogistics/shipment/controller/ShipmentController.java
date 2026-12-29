@@ -152,6 +152,18 @@ public class ShipmentController {
         return ResponseEntity.ok(shipmentService.getReturnRequests(id));
     }
 
+    @PatchMapping("/returns/{returnId}/approve")
+    @Operation(summary = "Approuver une demande de retour RMA (REQUESTED -> APPROVED)")
+    public ResponseEntity<ReturnRequestResponse> approveReturn(@PathVariable Long returnId) {
+        return ResponseEntity.ok(shipmentService.approveReturnRequest(returnId));
+    }
+
+    @PatchMapping("/returns/{returnId}/complete")
+    @Operation(summary = "Clôturer une demande de retour RMA (APPROVED -> COMPLETED)")
+    public ResponseEntity<ReturnRequestResponse> completeReturn(@PathVariable Long returnId) {
+        return ResponseEntity.ok(shipmentService.completeReturnRequest(returnId));
+    }
+
     @GetMapping("/notifications")
     @Operation(summary = "Consulter l'historique des notifications RabbitMQ")
     public ResponseEntity<List<NotificationLogResponse>> notifications(
