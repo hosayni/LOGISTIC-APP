@@ -271,7 +271,7 @@
           <button type="button" (click)="selectTab('dvir')"
                   class="px-2.5 py-1.5 rounded-lg transition"
                   [class]="activeTab() === 'dvir' ? 'bg-sky-100 text-sky-900' : 'text-slate-600 hover:bg-slate-100'">
-            Inspection DVIR
+            Contrôle sécurité
           </button>
           <button type="button" (click)="selectTab('tco')"
                   class="px-2.5 py-1.5 rounded-lg transition"
@@ -413,18 +413,24 @@
           </div>
         }
 
-        <!-- ONGLET 3 : Inspection DVIR -->
+        <!-- ONGLET 3 : Contrôle sécurité (DVIR) -->
         @if (activeTab() === 'dvir') {
           <form [formGroup]="dvirForm" (ngSubmit)="submitInspection()" class="space-y-2.5 rounded-xl bg-slate-50 p-3.5 border border-slate-200">
-            <p class="text-xs font-semibold text-slate-700">Nouvelle inspection DVIR</p>
+            <p class="text-xs font-semibold text-slate-700">Nouveau contrôle sécurité</p>
             <div class="grid grid-cols-2 gap-2">
-              <select formControlName="inspectionType" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
-                @for (it of inspectionTypes; track it) {
-                  <option [value]="it">{{ it }}</option>
-                }
-              </select>
-              <input formControlName="driverId" type="number" min="1" placeholder="Driver ID"
-                     class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs" />
+              <div>
+                <label class="block text-[11px] text-slate-500 mb-0.5">Moment du contrôle</label>
+                <select formControlName="inspectionType" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                  @for (it of inspectionTypes; track it) {
+                    <option [value]="it">{{ inspectionTypeLabel(it) }}</option>
+                  }
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-500 mb-0.5">N° Chauffeur</label>
+                <input formControlName="driverId" type="number" min="1" placeholder="Ex: 1"
+                       class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs" />
+              </div>
             </div>
             <label class="flex items-center gap-2 text-xs text-slate-700">
               <input formControlName="hasDefect" type="checkbox" class="rounded" />
@@ -432,43 +438,52 @@
             </label>
             @if (dvirForm.get('hasDefect')?.value) {
               <div class="grid grid-cols-2 gap-2">
-                <input formControlName="defectCategory" type="text" placeholder="Catégorie (BRAKES, TIRES...)"
-                       class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs" />
-                <select formControlName="defectSeverity" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
-                  @for (sev of defectSeverities; track sev) {
-                    <option [value]="sev">{{ sev }}</option>
-                  }
-                </select>
+                <div>
+                  <label class="block text-[11px] text-slate-500 mb-0.5">Élément concerné</label>
+                  <select formControlName="defectCategory" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                    @for (cat of defectCategories; track cat.value) {
+                      <option [value]="cat.value">{{ cat.label }}</option>
+                    }
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-500 mb-0.5">Gravité</label>
+                  <select formControlName="defectSeverity" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                    @for (sev of defectSeverities; track sev) {
+                      <option [value]="sev">{{ defectSeverityLabel(sev) }}</option>
+                    }
+                  </select>
+                </div>
               </div>
-              <textarea formControlName="defectDescription" rows="2" placeholder="Description du défaut..."
+              <textarea formControlName="defectDescription" rows="2" placeholder="Décrivez le défaut constaté..."
                         class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"></textarea>
             }
             <button type="submit" [disabled]="submitting() || dvirForm.invalid"
                     class="w-full px-3 py-2 rounded-lg bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700 disabled:opacity-50">
-              {{ submitting() ? 'Envoi...' : 'Soumettre inspection DVIR' }}
+              {{ submitting() ? 'Enregistrement...' : 'Enregistrer le contrôle' }}
             </button>
           </form>
 
           <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
             @if (loadingInspections()) {
-              <p class="text-xs text-slate-500 text-center py-4">Chargement des inspections...</p>
+              <p class="text-xs text-slate-500 text-center py-4">Chargement des contrôles...</p>
             } @else if (inspections().length === 0) {
-              <p class="text-xs text-slate-500 text-center py-4">Aucune inspection DVIR enregistrée.</p>
+              <p class="text-xs text-slate-500 text-center py-4">Aucun contrôle sécurité enregistré.</p>
             } @else {
               @for (rep of inspections(); track rep.id) {
                 <div class="rounded-xl border border-slate-200 p-3 text-xs space-y-1">
                   <div class="flex items-center justify-between">
-                    <span class="font-bold text-slate-800">{{ rep.inspectionType }} &bull; Chauffeur #{{ rep.driverId }}</span>
+                    <span class="font-bold text-slate-800">{{ inspectionTypeLabel(rep.inspectionType) }} &bull; Chauffeur #{{ rep.driverId }}</span>
                     <span class="px-2 py-0.5 rounded-full border text-[11px] font-semibold"
                           [class]="rep.safetyStatus === 'SAFE' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'">
-                      {{ rep.safetyStatus }}
+                      {{ safetyStatusLabel(rep.safetyStatus) }}
                     </span>
                   </div>
                   <p class="text-[11px] text-slate-400">{{ rep.submittedAt | date:'short' }}</p>
                   @for (d of rep.defects; track d.id) {
                     <div class="rounded-lg bg-slate-50 px-2 py-1 border border-slate-200 text-[11px]">
-                      <span class="font-bold" [class]="d.severity === 'CRITICAL' ? 'text-rose-700' : 'text-amber-700'">[{{ d.severity }}]</span>
-                      {{ d.category }} : {{ d.description }}
+                      <span class="font-bold" [class]="d.severity === 'CRITICAL' ? 'text-rose-700' : 'text-amber-700'">[{{ defectSeverityShortLabel(d.severity) }}]</span>
+                      {{ defectCategoryLabel(d.category) }} : {{ d.description }}
                     </div>
                   }
                 </div>

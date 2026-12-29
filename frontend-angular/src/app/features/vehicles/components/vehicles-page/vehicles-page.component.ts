@@ -41,6 +41,14 @@ export class VehiclesPageComponent implements OnInit, OnDestroy {
   readonly documentTypes: VehicleDocumentType[] = ['INSURANCE', 'REGISTRATION', 'TECHNICAL_INSPECTION'];
   readonly inspectionTypes: InspectionType[] = ['PRE_TRIP', 'POST_TRIP'];
   readonly defectSeverities: DefectSeverity[] = ['MINOR', 'CRITICAL'];
+  readonly defectCategories = [
+    { value: 'BRAKES', label: 'Freins' },
+    { value: 'TIRES', label: 'Pneus' },
+    { value: 'LIGHTS', label: 'Phares / Éclairage' },
+    { value: 'ENGINE', label: 'Moteur' },
+    { value: 'MIRRORS', label: 'Rétroviseurs' },
+    { value: 'OTHER', label: 'Autre' }
+  ];
 
   readonly vehicles = signal<Vehicle[]>([]);
   readonly loading = signal(false);
@@ -590,17 +598,38 @@ export class VehiclesPageComponent implements OnInit, OnDestroy {
           if (created.safetyStatus === 'UNSAFE') {
             this.markVehicleMaintenanceLocally(vehicle);
             this.successMessage.set(
-              `Inspection DVIR enregistrée (UNSAFE). ${vehicle.licensePlate} basculé en MAINTENANCE.`
+              `Contrôle enregistré (Dangereux). ${vehicle.licensePlate} est passé automatiquement en MAINTENANCE.`
             );
           } else {
-            this.successMessage.set('Inspection DVIR enregistrée (SAFE).');
+            this.successMessage.set('Contrôle sécurité enregistré (Sûr).');
           }
         },
         error: (err) => {
           this.submitting.set(false);
-          this.errorMessage.set(err?.error?.message ?? "Erreur lors de l'enregistrement DVIR.");
+          this.errorMessage.set(err?.error?.message ?? "Erreur lors de l'enregistrement du contrôle.");
         }
       });
+  }
+
+  inspectionTypeLabel(type: InspectionType): string {
+    return type === 'PRE_TRIP' ? 'Avant départ' : 'Après retour';
+  }
+
+  defectSeverityLabel(severity: DefectSeverity): string {
+    return severity === 'CRITICAL' ? 'Critique (bloque le véhicule)' : 'Mineur (non bloquant)';
+  }
+
+  defectSeverityShortLabel(severity: DefectSeverity): string {
+    return severity === 'CRITICAL' ? 'Critique' : 'Mineur';
+  }
+
+  defectCategoryLabel(category: string): string {
+    const match = this.defectCategories.find((c) => c.value === category?.toUpperCase());
+    return match ? match.label : category;
+  }
+
+  safetyStatusLabel(status: SafetyStatus): string {
+    return status === 'SAFE' ? 'Sûr (OK)' : 'Dangereux (Bloqué)';
   }
 
   // --- Carburant & TCO ---
