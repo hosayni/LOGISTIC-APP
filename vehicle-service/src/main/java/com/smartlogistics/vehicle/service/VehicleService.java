@@ -22,6 +22,8 @@ public interface VehicleService {
 
     VehicleResponse updateVehicleStatus(Long id, VehicleStatus newStatus);
 
+    void deleteVehicle(Long id);
+
     MaintenanceLogResponse addMaintenanceLog(Long vehicleId, MaintenanceLogRequest request);
 
     List<MaintenanceLogResponse> getMaintenanceLogs(Long vehicleId);

@@ -57,6 +57,10 @@ export class VehicleService {
     return this.http.patch<Vehicle>(`${this.apiUrl}/${id}/status`, { status });
   }
 
+  delete(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/${id}`);
+  }
+
   getMaintenanceLogs(vehicleId: number): Observable<MaintenanceLog[]> {
     return this.http.get<MaintenanceLog[]>(`${this.apiUrl}/${vehicleId}/maintenance`);
   }

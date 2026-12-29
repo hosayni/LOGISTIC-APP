@@ -69,6 +69,13 @@ public class VehicleController {
         return ResponseEntity.ok(vehicleService.updateVehicleStatus(id, request.status()));
     }
 
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Supprimer un véhicule de la flotte (refusé si IN_USE)")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        vehicleService.deleteVehicle(id);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/{id}/maintenance")
     @Operation(summary = "Ajouter une intervention de maintenance (bascule le véhicule en MAINTENANCE)")
     public ResponseEntity<MaintenanceLogResponse> addMaintenance(

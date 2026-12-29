@@ -136,6 +136,20 @@ public class VehicleServiceImpl implements VehicleService {
         return vehicleMapper.toResponse(vehicleRepository.save(vehicle));
     }
 
+    @Override
+    @Transactional
+    public void deleteVehicle(Long id) {
+        Vehicle vehicle = findVehicleOrThrow(id);
+        if (vehicle.getStatus() == VehicleStatus.IN_USE) {
+            throw new BusinessRuleException(
+                    "Impossible de supprimer le véhicule '" + vehicle.getLicensePlate()
+                            + "' car il est actuellement en mission (IN_USE)."
+            );
+        }
+        vehicleRepository.delete(vehicle);
+        log.info("Véhicule {} ({}) supprimé de la flotte", vehicle.getId(), vehicle.getLicensePlate());
+    }
+
     private void ensureEligibleForReleaseFromMaintenance(Vehicle vehicle) {
         if (vehicleDocumentRepository != null) {
             LocalDate today = LocalDate.now();

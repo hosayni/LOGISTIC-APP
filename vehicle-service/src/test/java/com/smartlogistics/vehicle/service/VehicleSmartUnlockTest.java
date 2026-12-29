@@ -135,4 +135,27 @@ class VehicleSmartUnlockTest {
         assertThat(res.resolved()).isTrue();
         assertThat(res.id()).isEqualTo(99L);
     }
+
+    @Test
+    void deleteVehicle_shouldDeleteWhenNotInUse() {
+        Vehicle vehicle = Vehicle.builder()
+                .id(3L).licensePlate("333-C-3").status(VehicleStatus.AVAILABLE).build();
+        when(vehicleRepository.findById(3L)).thenReturn(Optional.of(vehicle));
+
+        vehicleService.deleteVehicle(3L);
+
+        verify(vehicleRepository).delete(vehicle);
+    }
+
+    @Test
+    void deleteVehicle_shouldRejectWhenVehicleIsInUse() {
+        Vehicle vehicle = Vehicle.builder()
+                .id(4L).licensePlate("444-D-4").status(VehicleStatus.IN_USE).build();
+        when(vehicleRepository.findById(4L)).thenReturn(Optional.of(vehicle));
+
+        assertThatThrownBy(() -> vehicleService.deleteVehicle(4L))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("IN_USE");
+        verify(vehicleRepository, never()).delete(any());
+    }
 }

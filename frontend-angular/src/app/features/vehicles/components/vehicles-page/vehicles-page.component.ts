@@ -291,6 +291,27 @@ export class VehiclesPageComponent implements OnInit, OnDestroy {
     });
   }
 
+  deleteVehicle(vehicle: Vehicle): void {
+    if (!window.confirm(`Supprimer définitivement le véhicule ${vehicle.licensePlate} ?`)) {
+      return;
+    }
+    this.clearMessages();
+    this.vehicleService.delete(vehicle.id).subscribe({
+      next: () => {
+        this.vehicles.update((list) => list.filter((v) => v.id !== vehicle.id));
+        if (this.selectedVehicle()?.id === vehicle.id) {
+          this.closeMaintenance();
+        }
+        this.successMessage.set(`Véhicule ${vehicle.licensePlate} supprimé de la flotte.`);
+      },
+      error: (err) => {
+        this.errorMessage.set(
+          err?.error?.message ?? 'Impossible de supprimer ce véhicule.'
+        );
+      }
+    });
+  }
+
   openMaintenance(vehicle: Vehicle): void {
     this.selectedVehicle.set(vehicle);
     this.selectTab('maintenance');
