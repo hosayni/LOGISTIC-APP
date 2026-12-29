@@ -154,15 +154,21 @@ class LabelGenerationServiceTest {
 
         assertThat(reprinted.reprintCount()).isEqualTo(1);
         assertThat(reprinted.pdfReference()).isEqualTo("PDF-SL-LBL12345-2");
+        assertThat(reprinted.storageKey()).endsWith("pdf_4x6-v2.pdf");
     }
 
     @Test
     void labelsIdentifyEachParcelAcrossReprints() {
-        sampleShipment.setParcels(List.of(Parcel.builder().id(1L).build(), Parcel.builder().id(2L).build()));
+        sampleShipment.setParcels(List.of(
+                Parcel.builder().id(1L).billableWeightKg(new BigDecimal("4.00")).build(),
+                Parcel.builder().id(2L).billableWeightKg(new BigDecimal("8.50")).build()
+        ));
         for (String ref : List.of("REF1","REF2")) {
             String zpl = new String(labelGenerationService.buildZplBytes(sampleShipment, ref), StandardCharsets.UTF_8);
             assertThat(zpl).containsOnlyOnce("SLP:1:PCL-1").containsOnlyOnce("SLP:1:PCL-2")
-                    .contains("(1/2)", "(2/2)");
+                    .contains("(1/2)", "(2/2)")
+                    .contains("BILLABLE WT: 4.00 KG (TOTAL: 12.50 KG)")
+                    .contains("BILLABLE WT: 8.50 KG (TOTAL: 12.50 KG)");
         }
     }
 

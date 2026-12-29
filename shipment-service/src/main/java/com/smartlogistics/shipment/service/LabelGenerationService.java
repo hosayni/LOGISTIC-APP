@@ -55,8 +55,9 @@ public class LabelGenerationService {
                 : buildPdfBytes(shipment, pdfReference);
         String contentType = targetFormat == LabelFormat.ZPL_203DPI ? "text/plain" : "application/pdf";
         String extension = targetFormat == LabelFormat.ZPL_203DPI ? "zpl" : "pdf";
-        String storageKey = String.format("labels/parcels-v1/%s/%s.%s",
-                shipment.getTrackingCode(), targetFormat.name().toLowerCase(), extension);
+        int version = nextReprintCount + 1;
+        String storageKey = String.format("labels/parcels-v1/%s/%s-v%d.%s",
+                shipment.getTrackingCode(), targetFormat.name().toLowerCase(), version, extension);
 
         labelStorageService.store(storageKey, content, contentType);
 
@@ -255,7 +256,8 @@ public class LabelGenerationService {
         String effectiveReference = (docReference == null || docReference.isBlank())
                 ? buildDocumentReference(shipment.getTrackingCode(), LabelFormat.ZPL_203DPI, 1)
                 : docReference;
-        int parcelCount = Math.max(1, shipment.getParcels().size());
+        List<Parcel> parcels = shipment.getParcels();
+        int parcelCount = Math.max(1, parcels.size());
         BigDecimal totalWeight = shipment.getTotalBillableWeightKg() != null
                 ? shipment.getTotalBillableWeightKg()
                 : BigDecimal.ZERO;
@@ -266,6 +268,12 @@ public class LabelGenerationService {
         for (int i = 0; i < parcelCount; i++) {
             String code = parcelCode(shipment, i);
             String qrPayload = "SLP:1:" + code;
+            BigDecimal parcelBillable = !parcels.isEmpty() && parcels.get(i).getBillableWeightKg() != null
+                    ? parcels.get(i).getBillableWeightKg()
+                    : totalWeight;
+            String weightLine = parcelCount > 1
+                    ? parcelBillable + " KG (TOTAL: " + totalWeight + " KG)"
+                    : parcelBillable + " KG";
 
             String zpl = "^XA\n"
                     + "^FO30,30^A0N,36,36^FDSMARTLOGISTICS^FS\n"
@@ -273,7 +281,7 @@ public class LabelGenerationService {
                     + "^FO30,85^GB750,3,3^FS\n"
                     + "^FO30,105^A0N,24,24^FDORIG: " + sanitizeZpl(shipment.getOriginAddress()) + "^FS\n"
                     + "^FO30,140^A0N,24,24^FDDEST: " + sanitizeZpl(shipment.getDestinationAddress()) + "^FS\n"
-                    + "^FO30,175^A0N,24,24^FDBILLABLE WT: " + totalWeight + " KG^FS\n"
+                    + "^FO30,175^A0N,24,24^FDBILLABLE WT: " + weightLine + "^FS\n"
                     + codLine
                     + "^FO60,255^BY2,3,100^BCN,100,Y,N,N^FD" + code + "^FS\n"
                     + "^FO580,235^BQN,2,5^FDQA," + sanitizeZpl(qrPayload) + "^FS\n"
