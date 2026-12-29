@@ -1,11 +1,12 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
   ComplianceStatus,
   FuelLog,
   FuelLogRequest,
+  InspectionDefect,
   InspectionReport,
   InspectionReportRequest,
   MaintenanceLog,
@@ -89,12 +90,26 @@ export class VehicleService {
     return this.http.post<VehicleDocument>(`${this.apiUrl}/${vehicleId}/documents`, formData);
   }
 
+  downloadDocument(vehicleId: number, documentId: number): Observable<HttpResponse<Blob>> {
+    return this.http.get(`${this.apiUrl}/${vehicleId}/documents/${documentId}/download`, {
+      observe: 'response',
+      responseType: 'blob'
+    });
+  }
+
   getInspections(vehicleId: number): Observable<InspectionReport[]> {
     return this.http.get<InspectionReport[]>(`${this.apiUrl}/${vehicleId}/inspections`);
   }
 
   submitInspection(vehicleId: number, payload: InspectionReportRequest): Observable<InspectionReport> {
     return this.http.post<InspectionReport>(`${this.apiUrl}/${vehicleId}/inspections`, payload);
+  }
+
+  resolveDefect(vehicleId: number, defectId: number): Observable<InspectionDefect> {
+    return this.http.patch<InspectionDefect>(
+      `${this.apiUrl}/${vehicleId}/defects/${defectId}/resolve`,
+      {}
+    );
   }
 
   getFuelLogs(vehicleId: number): Observable<FuelLog[]> {

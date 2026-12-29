@@ -1,4 +1,5 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, output } from '@angular/core';
+import { ThemeService } from '../theme.service';
 import { AuthService } from '../../core/services/auth.service';
 
 @Component({
@@ -8,6 +9,8 @@ import { AuthService } from '../../core/services/auth.service';
 })
 export class HeaderComponent {
   private readonly authService = inject(AuthService);
+  readonly theme = inject(ThemeService);
+  readonly toggleNavigation = output<void>();
   readonly currentUser = this.authService.currentUser;
 
   logout(): void {

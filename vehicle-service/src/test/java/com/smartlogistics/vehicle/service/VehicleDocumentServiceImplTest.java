@@ -1,6 +1,7 @@
 package com.smartlogistics.vehicle.service;
 
 import com.smartlogistics.vehicle.dto.ComplianceStatusResponse;
+import com.smartlogistics.vehicle.dto.DocumentDownload;
 import com.smartlogistics.vehicle.dto.VehicleDocumentResponse;
 import com.smartlogistics.vehicle.entity.*;
 import com.smartlogistics.vehicle.exception.BusinessRuleException;
@@ -174,5 +175,24 @@ class VehicleDocumentServiceImplTest {
 
         assertThat(created).isZero();
         verify(complianceAlertRepository, never()).save(any());
+    }
+
+    @Test
+    void downloadDocument_shouldReturnFileBytesAndContentTypeFromStorage() {
+        Vehicle vehicle = Vehicle.builder().id(1L).status(VehicleStatus.AVAILABLE).build();
+        VehicleDocument doc = VehicleDocument.builder()
+                .id(10L).vehicleId(1L).docType(VehicleDocumentType.INSURANCE)
+                .storageKey("vehicles/1/insurance/uuid-assurance.pdf").build();
+        DocumentDownload expected = new DocumentDownload("pdf-content".getBytes(), "application/pdf", "assurance.pdf");
+
+        when(vehicleRepository.findById(1L)).thenReturn(Optional.of(vehicle));
+        when(vehicleDocumentRepository.findById(10L)).thenReturn(Optional.of(doc));
+        when(documentStorageService.download("vehicles/1/insurance/uuid-assurance.pdf")).thenReturn(expected);
+
+        DocumentDownload result = service.downloadDocument(1L, 10L);
+
+        assertThat(result.fileName()).isEqualTo("assurance.pdf");
+        assertThat(result.contentType()).isEqualTo("application/pdf");
+        assertThat(result.content()).isEqualTo("pdf-content".getBytes());
     }
 }

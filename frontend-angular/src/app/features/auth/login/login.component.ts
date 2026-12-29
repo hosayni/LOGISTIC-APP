@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { environment } from '../../../../environments/environment';
+import { ThemeService } from '../../../layout/theme.service';
 import { AuthService } from '../../../core/services/auth.service';
 
 @Component({
@@ -15,6 +16,7 @@ export class LoginComponent {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
 
+  readonly theme = inject(ThemeService);
   readonly loading = signal(false);
   readonly errorMessage = signal<string | null>(null);
   readonly isProduction = environment.production;

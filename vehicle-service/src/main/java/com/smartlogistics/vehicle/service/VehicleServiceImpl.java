@@ -4,31 +4,64 @@ import com.smartlogistics.vehicle.dto.MaintenanceLogRequest;
 import com.smartlogistics.vehicle.dto.MaintenanceLogResponse;
 import com.smartlogistics.vehicle.dto.VehicleRequest;
 import com.smartlogistics.vehicle.dto.VehicleResponse;
+import com.smartlogistics.vehicle.entity.DefectSeverity;
 import com.smartlogistics.vehicle.entity.MaintenanceLog;
 import com.smartlogistics.vehicle.entity.Vehicle;
+import com.smartlogistics.vehicle.entity.VehicleDocument;
+import com.smartlogistics.vehicle.entity.VehicleDocumentType;
 import com.smartlogistics.vehicle.entity.VehicleStatus;
 import com.smartlogistics.vehicle.exception.BusinessRuleException;
 import com.smartlogistics.vehicle.exception.DuplicateResourceException;
 import com.smartlogistics.vehicle.exception.ResourceNotFoundException;
 import com.smartlogistics.vehicle.mapper.VehicleMapper;
+import com.smartlogistics.vehicle.repository.InspectionDefectRepository;
 import com.smartlogistics.vehicle.repository.MaintenanceLogRepository;
+import com.smartlogistics.vehicle.repository.VehicleDocumentRepository;
 import com.smartlogistics.vehicle.repository.VehicleRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class VehicleServiceImpl implements VehicleService {
 
     private final VehicleRepository vehicleRepository;
     private final MaintenanceLogRepository maintenanceLogRepository;
     private final VehicleMapper vehicleMapper;
+    private final VehicleDocumentRepository vehicleDocumentRepository;
+    private final InspectionDefectRepository inspectionDefectRepository;
+
+    public VehicleServiceImpl(
+            VehicleRepository vehicleRepository,
+            MaintenanceLogRepository maintenanceLogRepository,
+            VehicleMapper vehicleMapper
+    ) {
+        this(vehicleRepository, maintenanceLogRepository, vehicleMapper, null, null);
+    }
+
+    @Autowired
+    public VehicleServiceImpl(
+            VehicleRepository vehicleRepository,
+            MaintenanceLogRepository maintenanceLogRepository,
+            VehicleMapper vehicleMapper,
+            VehicleDocumentRepository vehicleDocumentRepository,
+            InspectionDefectRepository inspectionDefectRepository
+    ) {
+        this.vehicleRepository = vehicleRepository;
+        this.maintenanceLogRepository = maintenanceLogRepository;
+        this.vehicleMapper = vehicleMapper;
+        this.vehicleDocumentRepository = vehicleDocumentRepository;
+        this.inspectionDefectRepository = inspectionDefectRepository;
+    }
 
     @Override
     @Transactional
@@ -77,6 +110,9 @@ public class VehicleServiceImpl implements VehicleService {
                     "Le véhicule '" + vehicle.getLicensePlate() + "' est en MAINTENANCE et ne peut pas passer en IN_USE."
             );
         }
+        if (vehicle.getStatus() == VehicleStatus.MAINTENANCE && request.status() == VehicleStatus.AVAILABLE) {
+            ensureEligibleForReleaseFromMaintenance(vehicle);
+        }
         vehicleMapper.updateEntity(vehicle, request);
         return vehicleMapper.toResponse(vehicleRepository.save(vehicle));
     }
@@ -93,8 +129,43 @@ public class VehicleServiceImpl implements VehicleService {
                     "Le véhicule '" + vehicle.getLicensePlate() + "' est en MAINTENANCE et ne peut pas être affecté (IN_USE)."
             );
         }
+        if (vehicle.getStatus() == VehicleStatus.MAINTENANCE && newStatus == VehicleStatus.AVAILABLE) {
+            ensureEligibleForReleaseFromMaintenance(vehicle);
+        }
         vehicle.setStatus(newStatus);
         return vehicleMapper.toResponse(vehicleRepository.save(vehicle));
+    }
+
+    private void ensureEligibleForReleaseFromMaintenance(Vehicle vehicle) {
+        if (vehicleDocumentRepository != null) {
+            LocalDate today = LocalDate.now();
+            List<VehicleDocument> docs = vehicleDocumentRepository.findByVehicleIdOrderByExpiryDateAsc(vehicle.getId());
+            Map<VehicleDocumentType, LocalDate> latestExpiryByType = docs.stream()
+                    .collect(Collectors.toMap(
+                            VehicleDocument::getDocType,
+                            VehicleDocument::getExpiryDate,
+                            (d1, d2) -> d1.isAfter(d2) ? d1 : d2
+                    ));
+            List<String> expiredTypes = latestExpiryByType.entrySet().stream()
+                    .filter(entry -> !entry.getValue().isAfter(today))
+                    .map(entry -> entry.getKey().name())
+                    .sorted(Comparator.naturalOrder())
+                    .toList();
+            if (!expiredTypes.isEmpty()) {
+                throw new BusinessRuleException(
+                        "Impossible de repasser le véhicule en AVAILABLE : document(s) expiré(s) non renouvelé(s) ("
+                                + String.join(", ", expiredTypes) + ")."
+                );
+            }
+        }
+
+        if (inspectionDefectRepository != null
+                && inspectionDefectRepository.existsByInspectionReportVehicleIdAndSeverityAndResolvedFalse(
+                vehicle.getId(), DefectSeverity.CRITICAL)) {
+            throw new BusinessRuleException(
+                    "Impossible de repasser le véhicule en AVAILABLE : au moins un défaut CRITIQUE du contrôle sécurité n'est pas encore résolu."
+            );
+        }
     }
 
     @Override
