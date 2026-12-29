@@ -45,7 +45,7 @@ type BillingTab = 'tarif' | 'factures' | 'cod' | 'rapports';
           }
         } @else {
           @for (kpi of kpis(); track kpi.label) {
-            <article class="billing-kpi" [class.billing-kpi-primary]="kpi.label === 'Revenu total'">
+            <article class="billing-kpi" [class.billing-kpi-primary]="kpi.primary">
               <div class="flex items-center justify-between">
                 <p class="text-sm font-medium text-slate-500">{{ kpi.label }}</p>
                 <span class="billing-kpi-icon">
@@ -105,11 +105,21 @@ export class BillingPageComponent implements OnInit {
     const rows = this.invoices();
     const paid = rows.filter((invoice) => invoice.status === 'PAID');
     const outstanding = rows.filter((invoice) => invoice.status === 'PENDING' || invoice.status === 'ISSUED' || invoice.status === 'OVERDUE');
+    const paidTotal = paid.reduce((sum, invoice) => sum + Number(invoice.totalTtc ?? invoice.amount ?? 0), 0);
+    const outstandingTotal = outstanding.reduce((sum, invoice) => sum + Number(invoice.totalTtc ?? invoice.amount ?? 0), 0);
+    if (!this.isAdmin()) {
+      return [
+        { primary: true, label: 'Montant réglé', value: paidTotal, unit: 'MAD', iconPath: 'M3 17l6-6 4 4 8-8M15 7h6v6', caption: 'Total de vos factures payées' },
+        { primary: false, label: 'Factures payées', value: paid.length, unit: '', iconPath: 'm5 12 4 4L19 6', caption: 'Statut payé confirmé' },
+        { primary: false, label: 'À régler', value: outstanding.length, unit: '', iconPath: 'M12 8v4l3 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20', caption: 'Factures en attente ou émises' },
+        { primary: false, label: 'Montant dû', value: outstandingTotal, unit: 'MAD', iconPath: 'M5 3h14v18l-7-4-7 4V3zM9 8h6', caption: 'Reste à payer' }
+      ];
+    }
     return [
-      { label: 'Revenu total', value: paid.reduce((sum, invoice) => sum + Number(invoice.totalTtc ?? invoice.amount ?? 0), 0), unit: 'MAD', iconPath: 'M3 17l6-6 4 4 8-8M15 7h6v6', caption: 'Factures réglées' },
-      { label: 'Factures payées', value: paid.length, unit: '', iconPath: 'm5 12 4 4L19 6', caption: 'Statut payé confirmé' },
-      { label: 'Impayés / en attente', value: outstanding.length, unit: '', iconPath: 'M12 8v4l3 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20', caption: 'À suivre ou à relancer' },
-      { label: 'COD collecté', value: this.codCollected(), unit: 'MAD', iconPath: 'M5 3h14v18l-7-4-7 4V3zM9 8h6', caption: 'Collectes enregistrées dans cette session' }
+      { primary: true, label: 'Revenu total', value: paidTotal, unit: 'MAD', iconPath: 'M3 17l6-6 4 4 8-8M15 7h6v6', caption: 'Factures réglées' },
+      { primary: false, label: 'Factures payées', value: paid.length, unit: '', iconPath: 'm5 12 4 4L19 6', caption: 'Statut payé confirmé' },
+      { primary: false, label: 'Impayés / en attente', value: outstanding.length, unit: '', iconPath: 'M12 8v4l3 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20', caption: 'À suivre ou à relancer' },
+      { primary: false, label: 'COD collecté', value: this.codCollected(), unit: 'MAD', iconPath: 'M5 3h14v18l-7-4-7 4V3zM9 8h6', caption: 'Collectes enregistrées dans cette session' }
     ];
   });
 

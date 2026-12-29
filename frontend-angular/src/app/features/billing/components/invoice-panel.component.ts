@@ -51,6 +51,7 @@ import { Invoice, OverdueBuckets, OverdueInvoice } from '../models/billing.model
         </table>
       </div>
 
+      @if (isAdmin()) {
       <section>
         <div class="mb-3"><h3 class="font-bold text-slate-900">Relances des factures échues</h3><p class="mt-1 text-xs text-slate-500">Factures non contestées regroupées par ancienneté · {{ overdueLoading() ? 'chargement…' : 'mise à jour automatique' }}</p></div>
         @if (overdueLoading()) { <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">@for (row of skeletonRows.slice(0, 4); track row) { <div class="h-28 animate-pulse rounded-xl bg-slate-100"></div> }</div> }
@@ -61,6 +62,7 @@ import { Invoice, OverdueBuckets, OverdueInvoice } from '../models/billing.model
           </article> }
         </div> }
       </section>
+      }
     </div>
   `
 })
@@ -82,7 +84,14 @@ export class InvoicePanelComponent implements OnInit {
     { key: '0-30', label: '0 à 30 jours' }, { key: '31-60', label: '31 à 60 jours' }, { key: '61-90', label: '61 à 90 jours' }, { key: '90+', label: 'Plus de 90 jours' }
   ];
 
-  ngOnInit(): void { this.load(); this.loadOverdue(); }
+  ngOnInit(): void {
+    this.load();
+    if (this.isAdmin()) {
+      this.loadOverdue();
+    } else {
+      this.overdueLoading.set(false);
+    }
+  }
   filteredInvoices(): Invoice[] {
     const query = this.search.trim().toLocaleLowerCase('fr');
     return this.invoices().filter((row) => !query || row.invoiceNumber.toLocaleLowerCase('fr').includes(query) || String(row.clientId).includes(query));
