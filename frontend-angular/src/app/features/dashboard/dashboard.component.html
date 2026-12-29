@@ -194,7 +194,7 @@
         <section class="dashboard-panel dashboard-map-panel">
           <div class="dashboard-panel-head"><div><h2>Carte opérationnelle</h2><p>Positions confirmées · jusqu'à 8 expéditions actives</p></div><a routerLink="/tracking" class="dashboard-panel-link">Tracking &rarr;</a></div>
           <div class="dashboard-panel-body"><app-dashboard-map [positions]="mapPositions()" />
-            <p class="map-status" role="status">@if (mapLoading()) { Chargement GPS... } @else if (mapUnavailable()) { {{ mapUnavailable() }} / {{ mapRequested() }} suivis indisponibles. {{ mapPositions().length }} position(s) confirmée(s). } @else { {{ mapPositions().length }} position(s) confirmée(s) sur {{ mapRequested() }} expédition(s). }</p>
+            <p class="map-status" role="status">@if (mapLoading()) { Chargement GPS... } @else { {{ mapPositions().length }} position(s) confirmée(s) sur {{ mapRequested() }} expédition(s). @if (mapMissing()) { {{ mapMissing() }} suivi(s) sans historique. } @if (mapUnavailable()) { {{ mapUnavailable() }} suivi(s) indisponible(s). } }</p>
           </div>
         </section>
         <section class="dashboard-panel fleet-overview"><div class="dashboard-panel-head"><div><h2>État de la flotte</h2><p>Disponibilité des véhicules</p></div><a routerLink="/vehicles" class="dashboard-panel-link">Flotte &rarr;</a></div>

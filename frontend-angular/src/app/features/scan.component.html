@@ -37,7 +37,7 @@
         <label for="scan-hub">Centre de traitement</label>
         <input id="scan-hub" name="hub" [(ngModel)]="hub" placeholder="Ex. CASA-01" required />
 
-        @if (operation !== 'RECEIVE' && operation !== 'HUB_RECEIVE') {
+        @if (operation !== 'RECEIVE') {
           <label for="scan-route">Tournée</label>
           <input id="scan-route" type="number" min="1" name="route" [(ngModel)]="route" placeholder="Numéro de tournée" required />
         }

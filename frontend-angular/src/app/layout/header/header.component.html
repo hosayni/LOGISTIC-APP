@@ -26,7 +26,7 @@
       <div class="header-user">
         <span class="profile-avatar" aria-hidden="true">{{ user.fullName.substring(0, 1) }}</span>
         <div class="header-user-copy">
-          <strong>{{ user.fullName }}</strong>
+          <strong [attr.title]="user.fullName">{{ user.fullName }}</strong>
           <span>{{ user.email }}</span>
         </div>
       </div>

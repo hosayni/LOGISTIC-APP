@@ -36,7 +36,7 @@ export class ScanComponent implements OnDestroy {
   events = signal<ParcelEvent[]>([]);
 
   submit() {
-    const needsRoute = this.operation !== 'RECEIVE' && this.operation !== 'HUB_RECEIVE';
+    const needsRoute = this.operation !== 'RECEIVE';
     if (this.busy || !this.code.trim() || !this.hub.trim() || (needsRoute && !this.route)) {
       this.error.set(true);
       this.message.set('Completez les champs avant le scan.');

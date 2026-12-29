@@ -2726,3 +2726,39 @@ main [role="alert"] {
 .dashboard-page > *, .dashboard-recent, .dashboard-recent > .dashboard-panel { min-width: 0; max-width: 100%; }
 .dashboard-page .dashboard-table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; }
 @media(max-width: 600px) { .dashboard-page .dashboard-hero-actions .ui-button { flex: 1 1 100%; width: 100%; } .dashboard-page .dashboard-chart { grid-template-columns: 100px minmax(0, 1fr); gap: 9px; } .dashboard-page .dashboard-chart-graphic { width: 100px; height: 100px; } .dashboard-page .dashboard-legend li { font-size: .64rem; } .dashboard-page .dashboard-legend strong { font-size: .63rem; } .evolution-chart { gap: 5px; padding-inline: 12px; } }
+
+/* Final navigation, identity and chart details. */
+.app-sidebar-surface { padding: 13px 10px 12px; }
+.sidebar-brand { gap: 10px; }
+.sidebar-nav { gap: 13px; }
+.sidebar-section-label { margin-bottom: 4px; }
+.nav-link { min-height: 35px; }
+.nav-link.nav-active { box-shadow: none; }
+.nav-link.nav-active::before { background: #245be6 !important; }
+:root[data-theme="dark"] .nav-link.nav-active::before { background: #8bb7ff !important; }
+.header-user-copy { max-width: 260px; min-width: 0; }
+.header-user-copy strong { overflow: visible; text-overflow: unset; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+.header-user-copy span { overflow-wrap: anywhere; }
+.header-actions { gap: 9px; }
+.auth-visual-copy h2 { font-size: clamp(2.65rem, 4.6vw, 4.8rem); line-height: 1.04; }
+:root { --chart-delay: #d28a27; --chart-cancelled: #bd5060; --chart-return: #7c70ae; }
+:root[data-theme="dark"] { --chart-delay: #f2b65b; --chart-cancelled: #ed8290; --chart-return: #aea1ee; }
+.dashboard-page .dashboard-legend { gap: 9px; }
+@media(max-width: 600px) { .auth-visual-copy h2 { font-size: clamp(2rem, 8vw, 2.8rem); } }
+
+/* Consistent panel treatment across existing business screens. */
+:root .billing-kpi-primary, :root .shipment-kpi-primary,
+:root .driver-kpi-primary, :root .vehicle-kpi-primary,
+:root[data-theme="dark"] .billing-kpi-primary, :root[data-theme="dark"] .shipment-kpi-primary,
+:root[data-theme="dark"] .driver-kpi-primary, :root[data-theme="dark"] .vehicle-kpi-primary {
+  background: var(--surface) !important; border-color: var(--line); color: var(--ink);
+}
+:root .billing-kpi-primary .text-slate-500, :root .shipment-kpi-primary .text-slate-500,
+:root .shipment-kpi-primary .text-slate-400, :root .driver-kpi-primary .text-slate-500,
+:root .vehicle-kpi-primary .text-slate-500 { color: var(--muted); }
+:root .billing-kpi-primary .text-slate-900, :root .shipment-kpi-primary .text-slate-900,
+:root .shipment-kpi-primary .text-emsi, :root .driver-kpi-primary .text-slate-900,
+:root .vehicle-kpi-primary .text-slate-900 { color: var(--accent); }
+:root .billing-kpi-primary .billing-kpi-icon { background: var(--accent-soft); color: var(--accent); }
+:root .billing-kpi-unavailable.billing-kpi-primary p:nth-child(2) { color: var(--muted); }
+.drivers-page > :first-child h1, .vehicles-page > :first-child h1, .billing-page > :first-child h1 { font-size: clamp(1.65rem, 3vw, 2.15rem); font-weight: 750; line-height: 1.18; }

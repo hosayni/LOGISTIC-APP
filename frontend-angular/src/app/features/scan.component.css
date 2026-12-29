@@ -485,3 +485,10 @@
     text-align: left;
   }
 }
+
+/* Keep labels immediately above their associated controls. */
+.scan-form { grid-template-columns: minmax(0, 1fr); }
+.scan-form > label[for], .scan-form > select, .scan-form > input,
+.scan-form > label[for="scan-hub"] + input, .scan-form > label[for="scan-route"] + input,
+.scan-code-entry, .scan-actions, .scan-camera-feed, .scan-feedback { grid-column: 1 / -1; }
+.scan-form > label { align-self: start; }

@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { catchError, forkJoin, of, timeout } from 'rxjs';
+import { catchError, forkJoin, map, of, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Role } from '../../core/models/auth.model';
 import { AuthService } from '../../core/services/auth.service';
@@ -10,7 +10,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { Client } from '../clients/models/client.model';
 import { driverSections } from '../drivers/driver-navigation';
 import { Driver } from '../drivers/models/driver.model';
-import { PageResponse, ShipmentResponse, ShipmentStatus } from '../shipments/models/shipment.model';
+import { ExtendedShipmentStatus, PageResponse, ShipmentResponse, ShipmentStatus } from '../shipments/models/shipment.model';
 import { DelayAlert, ShipmentTrackingSummary } from '../tracking/models/tracking.model';
 import { DashboardMapComponent } from './dashboard-map.component';
 import { Vehicle } from '../vehicles/models/vehicle.model';
@@ -91,6 +91,7 @@ export class DashboardComponent implements OnInit {
   readonly mapPositions = signal<ShipmentTrackingSummary[]>([]);
   readonly mapRequested = signal(0);
   readonly mapUnavailable = signal(0);
+  readonly mapMissing = signal(0);
   readonly mapLoading = signal(false);
   private mapRequestId = 0;
 
@@ -161,34 +162,19 @@ export class DashboardComponent implements OnInit {
     const shipments = this.shipmentsPage()?.content ?? [];
     const total = shipments.length;
 
-    let created = 0;
-    let inProgress = 0;
-    let delivered = 0;
-    let issues = 0;
-
-    for (const s of shipments) {
-      if (s.status === 'CREATED' || s.status === 'ASSIGNED') {
-        created++;
-      } else if (
-        s.status === 'PICKED_UP' ||
-        s.status === 'IN_TRANSIT' ||
-        s.status === 'AT_HUB' ||
-        s.status === 'OUT_FOR_DELIVERY'
-      ) {
-        inProgress++;
-      } else if (s.status === 'DELIVERED') {
-        delivered++;
-      } else {
-        issues++;
-      }
-    }
-
-    const buckets = [
-      { label: 'En transit / Livraison', count: inProgress, color: 'var(--chart-transit)' },
-      { label: 'Livrées', count: delivered, color: 'var(--chart-delivered)' },
-      { label: 'Créées / Assignées', count: created, color: 'var(--chart-created)' },
-      { label: 'Retards / Annulées', count: issues, color: 'var(--chart-issues)' }
+    const groups: { label: string; statuses: ExtendedShipmentStatus[]; color: string }[] = [
+      { label: 'En transit / Livraison', statuses: ['PICKED_UP', 'IN_TRANSIT', 'AT_HUB', 'OUT_FOR_DELIVERY'], color: 'var(--chart-transit)' },
+      { label: 'Livrées', statuses: ['DELIVERED'], color: 'var(--chart-delivered)' },
+      { label: 'Créées / Assignées', statuses: ['CREATED', 'ASSIGNED'], color: 'var(--chart-created)' },
+      { label: 'En retard (statut)', statuses: ['DELAYED'], color: 'var(--chart-delay)' },
+      { label: 'Annulées', statuses: ['CANCELLED'], color: 'var(--chart-cancelled)' },
+      { label: 'Échecs / Retours', statuses: ['FAILED', 'RETURNED'], color: 'var(--chart-return)' }
     ];
+    const buckets = groups.map(group => ({ ...group,
+      count: shipments.filter(shipment => group.statuses.includes(shipment.status)).length
+    }));
+    const other = total - buckets.reduce((sum, bucket) => sum + bucket.count, 0);
+    if (other > 0) buckets.push({ label: 'Autres statuts', statuses: [], count: other, color: 'var(--muted)' });
 
     let accumulatedOffset = 0;
     return buckets.map((bucket) => {
@@ -444,13 +430,16 @@ export class DashboardComponent implements OnInit {
     this.mapRequested.set(ids.length);
     this.mapPositions.set([]);
     this.mapUnavailable.set(0);
+    this.mapMissing.set(0);
     if (!ids.length) { this.mapLoading.set(false); return; }
     this.mapLoading.set(true);
     forkJoin(ids.map(id => this.http.get<ShipmentTrackingSummary>(`${this.apiUrl}/tracking/shipment/${id}/summary`)
-      .pipe(timeout(8000), catchError(() => of(null))))).subscribe(results => {
+      .pipe(timeout(8000), map(summary => ({ summary: summary as ShipmentTrackingSummary | null, status: 200 })),
+        catchError(error => of({ summary: null, status: error.status ?? 0 }))))).subscribe(results => {
       if (requestId !== this.mapRequestId) return;
-      this.mapUnavailable.set(results.filter(item => item === null).length);
-      this.mapPositions.set(results.filter((item): item is ShipmentTrackingSummary => item !== null &&
+      this.mapMissing.set(results.filter(item => item.status === 404).length);
+      this.mapUnavailable.set(results.filter(item => item.status !== 200 && item.status !== 404).length);
+      this.mapPositions.set(results.map(item => item.summary).filter((item): item is ShipmentTrackingSummary => item !== null &&
         item.latitude != null && item.longitude != null && !['DELIVERED', 'CANCELLED'].includes(item.currentStatus)));
       this.mapLoading.set(false);
     });
