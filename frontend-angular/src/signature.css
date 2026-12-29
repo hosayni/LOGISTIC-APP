@@ -840,6 +840,7 @@ main [role="alert"] {
 
 .workspace-content {
   width: 100%;
+  min-width: 0;
   flex: 1;
   padding: clamp(20px, 3vw, 42px);
 }
@@ -2181,7 +2182,7 @@ main [role="alert"] {
 .drivers-kpis,
 .vehicles-kpis {
   display: grid;
-  grid-template-columns: 1.3fr repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -2234,9 +2235,10 @@ main [role="alert"] {
 
 .drivers-page .assignment-layout {
   display: grid;
-  grid-template-columns: minmax(270px, 0.78fr) minmax(0, 1.55fr);
+  grid-template-columns: minmax(290px, 0.85fr) minmax(0, 1.55fr);
   gap: 14px;
   align-items: start;
+  min-width: 0;
 }
 
 .assignment-form-panel,
@@ -2250,16 +2252,21 @@ main [role="alert"] {
 .assignment-form-panel {
   position: sticky;
   top: 88px;
+  min-width: 0;
 }
 
 .assignment-list-panel {
   min-width: 0;
 }
 
-.assignment-list-panel table,
 .drivers-page table,
 .vehicles-page table {
   min-width: 680px;
+}
+
+.drivers-page .assignment-list-panel table {
+  min-width: 0;
+  width: 100%;
 }
 
 .drivers-page label,
