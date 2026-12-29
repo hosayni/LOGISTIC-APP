@@ -112,6 +112,19 @@ export interface NotificationLogResponse {
   createdAt: string;
 }
 
+export interface ShipmentQuoteResponse {
+  totalActualWeightKg: number;
+  totalVolumetricWeightKg: number;
+  totalBillableWeightKg: number;
+  parcels: {
+    actualWeightKg: number;
+    volumetricWeightKg: number;
+    billableWeightKg: number;
+    volumeM3: number;
+    volumetricDivisor: number;
+  }[];
+}
+
 export interface PageResponse<T> {
   content: T[];
   totalElements: number;

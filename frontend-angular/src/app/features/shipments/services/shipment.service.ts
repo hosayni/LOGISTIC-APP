@@ -8,6 +8,7 @@ import {
   NotificationLogResponse,
   PageResponse,
   ReturnRequestResponse,
+  ShipmentQuoteResponse,
   ShipmentRequest,
   ShipmentResponse,
   StatusHistoryResponse
@@ -63,6 +64,14 @@ export class ShipmentService {
     return this.http.post<ShipmentResponse>(this.apiUrl, payload, { headers });
   }
 
+  calculateQuote(priority: string, parcels: ShipmentRequest['parcels']): Observable<ShipmentQuoteResponse> {
+    return this.http.post<ShipmentQuoteResponse>(`${this.apiUrl}/quote`, { priority, parcels });
+  }
+
+  updateCodAmount(id: number, codAmount: number): Observable<ShipmentResponse> {
+    return this.http.patch<ShipmentResponse>(`${this.apiUrl}/${id}/cod`, { codAmount });
+  }
+
   updateStatus(id: number, status: ExtendedShipmentStatus): Observable<ShipmentResponse> {
     return this.http.patch<ShipmentResponse>(`${this.apiUrl}/${id}/status`, { status });
   }
@@ -73,6 +82,12 @@ export class ShipmentService {
 
   downloadLabelPdf(id: number): Observable<Blob> {
     return this.http.get(`${this.apiUrl}/${id}/labels/download?format=PDF_4X6`, {
+      responseType: 'blob'
+    });
+  }
+
+  downloadLabelZpl(id: number): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/${id}/labels/download?format=ZPL_203DPI`, {
       responseType: 'blob'
     });
   }

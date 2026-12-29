@@ -237,6 +237,22 @@
                   >
                     Étiquette PDF
                   </button>
+                  <button
+                    type="button"
+                    (click)="downloadLabelZpl(shipment)"
+                    class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    ZPL
+                  </button>
+                  @if (canEditCod(shipment)) {
+                    <button
+                      type="button"
+                      (click)="openCodModal(shipment)"
+                      class="rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-600 hover:text-white transition-colors cursor-pointer"
+                    >
+                      COD
+                    </button>
+                  }
                   <a
                     [routerLink]="['/tracking']"
                     [queryParams]="{ code: shipment.trackingCode }"
@@ -460,6 +476,21 @@
         Une nouvelle expédition retour prépayée sera générée automatiquement en inversant l'origine et la destination.
       </p>
 
+      @if (loadingReturns()) {
+        <p class="text-xs text-slate-400">Chargement des retours existants...</p>
+      } @else if (existingReturns().length > 0) {
+        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5">
+          <p class="text-[11px] font-bold uppercase text-slate-600">Retours déjà enregistrés</p>
+          @for (ret of existingReturns(); track ret.id) {
+            <div class="flex items-center justify-between text-xs text-slate-700">
+              <span class="font-mono font-semibold text-emsi">{{ ret.returnTrackingCode }}</span>
+              <span class="truncate max-w-[180px]">{{ ret.reason }}</span>
+              <span class="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold">{{ ret.status }}</span>
+            </div>
+          }
+        </div>
+      }
+
       <div>
         <label class="mb-1 block text-xs font-semibold text-slate-700">Motif du retour *</label>
         <textarea
@@ -486,6 +517,61 @@
           class="rounded-lg bg-emsi px-4 py-2 text-xs font-semibold text-white hover:bg-emsi-dark disabled:opacity-50 cursor-pointer"
         >
           {{ submittingRma() ? 'Création...' : 'Créer le retour RMA' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Modale Modification Montant COD -->
+@if (codTarget(); as target) {
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-wider text-emsi">Contre-Remboursement (COD)</p>
+          <h3 class="text-lg font-bold text-slate-900">Modifier COD — {{ target.trackingCode }}</h3>
+        </div>
+        <button
+          type="button"
+          (click)="codTarget.set(null)"
+          class="text-sm font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
+        >
+          ✕
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-600">
+        Autorisé uniquement tant que l'expédition est au statut CREATED ou ASSIGNED (verrouillé dès PICKED_UP).
+      </p>
+
+      <div>
+        <label class="mb-1 block text-xs font-semibold text-slate-700">Nouveau montant COD (MAD) *</label>
+        <input
+          type="number"
+          step="0.01"
+          min="1"
+          [ngModel]="codNewAmount()"
+          (ngModelChange)="codNewAmount.set($event)"
+          class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emsi focus:outline-none focus:ring-2 focus:ring-emsi"
+        />
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button
+          type="button"
+          (click)="codTarget.set(null)"
+          class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
+        >
+          Annuler
+        </button>
+        <button
+          type="button"
+          [disabled]="updatingCod()"
+          (click)="submitCodUpdate()"
+          class="rounded-lg bg-emsi px-4 py-2 text-xs font-semibold text-white hover:bg-emsi-dark disabled:opacity-50 cursor-pointer"
+        >
+          {{ updatingCod() ? 'Mise à jour...' : 'Enregistrer COD' }}
         </button>
       </div>
     </div>

@@ -10,6 +10,7 @@ import {
   ExtendedShipmentStatus,
   NotificationLogResponse,
   PaymentMode,
+  ReturnRequestResponse,
   ShipmentResponse,
   StatusHistoryResponse
 } from '../../models/shipment.model';
@@ -92,7 +93,14 @@ export class ShipmentListComponent implements OnInit {
   // Modale Retour RMA
   readonly rmaTarget = signal<ShipmentResponse | null>(null);
   readonly rmaReason = signal('');
+  readonly existingReturns = signal<ReturnRequestResponse[]>([]);
+  readonly loadingReturns = signal(false);
   readonly submittingRma = signal(false);
+
+  // Modale Modification COD
+  readonly codTarget = signal<ShipmentResponse | null>(null);
+  readonly codNewAmount = signal<number>(0);
+  readonly updatingCod = signal(false);
 
   // Modale Historique immuable
   readonly historyTarget = signal<ShipmentResponse | null>(null);
@@ -246,16 +254,63 @@ export class ShipmentListComponent implements OnInit {
   downloadLabel(shipment: ShipmentResponse): void {
     this.shipmentService.downloadLabelPdf(shipment.id).subscribe({
       next: (blob) => {
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `label-${shipment.trackingCode}.pdf`;
-        link.click();
-        window.URL.revokeObjectURL(url);
+        this.triggerBlobDownload(blob, `label-${shipment.trackingCode}.pdf`);
         this.toast.success(`Étiquette PDF 4×6 ${shipment.trackingCode} téléchargée.`);
       },
       error: () => {
         this.toast.error("Impossible de télécharger l'étiquette PDF.");
+      }
+    });
+  }
+
+  downloadLabelZpl(shipment: ShipmentResponse): void {
+    this.shipmentService.downloadLabelZpl(shipment.id).subscribe({
+      next: (blob) => {
+        this.triggerBlobDownload(blob, `label-${shipment.trackingCode}.zpl`);
+        this.toast.success(`Étiquette ZPL 203 dpi ${shipment.trackingCode} téléchargée.`);
+      },
+      error: () => {
+        this.toast.error("Impossible de télécharger l'étiquette ZPL.");
+      }
+    });
+  }
+
+  private triggerBlobDownload(blob: Blob, filename: string): void {
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    window.URL.revokeObjectURL(url);
+  }
+
+  canEditCod(shipment: ShipmentResponse): boolean {
+    return shipment.status === 'CREATED' || shipment.status === 'ASSIGNED';
+  }
+
+  openCodModal(shipment: ShipmentResponse): void {
+    this.codTarget.set(shipment);
+    this.codNewAmount.set(Number(shipment.codAmount ?? 0));
+  }
+
+  submitCodUpdate(): void {
+    const target = this.codTarget();
+    const amount = Number(this.codNewAmount());
+    if (!target || amount <= 0) {
+      this.toast.warning('Veuillez saisir un montant COD strictement positif.');
+      return;
+    }
+    this.updatingCod.set(true);
+    this.shipmentService.updateCodAmount(target.id, amount).subscribe({
+      next: (updated) => {
+        this.updatingCod.set(false);
+        this.codTarget.set(null);
+        this.toast.success(`Montant COD de ${updated.trackingCode} mis à jour : ${updated.codAmount} MAD.`);
+        this.loadShipments();
+      },
+      error: (err) => {
+        this.updatingCod.set(false);
+        this.toast.error(err.error?.message || 'Modification COD impossible.');
       }
     });
   }
@@ -279,6 +334,17 @@ export class ShipmentListComponent implements OnInit {
   openRmaModal(shipment: ShipmentResponse): void {
     this.rmaTarget.set(shipment);
     this.rmaReason.set('');
+    this.existingReturns.set([]);
+    this.loadingReturns.set(true);
+    this.shipmentService.getReturnRequests(shipment.id).subscribe({
+      next: (list) => {
+        this.existingReturns.set(list);
+        this.loadingReturns.set(false);
+      },
+      error: () => {
+        this.loadingReturns.set(false);
+      }
+    });
   }
 
   submitRma(): void {
