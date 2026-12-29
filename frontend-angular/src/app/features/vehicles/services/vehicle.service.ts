@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
@@ -87,6 +87,13 @@ export class VehicleService {
     formData.append('expiryDate', expiryDate);
     formData.append('file', file);
     return this.http.post<VehicleDocument>(`${this.apiUrl}/${vehicleId}/documents`, formData);
+  }
+
+  downloadDocument(vehicleId: number, documentId: number): Observable<HttpResponse<Blob>> {
+    return this.http.get(`${this.apiUrl}/${vehicleId}/documents/${documentId}/download`, {
+      observe: 'response',
+      responseType: 'blob'
+    });
   }
 
   getInspections(vehicleId: number): Observable<InspectionReport[]> {
