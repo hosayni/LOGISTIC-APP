@@ -282,6 +282,11 @@ services:
       VEHICLE_DB_URL: jdbc:postgresql://postgres:5432/vehicle_db
       VEHICLE_DB_USER: ${POSTGRES_USER:-smartlogistics}
       VEHICLE_DB_PASSWORD: ${POSTGRES_PASSWORD:-smartlogistics_pass}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-smartlogistics}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-smartlogistics_pass}
+      MINIO_BUCKET: vehicle-docs
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       postgres:
         condition: service_healthy

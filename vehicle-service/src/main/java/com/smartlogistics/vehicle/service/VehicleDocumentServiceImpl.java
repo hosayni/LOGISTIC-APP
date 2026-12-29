@@ -1,6 +1,7 @@
 package com.smartlogistics.vehicle.service;
 
 import com.smartlogistics.vehicle.dto.ComplianceStatusResponse;
+import com.smartlogistics.vehicle.dto.DocumentDownload;
 import com.smartlogistics.vehicle.dto.VehicleDocumentResponse;
 import com.smartlogistics.vehicle.entity.*;
 import com.smartlogistics.vehicle.exception.BusinessRuleException;
@@ -120,6 +121,18 @@ public class VehicleDocumentServiceImpl implements VehicleDocumentService {
                 expiredDocuments,
                 expiringSoonDocuments
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DocumentDownload downloadDocument(Long vehicleId, Long documentId) {
+        findVehicleOrThrow(vehicleId);
+        VehicleDocument document = vehicleDocumentRepository.findById(documentId)
+                .filter(doc -> vehicleId.equals(doc.getVehicleId()))
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Document introuvable avec l'id : " + documentId + " pour le véhicule " + vehicleId
+                ));
+        return documentStorageService.download(document.getStorageKey());
     }
 
     @Override
