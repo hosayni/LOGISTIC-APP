@@ -657,4 +657,22 @@ class AssignmentServiceImplTest {
                 .hasMessageContaining("montant exact");
         verify(shipmentIntegrationService, never()).updateShipmentStatus(202L, "DELIVERED");
     }
+
+    @Test
+    void cancelAssignment_shouldPropagateInTransitErrorWithoutReleasingResources() {
+        Assignment active = Assignment.builder()
+                .id(73L).driverId(1L).vehicleId(10L).shipmentId(203L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        when(assignmentRepository.findById(73L)).thenReturn(Optional.of(active));
+        when(shipmentIntegrationService.releaseAssignment(203L))
+                .thenThrow(new BusinessRuleException("Signalez un incident ou un transfert"));
+
+        assertThatThrownBy(() -> assignmentService.cancelAssignment(73L, "test"))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Signalez un incident");
+        assertThat(active.getStatus()).isEqualTo(AssignmentStatus.ACTIVE);
+        verifyNoInteractions(vehicleIntegrationService);
+        verify(driverRepository, never()).save(any());
+        verify(shipmentIntegrationService, never()).updateShipmentStatus(anyLong(), anyString());
+    }
 }

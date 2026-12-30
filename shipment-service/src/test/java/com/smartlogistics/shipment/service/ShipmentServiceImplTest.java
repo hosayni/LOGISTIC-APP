@@ -524,4 +524,23 @@ class ShipmentServiceImplTest {
         assertThatThrownBy(() -> shipmentService.repriceShipment(42L))
                 .isInstanceOf(BusinessRuleException.class);
     }
+
+    @Test
+    void cancelShipment_shouldEmitCancelledRoutingKeyWhenShippingFeeIsPaid() {
+        Shipment paid = Shipment.builder()
+                .id(43L).trackingCode("SL-CANCEL-PAID").clientId(1L)
+                .originAddress("Casa").destinationAddress("Rabat")
+                .priority(Priority.STANDARD).status(ShipmentStatus.CREATED)
+                .paymentMode(PaymentMode.PREPAID).shippingFeeStatus(PaymentStatus.PAID)
+                .paymentStatus(PaymentStatus.PAID).estimatedDelivery(LocalDate.now().plusDays(2))
+                .createdAt(LocalDateTime.now()).build();
+        when(shipmentRepository.findById(43L)).thenReturn(Optional.of(paid));
+        when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<OutboxEvent> outboxCaptor = ArgumentCaptor.forClass(OutboxEvent.class);
+
+        shipmentService.cancelShipment(43L, true);
+
+        verify(outboxEventRepository).save(outboxCaptor.capture());
+        assertThat(outboxCaptor.getValue().getRoutingKey()).isEqualTo(RabbitMQConfig.ROUTING_KEY_CANCELLED);
+    }
 }

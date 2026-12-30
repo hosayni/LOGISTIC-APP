@@ -28,10 +28,16 @@ public class ShipmentIntegrationService {
         } catch (FeignException.NotFound ex) {
             log.warn("Expédition #{} introuvable lors de la libération d'affectation", shipmentId);
             return null;
+        } catch (FeignException.BadRequest | FeignException.Conflict ex) {
+            throw new com.smartlogistics.driver.exception.BusinessRuleException(
+                    "Signalez un incident ou un transfert");
         }
     }
 
     public String releaseAssignmentFallback(Long shipmentId, Throwable cause) {
+        if (cause instanceof com.smartlogistics.driver.exception.BusinessRuleException bre) {
+            throw bre;
+        }
         log.warn("Fallback Resilience4j [shipmentService#releaseAssignment] pour shipmentId={} : {}",
                 shipmentId, cause.getMessage());
         return null;

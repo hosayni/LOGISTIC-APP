@@ -26,6 +26,7 @@ public class RabbitMQConfig {
     public static final String ROUTING_KEY_STATUS_CHANGED = "notification.shipment.status.changed";
     public static final String ROUTING_KEY_DELIVERED = "notification.shipment.delivered";
     public static final String ROUTING_KEY_DELAYED = "notification.shipment.delayed";
+    public static final String ROUTING_KEY_CANCELLED = "notification.shipment.cancelled";
     public static final String ROUTING_KEY_PAYMENT_CONFIRMED = "payment.confirmed";
 
     @Bean

@@ -21,6 +21,10 @@ public class RabbitMQConfig {
     public static final String EXCHANGE_DLX = "logistics.notifications.dlx";
     public static final String ROUTING_KEY_DELIVERED = "notification.shipment.delivered";
     public static final String QUEUE_BILLING_DELIVERED = "billing.shipment.delivered.v1";
+    public static final String ROUTING_KEY_CANCELLED = "notification.shipment.cancelled";
+    public static final String QUEUE_BILLING_CANCELLED = "billing.shipment.cancelled.v1";
+    public static final String ROUTING_KEY_LOST = "notification.shipment.lost";
+    public static final String QUEUE_BILLING_LOST = "billing.shipment.lost.v1";
 
     @Bean
     public TopicExchange notificationsExchange() {
@@ -54,6 +58,34 @@ public class RabbitMQConfig {
     @Bean
     public Binding billingReviewBinding(Queue billingReviewQueue, DirectExchange deadLetterExchange) {
         return BindingBuilder.bind(billingReviewQueue).to(deadLetterExchange).with(ROUTING_KEY_DELIVERED);
+    }
+
+    @Bean
+    public Queue billingCancelledQueue() {
+        return QueueBuilder.durable(QUEUE_BILLING_CANCELLED)
+                .withArgument("x-dead-letter-exchange", EXCHANGE_DLX)
+                .build();
+    }
+
+    @Bean
+    public Binding billingCancelledBinding(Queue billingCancelledQueue, TopicExchange notificationsExchange) {
+        return BindingBuilder.bind(billingCancelledQueue)
+                .to(notificationsExchange)
+                .with(ROUTING_KEY_CANCELLED);
+    }
+
+    @Bean
+    public Queue billingLostQueue() {
+        return QueueBuilder.durable(QUEUE_BILLING_LOST)
+                .withArgument("x-dead-letter-exchange", EXCHANGE_DLX)
+                .build();
+    }
+
+    @Bean
+    public Binding billingLostBinding(Queue billingLostQueue, TopicExchange notificationsExchange) {
+        return BindingBuilder.bind(billingLostQueue)
+                .to(notificationsExchange)
+                .with(ROUTING_KEY_LOST);
     }
 
     @Bean

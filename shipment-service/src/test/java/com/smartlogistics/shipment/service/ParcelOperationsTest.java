@@ -88,6 +88,15 @@ class ParcelOperationsTest {
 
         assertEquals("AT_HUB", operations.releaseAssignment(31L));
         verify(service).updateStatus(31L, AT_HUB);
+
+        var inTransit = Shipment.builder().id(32L).status(IN_TRANSIT).routePlanId(9L)
+                .driverUserId(4L).originHub("CASA-01").parcels(List.of(scanned)).build();
+        when(em.find(Shipment.class, 32L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(inTransit);
+        assertThrows(BusinessRuleException.class, () -> operations.releaseAssignment(32L));
+        assertEquals(9L, inTransit.getRoutePlanId());
+        assertEquals(4L, inTransit.getDriverUserId());
+        assertEquals("CASA-01", inTransit.getOriginHub());
+        verify(service, never()).updateStatus(eq(32L), any());
     }
 
     @Test void reserveBlocksUnpaidPrepaidShipmentAndAllowsPaidPrepaid() {

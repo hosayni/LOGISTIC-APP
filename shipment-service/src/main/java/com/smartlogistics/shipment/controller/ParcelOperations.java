@@ -39,6 +39,9 @@ public class ParcelOperations {
         if (shipment == null) {
             throw new BusinessRuleException("Expédition introuvable #" + id);
         }
+        if (shipment.getStatus() != ASSIGNED) {
+            throw new BusinessRuleException("Signalez un incident ou un transfert");
+        }
         boolean physicallyAtHub = shipment.getParcels() != null && shipment.getParcels().stream()
                 .anyMatch(p -> (p.getCurrentHub() != null && !p.getCurrentHub().isBlank())
                         || "RECEIVE".equals(p.getLastOperation())
@@ -48,9 +51,7 @@ public class ParcelOperations {
         shipment.setRoutePlanId(null);
         shipment.setOriginHub(null);
         shipment.setDestinationHub(null);
-        if (shipment.getStatus() == ASSIGNED) {
-            shipments.updateStatus(id, targetStatus);
-        }
+        shipments.updateStatus(id, targetStatus);
         return targetStatus.name();
     }
 

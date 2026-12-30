@@ -212,6 +212,24 @@ public class PaymentService {
         return PaymentResponse.from(saved);
     }
 
+    @Transactional
+    public int refundPaidShippingFeesForShipment(Long shipmentId) {
+        if (shipmentId == null) {
+            return 0;
+        }
+        List<Payment> paidFees = payments.findByShipmentIdAndPurposeAndStatus(
+                shipmentId, Payment.Purpose.SHIPPING_FEE, Payment.Status.PAID);
+        int count = 0;
+        for (Payment payment : paidFees) {
+            payment.status = Payment.Status.REFUNDED;
+            payment.refundedAt = Instant.now();
+            Payment saved = payments.save(payment);
+            publishPaymentEvent(saved);
+            count++;
+        }
+        return count;
+    }
+
     @Transactional(readOnly = true)
     public List<PaymentResponse> listPayments(String role, Long clientIdHeader) {
         if ("ADMIN".equals(role)) {

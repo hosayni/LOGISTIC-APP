@@ -201,4 +201,23 @@ class PaymentServiceTest {
                 "CLIENT", 7L);
         assertThat(created.shipmentId()).isEqualTo(100L);
     }
+
+    @Test
+    void refundPaidShippingFeesIsIdempotentOnCancellation() {
+        Payment paid = new Payment();
+        paid.id = 80L;
+        paid.shipmentId = 123L;
+        paid.purpose = Payment.Purpose.SHIPPING_FEE;
+        paid.status = Payment.Status.PAID;
+        paid.amount = new BigDecimal("60.00");
+        paid.currency = "MAD";
+        when(payments.findByShipmentIdAndPurposeAndStatus(123L, Payment.Purpose.SHIPPING_FEE, Payment.Status.PAID))
+                .thenReturn(java.util.List.of(paid))
+                .thenReturn(java.util.List.of());
+
+        assertThat(service.refundPaidShippingFeesForShipment(123L)).isEqualTo(1);
+        assertThat(paid.status).isEqualTo(Payment.Status.REFUNDED);
+        assertThat(service.refundPaidShippingFeesForShipment(123L)).isEqualTo(0);
+        verify(rabbitTemplate, times(1)).convertAndSend(eq(RabbitMQConfig.EXCHANGE_NOTIFICATIONS), eq("payment.confirmed"), any(Map.class));
+    }
 }

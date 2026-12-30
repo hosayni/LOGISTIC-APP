@@ -417,8 +417,11 @@ public class ShipmentServiceImpl implements ShipmentService {
         recordStatusHistory(cancelled.getId(), currentStatus, ShipmentStatus.CANCELLED,
                 "CLIENT_CANCELLED", null, LocalDateTime.now());
 
+        String routingKey = cancelled.effectiveShippingFeeStatus() == PaymentStatus.PAID
+                ? RabbitMQConfig.ROUTING_KEY_CANCELLED
+                : RabbitMQConfig.ROUTING_KEY_STATUS_CHANGED;
         enqueueOutboxEvent(cancelled, currentStatus, ShipmentStatus.CANCELLED,
-                RabbitMQConfig.ROUTING_KEY_STATUS_CHANGED,
+                routingKey,
                 "Expédition " + cancelled.getTrackingCode() + " annulée.");
 
         return shipmentMapper.toResponse(cancelled);
