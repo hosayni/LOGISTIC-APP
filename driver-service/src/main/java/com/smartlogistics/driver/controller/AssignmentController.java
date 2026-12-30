@@ -68,13 +68,16 @@ public class AssignmentController {
     }
 
     @PostMapping
-    @Operation(summary = "Créer une affectation (idempotente, vérifie permis/HOS/capacité + Saga rollback)")
-    public ResponseEntity<AssignmentResponse> create(
+    @Operation(summary = "Déprécié (410 Gone) : utilisez POST /api/route-plans/dispatch")
+    public ResponseEntity<java.util.Map<String, String>> create(
             @Valid @RequestBody AssignmentRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(assignmentService.createAssignment(request, idempotencyKey));
+        return ResponseEntity.status(HttpStatus.GONE)
+                .body(java.util.Map.of(
+                        "error", "Gone",
+                        "message", "Endpoint déprécié : utilisez POST /api/route-plans/dispatch"
+                ));
     }
 
     @GetMapping

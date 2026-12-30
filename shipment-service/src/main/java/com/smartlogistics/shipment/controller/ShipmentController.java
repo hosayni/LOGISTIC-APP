@@ -261,6 +261,20 @@ public class ShipmentController {
         return ResponseEntity.ok(shipmentService.approveReturnRequest(returnId));
     }
 
+    @PatchMapping("/returns/{returnId}/reject")
+    @Operation(summary = "Rejeter une demande de retour RMA (REQUESTED -> REJECTED, ADMIN)")
+    public ResponseEntity<ReturnRequestResponse> rejectReturn(
+            @PathVariable Long returnId,
+            @RequestBody(required = false) java.util.Map<String, String> body,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole
+    ) {
+        if (userRole != null && !"ADMIN".equals(userRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action réservée à l'administrateur");
+        }
+        String reason = body != null ? body.getOrDefault("reason", "") : "";
+        return ResponseEntity.ok(shipmentService.rejectReturnRequest(returnId, reason));
+    }
+
     @PatchMapping("/returns/{returnId}/complete")
     @Operation(summary = "Clôturer une demande de retour RMA (APPROVED -> COMPLETED)")
     public ResponseEntity<ReturnRequestResponse> completeReturn(@PathVariable Long returnId) {

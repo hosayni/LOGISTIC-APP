@@ -11,6 +11,18 @@ public record ReturnRequestResponse(
         String returnTrackingCode,
         String reason,
         ReturnStatus status,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        String rejectionReason
 ) {
+    public ReturnRequestResponse(
+            Long id,
+            Long originalShipmentId,
+            Long returnShipmentId,
+            String returnTrackingCode,
+            String reason,
+            ReturnStatus status,
+            LocalDateTime createdAt
+    ) {
+        this(id, originalShipmentId, returnShipmentId, returnTrackingCode, reason, status, createdAt, null);
+    }
 }

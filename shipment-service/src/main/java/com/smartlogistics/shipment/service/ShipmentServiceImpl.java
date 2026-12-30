@@ -50,6 +50,8 @@ public class ShipmentServiceImpl implements ShipmentService {
     private final ObjectMapper objectMapper;
     @org.springframework.beans.factory.annotation.Autowired
     private com.smartlogistics.shipment.client.ShipmentPriceClient prices;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @Override
     @Transactional
@@ -446,6 +448,9 @@ public class ShipmentServiceImpl implements ShipmentService {
             throw new BusinessRuleException("Sélection de colis invalide");
         var previous = returnRequestRepository.findByOriginalShipmentIdOrderByCreatedAtDesc(originalShipmentId);
         for (ReturnRequest prior : previous) {
+            if (prior.getStatus() == ReturnStatus.REJECTED) {
+                continue;
+            }
             for (Parcel p : findShipmentOrThrow(prior.getReturnShipmentId()).getParcels()) {
                 if (p.getReturnedFromParcelId() == null || selected.stream().anyMatch(s -> p.getReturnedFromParcelId().equals(s.getId())))
                     throw new BusinessRuleException("Retour déjà demandé pour ce colis");
@@ -453,9 +458,18 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
 
         String returnCode = generateUniqueTrackingCode();
+        ClientDto returnClient = null;
+        try {
+            returnClient = clientIntegrationService != null
+                    ? clientIntegrationService.getClientById(original.getClientId())
+                    : null;
+        } catch (RuntimeException ex) {
+            log.debug("Client #{} indisponible lors de l'enrichissement du retour : {}", original.getClientId(), ex.getMessage());
+        }
         Shipment returnShipment = Shipment.builder()
                 .trackingCode(returnCode)
                 .clientId(original.getClientId())
+                .recipientEmail(returnClient != null ? returnClient.email() : original.getRecipientEmail())
                 .originAddress(original.getDestinationAddress())
                 .destinationAddress(original.getOriginAddress())
                 .priority(original.getPriority())
@@ -470,6 +484,12 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .totalBillableWeightKg(selected.stream().map(p -> p.getBillableWeightKg() != null
                         ? p.getBillableWeightKg() : BigDecimal.valueOf(p.getWeightKg())).reduce(BigDecimal.ZERO, BigDecimal::add))
                 .build();
+        if (returnClient != null) {
+            returnClient.positionFor(original.getOriginAddress()).ifPresent(address -> {
+                returnShipment.setDeliveryLat(address.latitude());
+                returnShipment.setDeliveryLng(address.longitude());
+            });
+        }
 
         for (Parcel origParcel : selected) {
             Parcel copy = Parcel.builder()
@@ -524,6 +544,42 @@ public class ShipmentServiceImpl implements ShipmentService {
             shipmentRepository.save(returnShipment);
         }
         return res;
+    }
+
+    @Override
+    @Transactional
+    public ReturnRequestResponse rejectReturnRequest(Long returnId, String reason) {
+        ReturnRequest rma = returnRequestRepository.findById(returnId)
+                .orElseThrow(() -> new ResourceNotFoundException("Demande de retour introuvable : id=" + returnId));
+        if (rma.getStatus() != ReturnStatus.REQUESTED) {
+            throw new BusinessRuleException(
+                    "Transition RMA invalide : " + rma.getStatus() + " -> REJECTED (attendu : REQUESTED)");
+        }
+        String cleanedReason = (reason != null && !reason.isBlank()) ? reason.trim() : "Demande rejetée par l'administrateur";
+        rma.setStatus(ReturnStatus.REJECTED);
+        rma.setRejectionReason(cleanedReason);
+        ReturnRequest saved = returnRequestRepository.save(rma);
+
+        Shipment returnShipment = findShipmentOrThrow(saved.getReturnShipmentId());
+        if (returnShipment.getStatus() == ShipmentStatus.CREATED || returnShipment.getStatus() == ShipmentStatus.ASSIGNED) {
+            returnShipment.setStatus(ShipmentStatus.CANCELLED);
+            if (returnShipment.getParcels() != null) {
+                returnShipment.getParcels().forEach(p -> p.setReturnedFromParcelId(null));
+            }
+            shipmentRepository.save(returnShipment);
+            recordStatusHistory(returnShipment.getId(), ShipmentStatus.CREATED, ShipmentStatus.CANCELLED,
+                    "RMA_REJECTED", cleanedReason, LocalDateTime.now());
+        }
+        return new ReturnRequestResponse(
+                saved.getId(),
+                saved.getOriginalShipmentId(),
+                saved.getReturnShipmentId(),
+                returnShipment.getTrackingCode(),
+                saved.getReason(),
+                saved.getStatus(),
+                saved.getCreatedAt(),
+                saved.getRejectionReason()
+        );
     }
 
     @Override
@@ -590,6 +646,8 @@ public class ShipmentServiceImpl implements ShipmentService {
         List<String> createdCodes = new ArrayList<>();
         List<BulkImportReport.BulkImportError> errors = new ArrayList<>();
 
+        record CsvRow(int lineNumber, String raw) {}
+        List<CsvRow> rows = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
@@ -603,23 +661,37 @@ public class ShipmentServiceImpl implements ShipmentService {
                 if (lineNumber == 1 && trimmed.toLowerCase(Locale.ROOT).startsWith("clientid")) {
                     continue;
                 }
-                if (totalRows >= 500) {
-                    throw new BusinessRuleException("Le fichier CSV dépasse la limite maximale de 500 lignes.");
-                }
-                totalRows++;
-                try {
-                    ShipmentRequest req = parseCsvLine(trimmed);
-                    ShipmentResponse created = createShipment(req);
-                    createdCodes.add(created.trackingCode());
-                } catch (Exception ex) {
-                    errors.add(new BulkImportReport.BulkImportError(lineNumber, trimmed, ex.getMessage()));
-                }
+                rows.add(new CsvRow(lineNumber, trimmed));
             }
         } catch (Exception ex) {
             throw new BusinessRuleException("Impossible de lire le fichier CSV : " + ex.getMessage());
         }
 
-        return new BulkImportReport(totalRows, createdCodes.size(), createdCodes, errors);
+        if (rows.size() > 500) {
+            throw new BusinessRuleException("Le fichier CSV dépasse la limite maximale de 500 lignes.");
+        }
+
+        org.springframework.transaction.support.TransactionTemplate txTemplate = null;
+        if (transactionManager != null) {
+            txTemplate = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+            txTemplate.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        }
+
+        for (CsvRow row : rows) {
+            try {
+                ShipmentRequest req = parseCsvLine(row.raw());
+                ShipmentResponse created = txTemplate != null
+                        ? txTemplate.execute(status -> createShipment(req))
+                        : createShipment(req);
+                if (created != null) {
+                    createdCodes.add(created.trackingCode());
+                }
+            } catch (Exception ex) {
+                errors.add(new BulkImportReport.BulkImportError(row.lineNumber(), row.raw(), ex.getMessage()));
+            }
+        }
+
+        return new BulkImportReport(rows.size(), createdCodes.size(), createdCodes, errors);
     }
 
     @Override

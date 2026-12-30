@@ -53,6 +53,10 @@ public interface ShipmentService {
 
     ReturnRequestResponse approveReturnRequest(Long returnId);
 
+    default ReturnRequestResponse rejectReturnRequest(Long returnId, String reason) {
+        throw new UnsupportedOperationException("Rejet RMA non implémenté");
+    }
+
     ReturnRequestResponse completeReturnRequest(Long returnId);
 
     List<ReturnRequestResponse> getReturnRequests(Long originalShipmentId);

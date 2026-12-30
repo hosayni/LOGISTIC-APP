@@ -543,4 +543,51 @@ class ShipmentServiceImplTest {
         verify(outboxEventRepository).save(outboxCaptor.capture());
         assertThat(outboxCaptor.getValue().getRoutingKey()).isEqualTo(RabbitMQConfig.ROUTING_KEY_CANCELLED);
     }
+
+    @Test
+    void rejectReturnRequest_shouldCancelReturnShipmentAndAllowReRequest() {
+        Parcel origParcel = Parcel.builder().id(1L).weightKg(2.0).volumeM3(0.02).billableWeightKg(new BigDecimal("2.00")).build();
+        Shipment original = Shipment.builder()
+                .id(60L).trackingCode("SL-ORIG").clientId(5L).status(ShipmentStatus.DELIVERED)
+                .originAddress("Casa Hub").destinationAddress("Rabat Dest").priority(Priority.STANDARD)
+                .parcels(List.of(origParcel)).estimatedDelivery(LocalDate.now()).createdAt(LocalDateTime.now()).build();
+        Parcel retParcel = Parcel.builder().id(2L).returnedFromParcelId(1L).weightKg(2.0).volumeM3(0.02).build();
+        Shipment retShipment = Shipment.builder()
+                .id(61L).trackingCode("SL-RET").clientId(5L).status(ShipmentStatus.CREATED)
+                .parcels(new java.util.ArrayList<>(List.of(retParcel))).estimatedDelivery(LocalDate.now()).createdAt(LocalDateTime.now()).build();
+        ReturnRequest rma = ReturnRequest.builder()
+                .id(70L).originalShipmentId(60L).returnShipmentId(61L).reason("Mauvais article")
+                .status(ReturnStatus.REQUESTED).createdAt(LocalDateTime.now()).build();
+
+        when(returnRequestRepository.findById(70L)).thenReturn(Optional.of(rma));
+        when(returnRequestRepository.save(any(ReturnRequest.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(shipmentRepository.findById(61L)).thenReturn(Optional.of(retShipment));
+        when(shipmentRepository.lockShipment(60L)).thenReturn(Optional.of(original));
+        when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(clientIntegrationService.getClientById(5L)).thenReturn(new ClientDto(5L, "Client", "client@test.ma", "+212600000000", true));
+
+        ReturnRequestResponse rejected = shipmentService.rejectReturnRequest(70L, "Hors délai");
+        assertThat(rejected.status()).isEqualTo(ReturnStatus.REJECTED);
+        assertThat(rejected.rejectionReason()).isEqualTo("Hors délai");
+        assertThat(retShipment.getStatus()).isEqualTo(ShipmentStatus.CANCELLED);
+        assertThat(retParcel.getReturnedFromParcelId()).isNull();
+
+        when(returnRequestRepository.findByOriginalShipmentIdOrderByCreatedAtDesc(60L)).thenReturn(List.of(rma));
+        ReturnRequestResponse recreated = shipmentService.createReturnRequest(60L, "Nouvelle demande");
+        assertThat(recreated.status()).isEqualTo(ReturnStatus.REQUESTED);
+    }
+
+    @Test
+    void bulkImportCsv_shouldRejectMoreThan500RowsBeforeCreatingAnyShipment() {
+        StringBuilder csv = new StringBuilder("clientId,origin,dest,priority,weightKg,volumeM3\n");
+        for (int i = 0; i < 501; i++) {
+            csv.append("1,Casa,Rabat,STANDARD,1.0,0.01\n");
+        }
+        MockMultipartFile file = new MockMultipartFile("file", "big.csv", "text/csv",
+                csv.toString().getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> shipmentService.bulkImportCsv(file))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("500");
+        verify(shipmentRepository, never()).save(any());
+    }
 }

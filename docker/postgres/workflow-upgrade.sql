@@ -36,6 +36,9 @@ ALTER TABLE parcels ADD COLUMN IF NOT EXISTS anomaly varchar(255),
     ADD COLUMN IF NOT EXISTS rescue_scan_driver bigint,
     ADD COLUMN IF NOT EXISTS returned_from_parcel_id bigint;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_parcel_return_source ON parcels(returned_from_parcel_id);
+ALTER TABLE IF EXISTS return_requests ADD COLUMN IF NOT EXISTS rejection_reason varchar(500);
+ALTER TABLE IF EXISTS return_requests DROP CONSTRAINT IF EXISTS return_requests_status_check,
+    ADD CONSTRAINT return_requests_status_check CHECK (status IN ('REQUESTED','APPROVED','REJECTED','COMPLETED'));
 ALTER TABLE shipments DROP CONSTRAINT IF EXISTS shipments_status_check,
     ADD CONSTRAINT shipments_status_check CHECK (status IN (:statuses));
 ALTER TABLE shipment_status_history DROP CONSTRAINT IF EXISTS shipment_status_history_previous_status_check,

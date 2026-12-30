@@ -33,6 +33,9 @@ public class ReturnRequest {
     @Column(nullable = false, length = 20)
     private ReturnStatus status;
 
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
