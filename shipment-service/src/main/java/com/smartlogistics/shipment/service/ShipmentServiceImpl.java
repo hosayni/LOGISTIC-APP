@@ -123,6 +123,9 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .status(ShipmentStatus.CREATED)
                 .estimatedDelivery(estimatedDelivery)
                 .paymentMode(paymentMode)
+                .paymentStatus(PaymentStatus.UNPAID)
+                .shippingFeeStatus(PaymentStatus.UNPAID)
+                .codStatus(paymentMode == PaymentMode.COD ? PaymentStatus.UNPAID : PaymentStatus.NOT_APPLICABLE)
                 .codAmount(codAmount)
                 .codFeeAmount(codFeeAmount)
                 .build();
@@ -318,15 +321,18 @@ public class ShipmentServiceImpl implements ShipmentService {
                     "Modification du montant COD interdite au statut " + shipment.getStatus()
                             + " (autorisée uniquement avant PICKED_UP).");
         }
-        if (shipment.getPaymentStatus() == PaymentStatus.PAID) {
+        if (shipment.effectiveShippingFeeStatus() == PaymentStatus.PAID
+                || shipment.effectiveCodStatus() == PaymentStatus.PAID) {
             throw new BusinessRuleException(
-                    "Modification du montant COD interdite : l'expédition est déjà payée.");
+                    "Modification du montant COD interdite : l'expédition a déjà un paiement confirmé.");
         }
         if (codAmount == null || codAmount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessRuleException("Le montant COD doit être strictement positif.");
         }
         BigDecimal normalized = codAmount.setScale(2, RoundingMode.HALF_UP);
         shipment.setPaymentMode(PaymentMode.COD);
+        shipment.setCodStatus(PaymentStatus.UNPAID);
+        shipment.setPaymentStatus(PaymentStatus.UNPAID);
         shipment.setCodAmount(normalized);
         BigDecimal newFee = computeCodFee(normalized);
         if (shipment.getShippingPrice() != null)

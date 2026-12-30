@@ -42,12 +42,13 @@ public class DispatchService {
         var load = capacity(vehicle, selection.stream().map(s -> {
             String reason = BatchPlanner.blocked(s, request.originHub().trim());
             if (reason != null) throw new BusinessRuleException(reason + " #" + s.id());
+            String feeStatus = s.shippingFeeStatus() != null ? s.shippingFeeStatus() : s.paymentStatus();
             if ((s.paymentMode() == null || "PREPAID".equalsIgnoreCase(s.paymentMode()))
-                    && "UNPAID".equalsIgnoreCase(s.paymentStatus())) {
+                    && !"PAID".equalsIgnoreCase(feeStatus)) {
                 throw new BusinessRuleException("Expédition PREPAID non payée #" + s.id() + " : règlement requis avant affectation.");
             }
             return new ShipmentDto(s.id(), null, null, s.totalWeightKg(), s.totalVolumeM3(),
-                    s.paymentMode(), null, s.paymentStatus());
+                    s.paymentMode(), null, s.paymentStatus(), s.shippingFeeStatus(), s.codStatus());
         }).toList());
         String destination = request.destinationHub() == null || request.destinationHub().isBlank()
                 ? null : request.destinationHub().trim();

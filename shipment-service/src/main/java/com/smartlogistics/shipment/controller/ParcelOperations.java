@@ -66,7 +66,7 @@ public class ParcelOperations {
                     com.smartlogistics.shipment.service.DispatchRules.block(shipment, manifest.originHub(), java.time.LocalDate.now());
             if (block != null) throw new BusinessRuleException(block + " #" + id);
             if ((shipment.getPaymentMode() == null || shipment.getPaymentMode() == PaymentMode.PREPAID)
-                    && shipment.getPaymentStatus() != PaymentStatus.PAID) {
+                    && shipment.effectiveShippingFeeStatus() != PaymentStatus.PAID) {
                 throw new BusinessRuleException("Expédition PREPAID non payée : paiement requis avant affectation #" + id);
             }
             shipment.setRoutePlanId(manifest.routePlanId());

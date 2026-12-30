@@ -638,4 +638,23 @@ class AssignmentServiceImplTest {
         verify(vehicleIntegrationService).updateVehicleStatus(10L, "AVAILABLE");
         verify(vehicleIntegrationService).updateVehicleStatus(11L, "AVAILABLE");
     }
+
+    @Test
+    void codWithPaidShippingFeeStillRequiresExactCashCollection() {
+        Assignment active = Assignment.builder()
+                .id(72L).driverId(1L).vehicleId(10L).shipmentId(202L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        ShipmentDto codWithPaidFee = new ShipmentDto(
+                202L, "SL-202", "OUT_FOR_DELIVERY", 2d, 1d, "COD",
+                new java.math.BigDecimal("400.00"), "PAID", "PAID", "UNPAID");
+
+        when(assignmentRepository.findById(72L)).thenReturn(Optional.of(active));
+        when(deliveryProofRepository.existsByAssignmentIdAndProofTypeNot(72L, ProofType.FAILURE_EVIDENCE)).thenReturn(true);
+        when(shipmentIntegrationService.getShipmentById(202L)).thenReturn(codWithPaidFee);
+
+        assertThatThrownBy(() -> assignmentService.completeAssignment(72L, true, null))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("montant exact");
+        verify(shipmentIntegrationService, never()).updateShipmentStatus(202L, "DELIVERED");
+    }
 }

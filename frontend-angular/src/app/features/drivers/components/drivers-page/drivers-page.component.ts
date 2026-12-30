@@ -1236,15 +1236,20 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     });
   }
 
-  readonly payment = signal<{paymentMode: string; codAmount?: number; paymentStatus?: string} | null>(null);
+  readonly payment = signal<{paymentMode: string; codAmount?: number; paymentStatus?: string; shippingFeeStatus?: string; codStatus?: string} | null>(null);
   readonly hasDeliveryProof = computed(() => this.otpVerified() ||
     this.podProofs().some(p => p.proofType !== 'FAILURE_EVIDENCE'));
 
   readonly received = signal('');
 
+  isCodPaidOnline(info: {paymentMode: string; paymentStatus?: string; codStatus?: string} | null): boolean {
+    if (!info || info.paymentMode !== 'COD') return false;
+    return info.codStatus ? info.codStatus === 'PAID' : info.paymentStatus === 'PAID';
+  }
+
   finalizeCompletion(target: Assignment): void {
     const due = this.payment();
-    const codAlreadyPaidOnline = due?.paymentMode === 'COD' && due?.paymentStatus === 'PAID';
+    const codAlreadyPaidOnline = this.isCodPaidOnline(due);
     if (!target.destinationHub && (!due || (due.paymentMode === 'COD' && !codAlreadyPaidOnline && Number(this.received()) !== due.codAmount))) {
       this.submitting.set(false);
       this.errorMessage.set('Vérifiez le paiement et saisissez le montant encaissé.');

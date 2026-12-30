@@ -14,7 +14,7 @@ import { TRACKING_STATUS_LABELS } from '../../../tracking/models/tracking.model'
       <div class="space-y-3 border-y border-slate-100 py-4 text-sm">
         <div class="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
           <span>{{ labels[parcel.status] }}</span>
-          @if (parcel.paymentMode === 'COD' && parcel.paymentStatus === 'PAID') {
+          @if (parcel.paymentMode === 'COD' && (parcel.codStatus ? parcel.codStatus === 'PAID' : parcel.paymentStatus === 'PAID')) {
             <span class="rounded-md bg-emerald-100 px-2 py-1 text-emerald-800">Déjà payé en ligne — ne rien encaisser</span>
           } @else if (parcel.paymentMode === 'COD' && parcel.codAmount) {
             <span class="rounded-md bg-amber-100 px-2 py-1 text-amber-900">COD à encaisser : {{ parcel.codAmount }} MAD</span>

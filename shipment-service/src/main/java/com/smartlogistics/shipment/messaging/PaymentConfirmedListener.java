@@ -1,8 +1,10 @@
 package com.smartlogistics.shipment.messaging;
 
 import com.smartlogistics.shipment.config.RabbitMQConfig;
+import com.smartlogistics.shipment.entity.PaymentMode;
 import com.smartlogistics.shipment.entity.PaymentStatus;
 import com.smartlogistics.shipment.repository.ShipmentRepository;
+import java.util.Locale;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,16 +36,40 @@ public class PaymentConfirmedListener {
                 : Long.valueOf(String.valueOf(rawShipmentId));
         PaymentStatus target;
         try {
-            target = PaymentStatus.valueOf(String.valueOf(rawStatus).toUpperCase());
+            target = PaymentStatus.valueOf(String.valueOf(rawStatus).toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
             log.warn("Statut de paiement inconnu dans payment.confirmed : {}", rawStatus);
             return;
         }
+        Object rawPurpose = payload.get("purpose");
+        String purpose = rawPurpose != null ? String.valueOf(rawPurpose).trim().toUpperCase(Locale.ROOT) : "";
 
         shipmentRepository.findById(shipmentId).ifPresentOrElse(shipment -> {
-            shipment.setPaymentStatus(target);
+            switch (purpose) {
+                case "SHIPPING_FEE", "INVOICE" -> shipment.applyShippingFeeStatus(target);
+                case "COD" -> {
+                    if (shipment.getPaymentMode() != PaymentMode.COD) {
+                        log.warn("Événement COD ignoré pour l'expédition #{} en mode {}", shipmentId, shipment.getPaymentMode());
+                        return;
+                    }
+                    shipment.applyCodStatus(target);
+                }
+                case "" -> {
+                    if (shipment.getPaymentMode() == PaymentMode.COD) {
+                        shipment.applyCodStatus(target);
+                    } else {
+                        shipment.applyShippingFeeStatus(target);
+                    }
+                }
+                default -> {
+                    log.warn("Purpose inconnu '{}' dans payment.confirmed pour shipmentId={}", purpose, shipmentId);
+                    return;
+                }
+            }
             shipmentRepository.save(shipment);
-            log.info("Statut de paiement expédition #{} mis à jour -> {}", shipmentId, target);
+            log.info("Statut paiement expédition #{} mis à jour [purpose={}, status={}, shippingFeeStatus={}, codStatus={}]",
+                    shipmentId, purpose.isEmpty() ? "LEGACY" : purpose, target,
+                    shipment.effectiveShippingFeeStatus(), shipment.effectiveCodStatus());
         }, () -> log.warn("Expédition #{} introuvable pour payment.confirmed", shipmentId));
     }
 }

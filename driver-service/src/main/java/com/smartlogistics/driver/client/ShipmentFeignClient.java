@@ -14,10 +14,20 @@ public interface ShipmentFeignClient {
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
     record Candidate(Long id, String priority, Double totalWeightKg, Double totalVolumeM3,
                      String hub, String blocked, Double deliveryLat, Double deliveryLng,
-                     String paymentMode, String paymentStatus) {
+                     String paymentMode, String paymentStatus, String shippingFeeStatus, String codStatus) {
         public Candidate(Long id, String priority, Double totalWeightKg, Double totalVolumeM3,
                          String hub, String blocked, Double deliveryLat, Double deliveryLng) {
-            this(id, priority, totalWeightKg, totalVolumeM3, hub, blocked, deliveryLat, deliveryLng, "PREPAID", "PAID");
+            this(id, priority, totalWeightKg, totalVolumeM3, hub, blocked, deliveryLat, deliveryLng,
+                    "PREPAID", "PAID", "PAID", "NOT_APPLICABLE");
+        }
+
+        public Candidate(Long id, String priority, Double totalWeightKg, Double totalVolumeM3,
+                         String hub, String blocked, Double deliveryLat, Double deliveryLng,
+                         String paymentMode, String paymentStatus) {
+            this(id, priority, totalWeightKg, totalVolumeM3, hub, blocked, deliveryLat, deliveryLng,
+                    paymentMode, paymentStatus,
+                    "COD".equalsIgnoreCase(paymentMode) ? "UNPAID" : paymentStatus,
+                    "COD".equalsIgnoreCase(paymentMode) ? paymentStatus : "NOT_APPLICABLE");
         }
     }
 

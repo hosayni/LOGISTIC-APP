@@ -1339,7 +1339,7 @@
         </div>
 
         <div class="pt-3 border-t border-slate-100 space-y-2">
-          @if (payment()?.paymentMode === 'COD' && payment()?.paymentStatus === 'PAID') {
+          @if (isCodPaidOnline(payment())) {
             <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-semibold text-emerald-800">
               Déjà payé en ligne — ne rien encaisser
             </div>

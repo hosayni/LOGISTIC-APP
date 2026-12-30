@@ -19,8 +19,24 @@ public class ShipmentInfoClient {
             String paymentMode,
             BigDecimal shippingPrice,
             BigDecimal codAmount,
-            String paymentStatus
-    ) {}
+            String paymentStatus,
+            String shippingFeeStatus,
+            String codStatus
+    ) {
+        public ShipmentBillingInfo(
+                Long id,
+                String trackingCode,
+                Long clientId,
+                String paymentMode,
+                BigDecimal shippingPrice,
+                BigDecimal codAmount,
+                String paymentStatus
+        ) {
+            this(id, trackingCode, clientId, paymentMode, shippingPrice, codAmount, paymentStatus,
+                    "COD".equalsIgnoreCase(paymentMode) ? "UNPAID" : paymentStatus,
+                    "COD".equalsIgnoreCase(paymentMode) ? paymentStatus : "NOT_APPLICABLE");
+        }
+    }
 
     private final RestClient restClient;
     private final boolean enabled;

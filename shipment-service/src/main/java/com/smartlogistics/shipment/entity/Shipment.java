@@ -73,6 +73,16 @@ public class Shipment {
     @Column(name = "payment_status", length = 20)
     private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
 
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "shipping_fee_status", length = 20)
+    private PaymentStatus shippingFeeStatus = PaymentStatus.UNPAID;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cod_status", length = 20)
+    private PaymentStatus codStatus = PaymentStatus.NOT_APPLICABLE;
+
     @Column(precision = 12, scale = 2)
     private BigDecimal codAmount;
 
@@ -86,6 +96,56 @@ public class Shipment {
     @Builder.Default
     private List<Parcel> parcels = new ArrayList<>();
 
+    public void setPaymentStatus(PaymentStatus paymentStatus) {
+        this.paymentStatus = paymentStatus;
+        if (this.paymentMode == PaymentMode.COD) {
+            this.codStatus = paymentStatus;
+        } else {
+            this.shippingFeeStatus = paymentStatus;
+        }
+    }
+
+    public PaymentStatus effectiveShippingFeeStatus() {
+        if (this.shippingFeeStatus != null
+                && this.shippingFeeStatus != PaymentStatus.UNPAID
+                && this.shippingFeeStatus != PaymentStatus.NOT_APPLICABLE) {
+            return this.shippingFeeStatus;
+        }
+        if (this.paymentMode != PaymentMode.COD
+                && this.paymentStatus != null
+                && this.paymentStatus != PaymentStatus.NOT_APPLICABLE) {
+            return this.paymentStatus;
+        }
+        return this.shippingFeeStatus != null ? this.shippingFeeStatus : PaymentStatus.UNPAID;
+    }
+
+    public PaymentStatus effectiveCodStatus() {
+        if (this.paymentMode != PaymentMode.COD) {
+            return PaymentStatus.NOT_APPLICABLE;
+        }
+        if (this.codStatus != null && this.codStatus != PaymentStatus.NOT_APPLICABLE) {
+            return this.codStatus;
+        }
+        if (this.paymentStatus != null && this.paymentStatus != PaymentStatus.NOT_APPLICABLE) {
+            return this.paymentStatus;
+        }
+        return PaymentStatus.UNPAID;
+    }
+
+    public void applyShippingFeeStatus(PaymentStatus status) {
+        this.shippingFeeStatus = status;
+        if (this.paymentMode != PaymentMode.COD) {
+            this.paymentStatus = status;
+        }
+    }
+
+    public void applyCodStatus(PaymentStatus status) {
+        if (this.paymentMode == PaymentMode.COD) {
+            this.codStatus = status;
+            this.paymentStatus = status;
+        }
+    }
+
     @PrePersist
     protected void onCreate() {
         if (this.createdAt == null) {
@@ -97,8 +157,27 @@ public class Shipment {
         if (this.paymentMode == null) {
             this.paymentMode = PaymentMode.PREPAID;
         }
-        if (this.paymentStatus == null) {
-            this.paymentStatus = PaymentStatus.UNPAID;
+        if (this.paymentMode == PaymentMode.COD) {
+            if (this.shippingFeeStatus == null || this.shippingFeeStatus == PaymentStatus.NOT_APPLICABLE) {
+                this.shippingFeeStatus = PaymentStatus.UNPAID;
+            }
+            if (this.codStatus == null || this.codStatus == PaymentStatus.NOT_APPLICABLE) {
+                this.codStatus = (this.paymentStatus != null && this.paymentStatus != PaymentStatus.NOT_APPLICABLE)
+                        ? this.paymentStatus : PaymentStatus.UNPAID;
+            }
+            this.paymentStatus = this.codStatus;
+        } else {
+            this.codStatus = PaymentStatus.NOT_APPLICABLE;
+            if (this.shippingFeeStatus == null || this.shippingFeeStatus == PaymentStatus.NOT_APPLICABLE) {
+                this.shippingFeeStatus = (this.paymentStatus != null && this.paymentStatus != PaymentStatus.NOT_APPLICABLE)
+                        ? this.paymentStatus : PaymentStatus.UNPAID;
+            } else if (this.shippingFeeStatus == PaymentStatus.UNPAID
+                    && this.paymentStatus != null
+                    && this.paymentStatus != PaymentStatus.UNPAID
+                    && this.paymentStatus != PaymentStatus.NOT_APPLICABLE) {
+                this.shippingFeeStatus = this.paymentStatus;
+            }
+            this.paymentStatus = this.shippingFeeStatus;
         }
     }
 

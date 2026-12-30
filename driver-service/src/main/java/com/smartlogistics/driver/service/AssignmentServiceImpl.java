@@ -249,7 +249,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         if (!transfer && !"PREPAID".equals(delivery.paymentMode()) && !"COD".equals(delivery.paymentMode()))
             throw new BusinessRuleException("Mode de paiement inconnu");
         if (!transfer && "COD".equals(delivery.paymentMode())) {
-            if ("PAID".equalsIgnoreCase(delivery.paymentStatus())) {
+            if (delivery.isCodPaidOnline()) {
                 log.info("Expédition COD #{} déjà payée en ligne : aucun encaissement chauffeur requis", delivery.id());
             } else {
                 if (received == null || delivery.codAmount() == null || delivery.codAmount().compareTo(received) != 0)

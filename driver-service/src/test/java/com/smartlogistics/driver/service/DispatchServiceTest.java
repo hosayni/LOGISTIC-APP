@@ -55,4 +55,26 @@ class DispatchServiceTest {
         verify(em, never()).persist(any());
         verify(vehicles, never()).updateVehicleStatus(anyLong(), anyString());
     }
+
+    @Test void createBlocksRefundedPrepaidShipmentUsingShippingFeeStatus() {
+        EntityManager em = mock(EntityManager.class);
+        AssignmentServiceImpl eligibility = mock(AssignmentServiceImpl.class);
+        AssignmentRepository assignments = mock(AssignmentRepository.class);
+        VehicleIntegrationService vehicles = mock(VehicleIntegrationService.class);
+        ShipmentFeignClient shipments = mock(ShipmentFeignClient.class);
+        DeliveryAttemptRepository attempts = mock(DeliveryAttemptRepository.class);
+
+        Driver driver = Driver.builder().id(1L).userId(3L).status(DriverStatus.AVAILABLE).build();
+        when(em.find(Driver.class, 1L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(driver);
+        when(eligibility.eligibleVehicle(driver, 1L)).thenReturn(truck);
+        HubDirectory hubs = mock(HubDirectory.class);
+        when(shipments.selected(List.of(51L))).thenReturn(List.of(
+                new ShipmentFeignClient.Candidate(51L, "STANDARD", 10d, 0.2d, "CASA-01", null, null, null,
+                        "PREPAID", "REFUNDED", "REFUNDED", "NOT_APPLICABLE")));
+
+        DispatchService service = new DispatchService(em, hubs, eligibility, assignments, vehicles, shipments, attempts);
+        var req = new DispatchController.Request(1L, 1L, List.of(51L), "CASA-01", null, null);
+        assertThrows(BusinessRuleException.class, () -> service.create(req));
+        verify(em, never()).persist(any());
+    }
 }

@@ -159,4 +159,46 @@ class PaymentServiceTest {
                 .extracting(e -> ((ResponseStatusException) e).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
+
+    @Test
+    void rejectsShippingFeeOnCodShipment() {
+        when(payments.findByIdempotencyKey("cod-fee")).thenReturn(Optional.empty());
+        when(payments.existsByShipmentIdAndPurposeAndStatus(11L, Payment.Purpose.SHIPPING_FEE, Payment.Status.PAID)).thenReturn(false);
+        when(shipmentClient.findById(11L)).thenReturn(Optional.of(
+                new ShipmentInfoClient.ShipmentBillingInfo(11L, "SL-11", 7L, "COD", new BigDecimal("45.00"), new BigDecimal("300.00"), "UNPAID")));
+
+        assertThatThrownBy(() -> service.initiate(
+                new InitiatePaymentRequest(11L, null, Payment.PayerType.SENDER, Payment.Purpose.SHIPPING_FEE, "cod-fee", false),
+                "CLIENT", 7L))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void invoicePaymentUsesInvoiceShipmentIdAndRejectsMismatch() {
+        com.smartlogistics.billing.entity.Invoice inv = new com.smartlogistics.billing.entity.Invoice();
+        inv.id = 55L;
+        inv.shipmentId = 100L;
+        inv.clientId = 7L;
+        inv.status = com.smartlogistics.billing.entity.Invoice.Status.ISSUED;
+        inv.totalTtc = new BigDecimal("120.00");
+        when(payments.findByIdempotencyKey("inv-mismatch")).thenReturn(Optional.empty());
+        when(payments.findByIdempotencyKey("inv-ok")).thenReturn(Optional.empty());
+        when(invoices.findById(55L)).thenReturn(Optional.of(inv));
+        when(shipmentClient.findById(100L)).thenReturn(Optional.of(
+                new ShipmentInfoClient.ShipmentBillingInfo(100L, "SL-100", 7L, "PREPAID", new BigDecimal("100.00"), null, "UNPAID")));
+
+        assertThatThrownBy(() -> service.initiate(
+                new InitiatePaymentRequest(999L, 55L, Payment.PayerType.SENDER, Payment.Purpose.INVOICE, "inv-mismatch", false),
+                "CLIENT", 7L))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        PaymentResponse created = service.initiate(
+                new InitiatePaymentRequest(null, 55L, Payment.PayerType.SENDER, Payment.Purpose.INVOICE, "inv-ok", false),
+                "CLIENT", 7L);
+        assertThat(created.shipmentId()).isEqualTo(100L);
+    }
 }

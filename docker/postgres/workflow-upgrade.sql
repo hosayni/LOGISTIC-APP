@@ -7,7 +7,21 @@
 BEGIN;
 ALTER TABLE shipments ADD COLUMN IF NOT EXISTS recipient_email varchar(255),
     ADD COLUMN IF NOT EXISTS shipping_price numeric(12,2),
-    ADD COLUMN IF NOT EXISTS payment_status varchar(20) NOT NULL DEFAULT 'UNPAID';
+    ADD COLUMN IF NOT EXISTS payment_status varchar(20) NOT NULL DEFAULT 'UNPAID',
+    ADD COLUMN IF NOT EXISTS shipping_fee_status varchar(20) NOT NULL DEFAULT 'UNPAID',
+    ADD COLUMN IF NOT EXISTS cod_status varchar(20) NOT NULL DEFAULT 'NOT_APPLICABLE';
+UPDATE shipments
+SET shipping_fee_status = COALESCE(NULLIF(payment_status, ''), 'UNPAID'),
+    cod_status = 'NOT_APPLICABLE'
+WHERE (payment_mode IS NULL OR payment_mode = 'PREPAID')
+  AND shipping_fee_status = 'UNPAID'
+  AND payment_status IS NOT NULL
+  AND payment_status <> 'UNPAID'
+  AND payment_status <> 'NOT_APPLICABLE';
+UPDATE shipments
+SET cod_status = COALESCE(NULLIF(payment_status, ''), 'UNPAID')
+WHERE payment_mode = 'COD'
+  AND cod_status = 'NOT_APPLICABLE';
 ALTER TABLE parcels ADD COLUMN IF NOT EXISTS anomaly varchar(255),
     ADD COLUMN IF NOT EXISTS rescue_scan_driver bigint,
     ADD COLUMN IF NOT EXISTS returned_from_parcel_id bigint;

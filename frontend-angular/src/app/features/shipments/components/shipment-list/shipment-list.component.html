@@ -244,13 +244,13 @@
                     }
                     <span
                       class="inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                      [ngClass]="shipment.paymentStatus === 'PAID'
+                      [ngClass]="effectivePaymentStatus(shipment) === 'PAID'
                         ? 'bg-emerald-100 text-emerald-800'
-                        : shipment.paymentStatus === 'REFUNDED'
+                        : effectivePaymentStatus(shipment) === 'REFUNDED'
                           ? 'bg-slate-200 text-slate-700'
                           : 'bg-rose-50 text-rose-700'"
                     >
-                      {{ paymentStatusLabel(shipment.paymentStatus) }}
+                      {{ paymentStatusLabel(effectivePaymentStatus(shipment)) }}
                     </span>
                   </div>
                 </td>
@@ -288,7 +288,7 @@
                   >
                     Étiquette PDF
                   </button>
-                  @if (canCreateShipment() && (shipment.paymentMode ?? 'PREPAID') === 'PREPAID' && shipment.paymentStatus !== 'PAID' && shipment.status !== 'CANCELLED') {
+                  @if (canCreateShipment() && (shipment.paymentMode ?? 'PREPAID') === 'PREPAID' && effectivePaymentStatus(shipment) !== 'PAID' && shipment.status !== 'CANCELLED') {
                     <button
                       type="button"
                       [disabled]="payingShipmentId() === shipment.id"
@@ -298,7 +298,7 @@
                       Payer les frais (simulation)
                     </button>
                   }
-                  @if (canCreateShipment() && shipment.paymentMode === 'COD' && shipment.paymentStatus !== 'PAID' && shipment.status !== 'CANCELLED') {
+                  @if (canCreateShipment() && shipment.paymentMode === 'COD' && effectivePaymentStatus(shipment) !== 'PAID' && shipment.status !== 'CANCELLED') {
                     <button
                       type="button"
                       [disabled]="payingShipmentId() === shipment.id"

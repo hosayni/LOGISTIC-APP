@@ -464,4 +464,39 @@ class ShipmentServiceImplTest {
         ShipmentResponse returned = shipmentService.updateStatus(30L, ShipmentStatus.RETURNED);
         assertThat(returned.status()).isEqualTo(ShipmentStatus.RETURNED);
     }
+
+    @Test
+    void updateCodAmount_shouldRejectPaidPrepaidAndPaidCodShipments() {
+        Shipment paidPrepaid = Shipment.builder()
+                .id(40L).trackingCode("SL-PAID-PRE").clientId(1L)
+                .originAddress("Casa").destinationAddress("Rabat")
+                .priority(Priority.STANDARD).status(ShipmentStatus.CREATED)
+                .paymentMode(PaymentMode.PREPAID)
+                .shippingFeeStatus(PaymentStatus.PAID)
+                .codStatus(PaymentStatus.NOT_APPLICABLE)
+                .paymentStatus(PaymentStatus.PAID)
+                .estimatedDelivery(LocalDate.now().plusDays(1))
+                .createdAt(LocalDateTime.now())
+                .build();
+        Shipment paidCod = Shipment.builder()
+                .id(41L).trackingCode("SL-PAID-COD").clientId(1L)
+                .originAddress("Casa").destinationAddress("Rabat")
+                .priority(Priority.STANDARD).status(ShipmentStatus.CREATED)
+                .paymentMode(PaymentMode.COD)
+                .shippingFeeStatus(PaymentStatus.UNPAID)
+                .codStatus(PaymentStatus.PAID)
+                .paymentStatus(PaymentStatus.PAID)
+                .codAmount(new BigDecimal("200.00"))
+                .estimatedDelivery(LocalDate.now().plusDays(1))
+                .createdAt(LocalDateTime.now())
+                .build();
+
+        when(shipmentRepository.findById(40L)).thenReturn(Optional.of(paidPrepaid));
+        when(shipmentRepository.findById(41L)).thenReturn(Optional.of(paidCod));
+
+        assertThatThrownBy(() -> shipmentService.updateCodAmount(40L, new BigDecimal("150.00")))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> shipmentService.updateCodAmount(41L, new BigDecimal("250.00")))
+                .isInstanceOf(BusinessRuleException.class);
+    }
 }

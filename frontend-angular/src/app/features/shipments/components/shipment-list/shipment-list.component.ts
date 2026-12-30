@@ -396,9 +396,22 @@ export class ShipmentListComponent implements OnInit {
   canEditCod(shipment: ShipmentResponse): boolean {
     return (
       this.isAdmin() &&
+      shipment.shippingFeeStatus !== 'PAID' &&
+      shipment.codStatus !== 'PAID' &&
       shipment.paymentStatus !== 'PAID' &&
       (shipment.status === 'CREATED' || shipment.status === 'ASSIGNED')
     );
+  }
+
+  effectivePaymentStatus(shipment: ShipmentResponse): string {
+    if (shipment.paymentMode === 'COD') {
+      return shipment.codStatus && shipment.codStatus !== 'NOT_APPLICABLE'
+        ? shipment.codStatus
+        : shipment.paymentStatus ?? 'UNPAID';
+    }
+    return shipment.shippingFeeStatus && shipment.shippingFeeStatus !== 'NOT_APPLICABLE'
+      ? shipment.shippingFeeStatus
+      : shipment.paymentStatus ?? 'UNPAID';
   }
 
   approveReturn(returnId: number): void {

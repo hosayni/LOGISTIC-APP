@@ -28,7 +28,18 @@ public class PlanningController {
     public record Candidate(Long id, String trackingCode, String destinationAddress, Priority priority,
                             ShipmentStatus status, Double totalWeightKg, Double totalVolumeM3,
                             String hub, String blocked, String reviewReason, LocalDate retryOn,
-                            Double deliveryLat, Double deliveryLng, PaymentMode paymentMode, PaymentStatus paymentStatus) {}
+                            Double deliveryLat, Double deliveryLng, PaymentMode paymentMode,
+                            PaymentStatus paymentStatus, PaymentStatus shippingFeeStatus, PaymentStatus codStatus) {
+        public Candidate(Long id, String trackingCode, String destinationAddress, Priority priority,
+                         ShipmentStatus status, Double totalWeightKg, Double totalVolumeM3,
+                         String hub, String blocked, String reviewReason, LocalDate retryOn,
+                         Double deliveryLat, Double deliveryLng, PaymentMode paymentMode, PaymentStatus paymentStatus) {
+            this(id, trackingCode, destinationAddress, priority, status, totalWeightKg, totalVolumeM3,
+                    hub, blocked, reviewReason, retryOn, deliveryLat, deliveryLng, paymentMode, paymentStatus,
+                    paymentMode == PaymentMode.COD ? PaymentStatus.UNPAID : paymentStatus,
+                    paymentMode == PaymentMode.COD ? paymentStatus : PaymentStatus.NOT_APPLICABLE);
+        }
+    }
 
     @GetMapping("/planning")
     @Transactional(readOnly = true)
@@ -64,7 +75,10 @@ public class PlanningController {
             return new Candidate(s.getId(), s.getTrackingCode(), s.getDestinationAddress(), s.getPriority(),
                     s.getStatus(), dto.totalWeightKg(), dto.totalVolumeM3(), hub, DispatchRules.block(s, hub, now),
                     s.getReviewReason(), s.getRetryOn(), s.getDeliveryLat(), s.getDeliveryLng(),
-                    s.getPaymentMode(), s.getPaymentStatus());
+                    s.getPaymentMode(),
+                    s.getPaymentMode() == PaymentMode.COD ? s.effectiveCodStatus() : s.effectiveShippingFeeStatus(),
+                    s.effectiveShippingFeeStatus(),
+                    s.effectiveCodStatus());
         }).toList();
     }
 

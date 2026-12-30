@@ -37,7 +37,11 @@ public class ShipmentMapper {
                 shipment.getCreatedAt(),
                 parcelResponses,
                 shipment.getShippingPrice(),
-                shipment.getPaymentStatus() != null ? shipment.getPaymentStatus() : PaymentStatus.UNPAID
+                shipment.getPaymentMode() == PaymentMode.COD
+                        ? shipment.effectiveCodStatus()
+                        : shipment.effectiveShippingFeeStatus(),
+                shipment.effectiveShippingFeeStatus(),
+                shipment.effectiveCodStatus()
         );
     }
 

@@ -86,6 +86,7 @@ public class PaymentService {
         BigDecimal authoritativeAmount;
         String trackingCode = null;
         Long ownerClientId = null;
+        Long effectiveShipmentId = req.shipmentId();
 
         if (req.purpose() == Payment.Purpose.INVOICE) {
             if (req.invoiceId() == null) {
@@ -100,12 +101,18 @@ public class PaymentService {
             if ("CLIENT".equals(role) && (clientIdHeader == null || !clientIdHeader.equals(ownerClientId))) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé à cette facture");
             }
+            if (req.shipmentId() != null && invoice.shipmentId != null && !req.shipmentId().equals(invoice.shipmentId)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'expédition demandée ne correspond pas à la facture");
+            }
+            effectiveShipmentId = invoice.shipmentId;
             authoritativeAmount = (invoice.totalTtc != null && invoice.totalTtc.signum() > 0)
                     ? invoice.totalTtc
                     : invoice.amount;
-            trackingCode = shipmentClient.findById(req.shipmentId())
-                    .map(ShipmentInfoClient.ShipmentBillingInfo::trackingCode)
-                    .orElse(null);
+            if (effectiveShipmentId != null) {
+                trackingCode = shipmentClient.findById(effectiveShipmentId)
+                        .map(ShipmentInfoClient.ShipmentBillingInfo::trackingCode)
+                        .orElse(null);
+            }
         } else {
             ShipmentInfoClient.ShipmentBillingInfo info = shipmentClient.findById(req.shipmentId())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Expédition introuvable"));
@@ -120,6 +127,9 @@ public class PaymentService {
                 }
                 authoritativeAmount = info.codAmount();
             } else {
+                if ("COD".equalsIgnoreCase(info.paymentMode())) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paiement SHIPPING_FEE refusé sur une expédition COD");
+                }
                 authoritativeAmount = info.shippingPrice();
             }
         }
@@ -129,7 +139,7 @@ public class PaymentService {
         }
 
         Payment payment = new Payment();
-        payment.shipmentId = req.shipmentId();
+        payment.shipmentId = effectiveShipmentId;
         payment.trackingCode = trackingCode;
         payment.invoiceId = req.invoiceId();
         payment.clientId = ownerClientId;
@@ -305,7 +315,7 @@ public class PaymentService {
     }
 
     private void publishPaymentEvent(Payment payment) {
-        if (rabbitTemplate == null) {
+        if (rabbitTemplate == null || payment.shipmentId == null) {
             return;
         }
         try {

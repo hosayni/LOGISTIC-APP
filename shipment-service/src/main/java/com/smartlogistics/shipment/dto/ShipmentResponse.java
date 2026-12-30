@@ -28,8 +28,37 @@ public record ShipmentResponse(
         LocalDateTime createdAt,
         List<ParcelResponse> parcels,
         BigDecimal shippingPrice,
-        PaymentStatus paymentStatus
+        PaymentStatus paymentStatus,
+        PaymentStatus shippingFeeStatus,
+        PaymentStatus codStatus
 ) {
+    public ShipmentResponse(
+            Long id,
+            String trackingCode,
+            Long clientId,
+            String originAddress,
+            String destinationAddress,
+            Priority priority,
+            ShipmentStatus status,
+            LocalDate estimatedDelivery,
+            Double totalWeightKg,
+            Double totalVolumeM3,
+            BigDecimal totalBillableWeightKg,
+            PaymentMode paymentMode,
+            BigDecimal codAmount,
+            BigDecimal codFeeAmount,
+            LocalDateTime createdAt,
+            List<ParcelResponse> parcels,
+            BigDecimal shippingPrice,
+            PaymentStatus paymentStatus
+    ) {
+        this(id, trackingCode, clientId, originAddress, destinationAddress, priority, status,
+                estimatedDelivery, totalWeightKg, totalVolumeM3, totalBillableWeightKg,
+                paymentMode, codAmount, codFeeAmount, createdAt, parcels, shippingPrice, paymentStatus,
+                paymentMode == PaymentMode.COD ? PaymentStatus.UNPAID : (paymentStatus != null ? paymentStatus : PaymentStatus.UNPAID),
+                paymentMode == PaymentMode.COD ? (paymentStatus != null ? paymentStatus : PaymentStatus.UNPAID) : PaymentStatus.NOT_APPLICABLE);
+    }
+
     public ShipmentResponse(
             Long id,
             String trackingCode,

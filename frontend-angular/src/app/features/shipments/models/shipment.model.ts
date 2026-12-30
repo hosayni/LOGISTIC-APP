@@ -1,6 +1,6 @@
 export type Priority = 'STANDARD' | 'EXPRESS';
 export type PaymentMode = 'PREPAID' | 'COD';
-export type PaymentStatus = 'UNPAID' | 'PAID' | 'REFUNDED';
+export type PaymentStatus = 'UNPAID' | 'PAID' | 'REFUNDED' | 'NOT_APPLICABLE';
 
 export type ShipmentStatus =
   | 'CREATED'
@@ -65,6 +65,8 @@ export interface ShipmentResponse {
   totalBillableWeightKg?: number | null;
   paymentMode?: PaymentMode;
   paymentStatus?: PaymentStatus;
+  shippingFeeStatus?: PaymentStatus;
+  codStatus?: PaymentStatus;
   shippingPrice?: number | null;
   codAmount?: number | null;
   codFeeAmount?: number | null;
