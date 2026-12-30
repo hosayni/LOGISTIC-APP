@@ -1,11 +1,15 @@
 package com.smartlogistics.billing.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartlogistics.billing.client.ShipmentInfoClient;
 import com.smartlogistics.billing.config.RabbitMQConfig;
 import com.smartlogistics.billing.dto.PaymentDtos.*;
 import com.smartlogistics.billing.entity.Invoice;
 import com.smartlogistics.billing.entity.Payment;
+import com.smartlogistics.billing.entity.PaymentOutboxEvent;
 import com.smartlogistics.billing.repository.InvoiceRepository;
+import com.smartlogistics.billing.repository.PaymentOutboxRepository;
 import com.smartlogistics.billing.repository.PaymentRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -38,8 +42,24 @@ public class PaymentService {
     private final CodLedgerService codLedger;
     private final PaymentProvider paymentProvider;
     private final RabbitTemplate rabbitTemplate;
+    private final PaymentOutboxRepository paymentOutbox;
+    private final ObjectMapper objectMapper;
     private final boolean simulationEnabled;
     private final long linkTtlHours;
+
+    public PaymentService(
+            PaymentRepository payments,
+            InvoiceRepository invoices,
+            ShipmentInfoClient shipmentClient,
+            CodLedgerService codLedger,
+            PaymentProvider paymentProvider,
+            RabbitTemplate rabbitTemplate,
+            boolean simulationEnabled,
+            long linkTtlHours
+    ) {
+        this(payments, invoices, shipmentClient, codLedger, paymentProvider, rabbitTemplate,
+                null, new ObjectMapper(), simulationEnabled, linkTtlHours);
+    }
 
     @Autowired
     public PaymentService(
@@ -49,6 +69,8 @@ public class PaymentService {
             CodLedgerService codLedger,
             PaymentProvider paymentProvider,
             @Autowired(required = false) RabbitTemplate rabbitTemplate,
+            @Autowired(required = false) PaymentOutboxRepository paymentOutbox,
+            @Autowired(required = false) ObjectMapper objectMapper,
             @Value("${billing.payment.simulation-enabled:true}") boolean simulationEnabled,
             @Value("${billing.payment.link-ttl-hours:24}") long linkTtlHours
     ) {
@@ -58,6 +80,8 @@ public class PaymentService {
         this.codLedger = codLedger;
         this.paymentProvider = paymentProvider;
         this.rabbitTemplate = rabbitTemplate;
+        this.paymentOutbox = paymentOutbox;
+        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
         this.simulationEnabled = simulationEnabled;
         this.linkTtlHours = linkTtlHours > 0 ? linkTtlHours : 24;
     }
@@ -333,20 +357,43 @@ public class PaymentService {
     }
 
     private void publishPaymentEvent(Payment payment) {
-        if (rabbitTemplate == null || payment.shipmentId == null) {
+        if (payment.shipmentId == null) {
+            return;
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventId", UUID.randomUUID().toString());
+        payload.put("paymentId", payment.id);
+        payload.put("shipmentId", payment.shipmentId);
+        payload.put("trackingCode", payment.trackingCode);
+        payload.put("purpose", payment.purpose != null ? payment.purpose.name() : null);
+        payload.put("payerType", payment.payerType != null ? payment.payerType.name() : null);
+        payload.put("amount", payment.amount);
+        payload.put("currency", payment.currency);
+        payload.put("status", payment.status.name());
+        payload.put("paidAt", payment.paidAt != null ? payment.paidAt.toString() : null);
+
+        if (paymentOutbox != null) {
+            try {
+                PaymentOutboxEvent event = new PaymentOutboxEvent();
+                event.paymentId = payment.id;
+                event.shipmentId = payment.shipmentId;
+                event.routingKey = ROUTING_KEY_PAYMENT_CONFIRMED;
+                event.payloadJson = objectMapper.writeValueAsString(payload);
+                event.status = PaymentOutboxEvent.Status.PENDING;
+                event.nextAttemptAt = Instant.now();
+                paymentOutbox.save(event);
+                log.info("Événement {} enregistré en outbox pour shipmentId={} status={}",
+                        ROUTING_KEY_PAYMENT_CONFIRMED, payment.shipmentId, payment.status);
+                return;
+            } catch (JsonProcessingException ex) {
+                throw new IllegalStateException("Impossible de sérialiser l'événement payment.confirmed", ex);
+            }
+        }
+
+        if (rabbitTemplate == null) {
             return;
         }
         try {
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("paymentId", payment.id);
-            payload.put("shipmentId", payment.shipmentId);
-            payload.put("trackingCode", payment.trackingCode);
-            payload.put("purpose", payment.purpose != null ? payment.purpose.name() : null);
-            payload.put("payerType", payment.payerType != null ? payment.payerType.name() : null);
-            payload.put("amount", payment.amount);
-            payload.put("currency", payment.currency);
-            payload.put("status", payment.status.name());
-            payload.put("paidAt", payment.paidAt != null ? payment.paidAt.toString() : null);
             rabbitTemplate.convertAndSend(
                     RabbitMQConfig.EXCHANGE_NOTIFICATIONS,
                     ROUTING_KEY_PAYMENT_CONFIRMED,

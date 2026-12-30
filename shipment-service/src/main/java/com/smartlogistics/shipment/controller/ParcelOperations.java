@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import static com.smartlogistics.shipment.entity.ShipmentStatus.*;
@@ -24,6 +25,36 @@ public class ParcelOperations {
 
     public record Manifest(@NotNull Long routePlanId, Long driverUserId, @NotEmpty List<@Positive Long> shipmentIds,
                            @NotBlank String originHub, String destinationHub) {}
+
+    public record PaymentInfo(Long id, String trackingCode, Long clientId, PaymentMode paymentMode,
+                              BigDecimal shippingPrice, BigDecimal codAmount,
+                              PaymentStatus paymentStatus, PaymentStatus shippingFeeStatus,
+                              PaymentStatus codStatus, boolean feeExempt) {}
+
+    @GetMapping("/internal/{id}/payment-info")
+    @Transactional(readOnly = true)
+    public PaymentInfo paymentInfo(@PathVariable Long id) {
+        Shipment s = em.find(Shipment.class, id);
+        if (s == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.NOT_FOUND, "Expédition introuvable #" + id);
+        }
+        PaymentStatus effective = s.getPaymentMode() == PaymentMode.COD
+                ? s.effectiveCodStatus()
+                : s.effectiveShippingFeeStatus();
+        return new PaymentInfo(
+                s.getId(),
+                s.getTrackingCode(),
+                s.getClientId(),
+                s.getPaymentMode(),
+                s.getShippingPrice(),
+                s.getCodAmount(),
+                effective,
+                s.effectiveShippingFeeStatus(),
+                s.effectiveCodStatus(),
+                s.isFeeExempt()
+        );
+    }
 
     @GetMapping("/internal/{id}/recipient")
     public String recipient(@PathVariable Long id) {

@@ -55,4 +55,30 @@ class PaymentConfirmedListenerTest {
         assertEquals(PaymentStatus.PAID, codShipment.effectiveCodStatus());
         assertEquals(PaymentStatus.PAID, codShipment.getPaymentStatus());
     }
+
+    @Test
+    void ignoresDuplicateEventId() {
+        ShipmentRepository repo = mock(ShipmentRepository.class);
+        Shipment shipment = Shipment.builder()
+                .id(77L)
+                .paymentMode(PaymentMode.PREPAID)
+                .paymentStatus(PaymentStatus.UNPAID)
+                .shippingFeeStatus(PaymentStatus.UNPAID)
+                .build();
+        when(repo.findById(77L)).thenReturn(Optional.of(shipment));
+
+        PaymentConfirmedListener listener = new PaymentConfirmedListener(repo);
+        Map<String, Object> event = Map.of(
+                "eventId", "evt-77-1",
+                "paymentId", 500L,
+                "shipmentId", 77L,
+                "purpose", "SHIPPING_FEE",
+                "status", "PAID"
+        );
+        listener.onPaymentEvent(event);
+        listener.onPaymentEvent(event);
+
+        assertEquals(PaymentStatus.PAID, shipment.effectiveShippingFeeStatus());
+        verify(repo, times(1)).save(shipment);
+    }
 }

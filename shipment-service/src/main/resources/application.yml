@@ -7,9 +7,9 @@ spring:
   config:
     import: optional:configserver:${CONFIG_SERVER_URI:http://localhost:8888}
   datasource:
-    url: ${SHIPMENT_DB_URL:jdbc:postgresql://localhost:5433/shipment_db}
-    username: ${SHIPMENT_DB_USER:smartlogistics}
-    password: ${SHIPMENT_DB_PASSWORD:smartlogistics_pass}
+    url: ${SHIPMENT_DB_URL:${DB_URL:jdbc:postgresql://localhost:5432/shipment_db}}
+    username: ${SHIPMENT_DB_USER:${DB_USER:smartlogistics}}
+    password: ${SHIPMENT_DB_PASSWORD:${DB_PASSWORD:smartlogistics_pass}}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
