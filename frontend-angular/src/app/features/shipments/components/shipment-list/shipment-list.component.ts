@@ -394,7 +394,11 @@ export class ShipmentListComponent implements OnInit {
   }
 
   canEditCod(shipment: ShipmentResponse): boolean {
-    return this.isAdmin() && (shipment.status === 'CREATED' || shipment.status === 'ASSIGNED');
+    return (
+      this.isAdmin() &&
+      shipment.paymentStatus !== 'PAID' &&
+      (shipment.status === 'CREATED' || shipment.status === 'ASSIGNED')
+    );
   }
 
   approveReturn(returnId: number): void {

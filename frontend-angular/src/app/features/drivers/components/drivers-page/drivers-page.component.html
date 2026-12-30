@@ -966,7 +966,7 @@
                     <app-mission-shipment [shipmentId]="mission.shipmentId" />
                     @if (mission.routePlanId && !mission.destinationHub && mission.status === 'ACTIVE') {
                       <a routerLink="/scan" class="block py-3 text-emerald-700 font-semibold"
-                         [queryParams]="{route: mission.routePlanId, hub: mission.originHub, operation: 'DELIVERY_SCAN'}">Scanner la livraison</a>
+                         [queryParams]="{route: mission.routePlanId, hub: mission.originHub, operation: 'DELIVERY_SCAN', shipment: mission.shipmentId}">Scanner la livraison</a>
                     } @else if (mission.destinationHub) {
                       <p>Transfert vers {{mission.destinationHub}}</p>
                     }

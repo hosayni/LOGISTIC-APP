@@ -119,6 +119,14 @@ public class TrackingService {
     }
 
     @Transactional(readOnly = true)
+    public List<ShipmentTrackingSummary> getSummaries(List<Long> shipmentIds) {
+        if (shipmentIds == null || shipmentIds.isEmpty()) {
+            return List.of();
+        }
+        return summaryRepository.findAllById(shipmentIds);
+    }
+
+    @Transactional(readOnly = true)
     public ShipmentTrackingSummary getSummaryByCode(String trackingCode) {
         return summaryRepository.findByTrackingCode(trackingCode)
                 .orElseThrow(() -> new ResponseStatusException(

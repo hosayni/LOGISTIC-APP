@@ -57,6 +57,31 @@ public class TrackingController {
         return trackingService.getSummary(shipmentId);
     }
 
+    @GetMapping("/summaries")
+    public List<ShipmentTrackingSummary> getSummaries(
+            @RequestParam(name = "shipmentIds", required = false) List<Long> shipmentIds,
+            @RequestHeader(value = "X-User-Role", required = false) String role,
+            @RequestHeader(value = "X-Client-Id", required = false) Long clientId,
+            @RequestHeader(value = "X-User-Email", required = false) String email) {
+        if (shipmentIds == null || shipmentIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> allowedIds = shipmentIds.stream()
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .limit(50)
+                .filter(id -> {
+                    try {
+                        authorizeShipmentAccess(id, role, clientId, email);
+                        return true;
+                    } catch (org.springframework.web.server.ResponseStatusException ex) {
+                        return false;
+                    }
+                })
+                .toList();
+        return trackingService.getSummaries(allowedIds);
+    }
+
     @GetMapping("/code/{trackingCode}/summary")
     public ShipmentTrackingSummary getSummaryByCode(
             @PathVariable String trackingCode,

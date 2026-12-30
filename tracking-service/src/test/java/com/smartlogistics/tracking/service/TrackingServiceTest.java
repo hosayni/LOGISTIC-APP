@@ -169,4 +169,21 @@ class TrackingServiceTest {
         verify(summaryRepository, never()).save(any());
     }
 
+    @Test
+    void shouldReturnOnlyExistingSummariesInBatch() {
+        ShipmentTrackingSummary existing = ShipmentTrackingSummary.builder()
+                .shipmentId(1L)
+                .trackingCode("SL-TEST-001")
+                .currentStatus(TrackingStatus.IN_TRANSIT)
+                .build();
+        when(summaryRepository.findAllById(List.of(1L, 3L, 7L)))
+                .thenReturn(List.of(existing));
+
+        List<ShipmentTrackingSummary> result = trackingService.getSummaries(List.of(1L, 3L, 7L));
+
+        assertEquals(1, result.size());
+        assertEquals(1L, result.get(0).getShipmentId());
+        assertTrue(trackingService.getSummaries(List.of()).isEmpty());
+    }
+
 }

@@ -318,6 +318,10 @@ public class ShipmentServiceImpl implements ShipmentService {
                     "Modification du montant COD interdite au statut " + shipment.getStatus()
                             + " (autorisée uniquement avant PICKED_UP).");
         }
+        if (shipment.getPaymentStatus() == PaymentStatus.PAID) {
+            throw new BusinessRuleException(
+                    "Modification du montant COD interdite : l'expédition est déjà payée.");
+        }
         if (codAmount == null || codAmount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessRuleException("Le montant COD doit être strictement positif.");
         }

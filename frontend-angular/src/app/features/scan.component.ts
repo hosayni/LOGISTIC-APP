@@ -34,9 +34,13 @@ export class ScanComponent implements OnInit, OnDestroy {
   operation = this.driver ? 'DELIVERY_SCAN' : this.params.get('operation') || 'RECEIVE';
   hub = this.params.get('hub') || '';
   route = Number(this.params.get('route')) || undefined;
+  private shipmentParam = Number(this.params.get('shipment')) || undefined;
 
   ngOnInit(): void {
-    if (this.driver && (!this.hub || !this.route)) {
+    if (this.shipmentParam && !this.code.trim()) {
+      this.prefillParcelCode(this.shipmentParam);
+    }
+    if (this.driver && (!this.hub || !this.route || !this.code.trim())) {
       const email = this.auth.currentUser()?.email;
       if (!email) return;
       this.driverService.getDriverByEmail(email).pipe(catchError(() => of(null))).subscribe(profile => {
@@ -46,12 +50,24 @@ export class ScanComponent implements OnInit, OnDestroy {
           if (!active) return;
           if (!this.hub && active.originHub) this.hub = active.originHub;
           if (!this.route && active.routePlanId) this.route = active.routePlanId;
+          if (!this.code.trim() && active.shipmentId) this.prefillParcelCode(active.shipmentId);
         });
       });
     }
   }
+
+  private prefillParcelCode(shipmentId: number): void {
+    if (this.code.trim()) return;
+    this.http.get<{ parcels?: { id: number }[] }>(environment.apiUrl + '/shipments/' + shipmentId)
+      .pipe(catchError(() => of(null)))
+      .subscribe(shipment => {
+        if (!this.code.trim() && shipment?.parcels?.length) {
+          this.code = 'PCL-' + shipment.parcels[0].id;
+        }
+      });
+  }
   private pending?: {key: string; id: string};
-  code = '';
+  code = this.params.get('code') || '';
   busy = false;
   camera?: MediaStream;
   message = signal('');

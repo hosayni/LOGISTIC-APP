@@ -95,4 +95,21 @@ describe('Hub parcel scan', () => {
     expect(component.message()).toBe('0 scan(s)');
     http.verify();
   });
+
+  it('prefills parcel code from shipment query parameter on init', () => {
+    TestBed.configureTestingModule({
+      imports: [ScanComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: AuthService, useValue: { userRole: () => 'ADMIN', currentUser: () => ({userId: 1}) } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ shipment: '14', operation: 'DELIVERY_SCAN' }) } } }]
+    });
+    const fixture = TestBed.createComponent(ScanComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(r => r.url.endsWith('/route-plans/hubs')).flush([{code: 'HUB-CASA', label: 'Casa'}]);
+    http.expectOne(r => r.url.endsWith('/shipments/14')).flush({ parcels: [{ id: 14 }] });
+    expect(component.code).toBe('PCL-14');
+    http.verify();
+  });
 });

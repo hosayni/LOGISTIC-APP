@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { catchError, forkJoin, map, of, timeout } from 'rxjs';
+import { catchError, forkJoin, of, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Role } from '../../core/models/auth.model';
 import { AuthService } from '../../core/services/auth.service';
@@ -439,15 +439,25 @@ export class DashboardComponent implements OnInit {
     this.mapMissing.set(0);
     if (!ids.length) { this.mapLoading.set(false); return; }
     this.mapLoading.set(true);
-    forkJoin(ids.map(id => this.http.get<ShipmentTrackingSummary>(`${this.apiUrl}/tracking/shipment/${id}/summary`)
-      .pipe(timeout(8000), map(summary => ({ summary: summary as ShipmentTrackingSummary | null, status: 200 })),
-        catchError(error => of({ summary: null, status: error.status ?? 0 }))))).subscribe(results => {
-      if (requestId !== this.mapRequestId) return;
-      this.mapMissing.set(results.filter(item => item.status === 404).length);
-      this.mapUnavailable.set(results.filter(item => item.status !== 200 && item.status !== 404).length);
-      this.mapPositions.set(results.map(item => item.summary).filter((item): item is ShipmentTrackingSummary => item !== null &&
-        item.latitude != null && item.longitude != null && !['DELIVERED', 'CANCELLED'].includes(item.currentStatus)));
-      this.mapLoading.set(false);
+    this.http.get<ShipmentTrackingSummary[]>(`${this.apiUrl}/tracking/summaries`, {
+      params: { shipmentIds: ids.join(',') }
+    }).pipe(timeout(8000)).subscribe({
+      next: summaries => {
+        if (requestId !== this.mapRequestId) return;
+        const list = summaries ?? [];
+        this.mapMissing.set(Math.max(0, ids.length - list.length));
+        this.mapUnavailable.set(0);
+        this.mapPositions.set(list.filter(item =>
+          item.latitude != null && item.longitude != null && !['DELIVERED', 'CANCELLED'].includes(item.currentStatus)));
+        this.mapLoading.set(false);
+      },
+      error: () => {
+        if (requestId !== this.mapRequestId) return;
+        this.mapMissing.set(0);
+        this.mapUnavailable.set(ids.length);
+        this.mapPositions.set([]);
+        this.mapLoading.set(false);
+      }
     });
   }
 

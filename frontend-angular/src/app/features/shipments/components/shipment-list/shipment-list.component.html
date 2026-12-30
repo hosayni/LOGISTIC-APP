@@ -6,9 +6,9 @@
       <h1 class="mt-0.5 text-2xl font-bold text-slate-900">Expéditions &amp; Colis</h1>
       <p class="text-sm text-slate-500">
         @if (isAdmin()) {
-          Création, étiquettes PDF/ZPL, paiement à la livraison, retours et import CSV
+          Création, étiquettes PDF, paiement à la livraison, retours et import CSV
         } @else if (canCreateShipment()) {
-          Création, suivi et étiquettes PDF/ZPL
+          Création, suivi et étiquettes PDF
         } @else {
           Vos livraisons assignées, étiquettes et suivi en cours
         }
