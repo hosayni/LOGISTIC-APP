@@ -33,6 +33,10 @@ public interface ShipmentService {
 
     ShipmentResponse updateCodAmount(Long id, BigDecimal codAmount);
 
+    default ShipmentResponse repriceShipment(Long id) {
+        throw new UnsupportedOperationException("Recalcul tarifaire non implémenté");
+    }
+
     ShipmentResponse cancelShipment(Long id);
 
     default ShipmentResponse cancelShipment(Long id, boolean clientRequested) {

@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
 import { preferredDepot } from './drivers/models/depot-preference';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -27,6 +27,7 @@ export class ScanComponent implements OnInit, OnDestroy {
   private http = inject(HttpClient);
   private auth = inject(AuthService);
   private driverService = inject(DriverService);
+  private cdr = inject(ChangeDetectorRef);
   private url = environment.apiUrl + '/shipments/scans';
   readonly driver = this.auth.userRole() === 'DRIVER';
   readonly isSecureContext = typeof window !== 'undefined' ? window.isSecureContext : true;
@@ -51,6 +52,7 @@ export class ScanComponent implements OnInit, OnDestroy {
           if (!this.hub && active.originHub) this.hub = active.originHub;
           if (!this.route && active.routePlanId) this.route = active.routePlanId;
           if (!this.code.trim() && active.shipmentId) this.prefillParcelCode(active.shipmentId);
+          this.cdr.markForCheck();
         });
       });
     }
@@ -63,6 +65,7 @@ export class ScanComponent implements OnInit, OnDestroy {
       .subscribe(shipment => {
         if (!this.code.trim() && shipment?.parcels?.length) {
           this.code = 'PCL-' + shipment.parcels[0].id;
+          this.cdr.markForCheck();
         }
       });
   }

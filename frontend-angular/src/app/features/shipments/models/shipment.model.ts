@@ -67,6 +67,7 @@ export interface ShipmentResponse {
   paymentStatus?: PaymentStatus;
   shippingFeeStatus?: PaymentStatus;
   codStatus?: PaymentStatus;
+  feeExempt?: boolean;
   shippingPrice?: number | null;
   codAmount?: number | null;
   codFeeAmount?: number | null;

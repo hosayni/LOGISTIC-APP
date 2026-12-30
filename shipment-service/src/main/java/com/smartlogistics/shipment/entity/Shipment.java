@@ -83,6 +83,10 @@ public class Shipment {
     @Column(name = "cod_status", length = 20)
     private PaymentStatus codStatus = PaymentStatus.NOT_APPLICABLE;
 
+    @Builder.Default
+    @Column(name = "fee_exempt", nullable = false)
+    private boolean feeExempt = false;
+
     @Column(precision = 12, scale = 2)
     private BigDecimal codAmount;
 

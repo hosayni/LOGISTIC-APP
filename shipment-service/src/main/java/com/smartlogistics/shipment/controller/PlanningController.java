@@ -29,7 +29,18 @@ public class PlanningController {
                             ShipmentStatus status, Double totalWeightKg, Double totalVolumeM3,
                             String hub, String blocked, String reviewReason, LocalDate retryOn,
                             Double deliveryLat, Double deliveryLng, PaymentMode paymentMode,
-                            PaymentStatus paymentStatus, PaymentStatus shippingFeeStatus, PaymentStatus codStatus) {
+                            PaymentStatus paymentStatus, PaymentStatus shippingFeeStatus, PaymentStatus codStatus,
+                            boolean feeExempt) {
+        public Candidate(Long id, String trackingCode, String destinationAddress, Priority priority,
+                         ShipmentStatus status, Double totalWeightKg, Double totalVolumeM3,
+                         String hub, String blocked, String reviewReason, LocalDate retryOn,
+                         Double deliveryLat, Double deliveryLng, PaymentMode paymentMode,
+                         PaymentStatus paymentStatus, PaymentStatus shippingFeeStatus, PaymentStatus codStatus) {
+            this(id, trackingCode, destinationAddress, priority, status, totalWeightKg, totalVolumeM3,
+                    hub, blocked, reviewReason, retryOn, deliveryLat, deliveryLng, paymentMode,
+                    paymentStatus, shippingFeeStatus, codStatus, false);
+        }
+
         public Candidate(Long id, String trackingCode, String destinationAddress, Priority priority,
                          ShipmentStatus status, Double totalWeightKg, Double totalVolumeM3,
                          String hub, String blocked, String reviewReason, LocalDate retryOn,
@@ -37,7 +48,7 @@ public class PlanningController {
             this(id, trackingCode, destinationAddress, priority, status, totalWeightKg, totalVolumeM3,
                     hub, blocked, reviewReason, retryOn, deliveryLat, deliveryLng, paymentMode, paymentStatus,
                     paymentMode == PaymentMode.COD ? PaymentStatus.UNPAID : paymentStatus,
-                    paymentMode == PaymentMode.COD ? paymentStatus : PaymentStatus.NOT_APPLICABLE);
+                    paymentMode == PaymentMode.COD ? paymentStatus : PaymentStatus.NOT_APPLICABLE, false);
         }
     }
 
@@ -78,7 +89,8 @@ public class PlanningController {
                     s.getPaymentMode(),
                     s.getPaymentMode() == PaymentMode.COD ? s.effectiveCodStatus() : s.effectiveShippingFeeStatus(),
                     s.effectiveShippingFeeStatus(),
-                    s.effectiveCodStatus());
+                    s.effectiveCodStatus(),
+                    s.isFeeExempt());
         }).toList();
     }
 

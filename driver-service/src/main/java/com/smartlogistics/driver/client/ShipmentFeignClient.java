@@ -14,11 +14,12 @@ public interface ShipmentFeignClient {
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
     record Candidate(Long id, String priority, Double totalWeightKg, Double totalVolumeM3,
                      String hub, String blocked, Double deliveryLat, Double deliveryLng,
-                     String paymentMode, String paymentStatus, String shippingFeeStatus, String codStatus) {
+                     String paymentMode, String paymentStatus, String shippingFeeStatus, String codStatus,
+                     Boolean feeExempt) {
         public Candidate(Long id, String priority, Double totalWeightKg, Double totalVolumeM3,
                          String hub, String blocked, Double deliveryLat, Double deliveryLng) {
             this(id, priority, totalWeightKg, totalVolumeM3, hub, blocked, deliveryLat, deliveryLng,
-                    "PREPAID", "PAID", "PAID", "NOT_APPLICABLE");
+                    "PREPAID", "PAID", "PAID", "NOT_APPLICABLE", false);
         }
 
         public Candidate(Long id, String priority, Double totalWeightKg, Double totalVolumeM3,
@@ -27,7 +28,14 @@ public interface ShipmentFeignClient {
             this(id, priority, totalWeightKg, totalVolumeM3, hub, blocked, deliveryLat, deliveryLng,
                     paymentMode, paymentStatus,
                     "COD".equalsIgnoreCase(paymentMode) ? "UNPAID" : paymentStatus,
-                    "COD".equalsIgnoreCase(paymentMode) ? paymentStatus : "NOT_APPLICABLE");
+                    "COD".equalsIgnoreCase(paymentMode) ? paymentStatus : "NOT_APPLICABLE", false);
+        }
+
+        public Candidate(Long id, String priority, Double totalWeightKg, Double totalVolumeM3,
+                         String hub, String blocked, Double deliveryLat, Double deliveryLng,
+                         String paymentMode, String paymentStatus, String shippingFeeStatus, String codStatus) {
+            this(id, priority, totalWeightKg, totalVolumeM3, hub, blocked, deliveryLat, deliveryLng,
+                    paymentMode, paymentStatus, shippingFeeStatus, codStatus, false);
         }
     }
 

@@ -43,7 +43,8 @@ public class DispatchService {
             String reason = BatchPlanner.blocked(s, request.originHub().trim());
             if (reason != null) throw new BusinessRuleException(reason + " #" + s.id());
             String feeStatus = s.shippingFeeStatus() != null ? s.shippingFeeStatus() : s.paymentStatus();
-            if ((s.paymentMode() == null || "PREPAID".equalsIgnoreCase(s.paymentMode()))
+            if (!Boolean.TRUE.equals(s.feeExempt())
+                    && (s.paymentMode() == null || "PREPAID".equalsIgnoreCase(s.paymentMode()))
                     && !"PAID".equalsIgnoreCase(feeStatus)) {
                 throw new BusinessRuleException("Expédition PREPAID non payée #" + s.id() + " : règlement requis avant affectation.");
             }

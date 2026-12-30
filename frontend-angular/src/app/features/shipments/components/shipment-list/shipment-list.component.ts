@@ -600,6 +600,21 @@ export class ShipmentListComponent implements OnInit {
     });
   }
 
+  repriceShipment(shipment: ShipmentResponse): void {
+    this.payingShipmentId.set(shipment.id);
+    this.shipmentService.repriceShipment(shipment.id).subscribe({
+      next: (updated) => {
+        this.payingShipmentId.set(null);
+        this.toast.success(`Tarif recalculé : ${updated.shippingPrice?.toFixed(2) ?? ''} MAD`);
+        this.loadShipments();
+      },
+      error: (err) => {
+        this.payingShipmentId.set(null);
+        this.toast.error(err?.error?.message ?? 'Recalcul tarifaire indisponible.');
+      }
+    });
+  }
+
   createRecipientCodLink(shipment: ShipmentResponse): void {
     this.payingShipmentId.set(shipment.id);
     this.billingService.initiatePayment({

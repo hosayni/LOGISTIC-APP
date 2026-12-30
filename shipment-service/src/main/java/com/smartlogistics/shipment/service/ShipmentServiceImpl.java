@@ -344,6 +344,45 @@ public class ShipmentServiceImpl implements ShipmentService {
 
     @Override
     @Transactional
+    public ShipmentResponse repriceShipment(Long id) {
+        Shipment shipment = findShipmentOrThrow(id);
+        if (shipment.effectiveShippingFeeStatus() == PaymentStatus.PAID
+                || shipment.effectiveCodStatus() == PaymentStatus.PAID) {
+            throw new BusinessRuleException("Recalcul tarifaire interdit : l'expédition est déjà payée.");
+        }
+        if (prices == null) {
+            throw new BusinessRuleException("Service de tarification indisponible.");
+        }
+        BigDecimal billableWeight = shipment.getTotalBillableWeightKg() != null
+                ? shipment.getTotalBillableWeightKg()
+                : shipment.getParcels().stream()
+                        .map(p -> p.getBillableWeightKg() != null ? p.getBillableWeightKg() : BigDecimal.valueOf(p.getWeightKg() != null ? p.getWeightKg() : 0.0))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal volume = shipment.getParcels().stream()
+                .map(Parcel::getVolumeM3)
+                .filter(Objects::nonNull)
+                .map(BigDecimal::valueOf)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal basePrice;
+        try {
+            basePrice = prices.price(new com.smartlogistics.shipment.client.ShipmentPriceClient.Metrics(
+                    billableWeight, volume, BigDecimal.ZERO, shipment.getPriority().name()));
+        } catch (feign.FeignException ex) {
+            log.warn("Recalcul tarifaire impossible pour {} : {}", shipment.getTrackingCode(), ex.getMessage());
+            throw new BusinessRuleException("Tarif automatique indisponible : service facturation inaccessible.");
+        }
+        if (basePrice == null || basePrice.signum() <= 0) {
+            throw new BusinessRuleException("Tarif automatique indisponible : vérifiez la règle tarifaire active.");
+        }
+        BigDecimal codFee = shipment.getPaymentMode() == PaymentMode.COD && shipment.getCodFeeAmount() != null
+                ? shipment.getCodFeeAmount()
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        shipment.setShippingPrice(basePrice.add(codFee).setScale(2, RoundingMode.HALF_UP));
+        return shipmentMapper.toResponse(shipmentRepository.save(shipment));
+    }
+
+    @Override
+    @Transactional
     public ShipmentResponse cancelShipment(Long id) {
         return cancelShipment(id, false);
     }
@@ -420,6 +459,10 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .status(ShipmentStatus.CREATED)
                 .estimatedDelivery(LocalDate.now().plusDays(original.getPriority() == Priority.EXPRESS ? 2 : 5))
                 .paymentMode(PaymentMode.PREPAID)
+                .paymentStatus(PaymentStatus.UNPAID)
+                .shippingFeeStatus(PaymentStatus.UNPAID)
+                .codStatus(PaymentStatus.NOT_APPLICABLE)
+                .feeExempt(true)
                 .codFeeAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
                 .totalBillableWeightKg(selected.stream().map(p -> p.getBillableWeightKg() != null
                         ? p.getBillableWeightKg() : BigDecimal.valueOf(p.getWeightKg())).reduce(BigDecimal.ZERO, BigDecimal::add))
@@ -471,7 +514,13 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional
     public ReturnRequestResponse approveReturnRequest(Long returnId) {
-        return transitionReturnRequest(returnId, ReturnStatus.REQUESTED, ReturnStatus.APPROVED);
+        ReturnRequestResponse res = transitionReturnRequest(returnId, ReturnStatus.REQUESTED, ReturnStatus.APPROVED);
+        Shipment returnShipment = findShipmentOrThrow(res.returnShipmentId());
+        if (!returnShipment.isFeeExempt()) {
+            returnShipment.setFeeExempt(true);
+            shipmentRepository.save(returnShipment);
+        }
+        return res;
     }
 
     @Override

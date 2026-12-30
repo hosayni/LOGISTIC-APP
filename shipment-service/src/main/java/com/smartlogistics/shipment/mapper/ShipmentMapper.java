@@ -41,7 +41,8 @@ public class ShipmentMapper {
                         ? shipment.effectiveCodStatus()
                         : shipment.effectiveShippingFeeStatus(),
                 shipment.effectiveShippingFeeStatus(),
-                shipment.effectiveCodStatus()
+                shipment.effectiveCodStatus(),
+                shipment.isFeeExempt()
         );
     }
 

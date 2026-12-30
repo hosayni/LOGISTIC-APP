@@ -499,4 +499,29 @@ class ShipmentServiceImplTest {
         assertThatThrownBy(() -> shipmentService.updateCodAmount(41L, new BigDecimal("250.00")))
                 .isInstanceOf(BusinessRuleException.class);
     }
+
+    @Test
+    void repriceShipment_shouldRecalculateNullPriceAndRejectPaid() {
+        var priceClient = mock(com.smartlogistics.shipment.client.ShipmentPriceClient.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(shipmentService, "prices", priceClient);
+        Parcel parcel = Parcel.builder().id(1L).weightKg(3.0).volumeM3(0.05).billableWeightKg(new BigDecimal("3.00")).build();
+        Shipment missingPrice = Shipment.builder()
+                .id(42L).trackingCode("SL-REPRICE").clientId(1L)
+                .originAddress("Casa").destinationAddress("Rabat")
+                .priority(Priority.STANDARD).status(ShipmentStatus.CREATED)
+                .paymentMode(PaymentMode.PREPAID).shippingFeeStatus(PaymentStatus.UNPAID)
+                .totalBillableWeightKg(new BigDecimal("3.00")).parcels(List.of(parcel))
+                .estimatedDelivery(LocalDate.now().plusDays(2)).createdAt(LocalDateTime.now())
+                .build();
+        when(shipmentRepository.findById(42L)).thenReturn(Optional.of(missingPrice));
+        when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(priceClient.price(any())).thenReturn(new BigDecimal("49.50"));
+
+        ShipmentResponse repriced = shipmentService.repriceShipment(42L);
+        assertThat(repriced.shippingPrice()).isEqualByComparingTo("49.50");
+
+        missingPrice.applyShippingFeeStatus(PaymentStatus.PAID);
+        assertThatThrownBy(() -> shipmentService.repriceShipment(42L))
+                .isInstanceOf(BusinessRuleException.class);
+    }
 }

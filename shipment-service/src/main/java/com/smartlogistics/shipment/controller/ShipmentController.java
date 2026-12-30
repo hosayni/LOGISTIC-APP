@@ -200,6 +200,18 @@ public class ShipmentController {
         return ResponseEntity.ok(shipmentService.updateCodAmount(id, request.codAmount()));
     }
 
+    @PostMapping("/{id}/reprice")
+    @Operation(summary = "Recalculer le tarif d'une expédition via billing-service (ADMIN)")
+    public ResponseEntity<ShipmentResponse> reprice(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole
+    ) {
+        if (userRole != null && !"ADMIN".equals(userRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action réservée à l'administrateur");
+        }
+        return ResponseEntity.ok(shipmentService.repriceShipment(id));
+    }
+
     @PutMapping("/{id}/cancel")
     @Operation(summary = "Annuler une expédition (CLIENT: CREATED uniquement; ADMIN: CREATED ou ASSIGNED)")
     public ResponseEntity<ShipmentResponse> cancel(

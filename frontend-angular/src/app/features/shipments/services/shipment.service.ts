@@ -72,6 +72,10 @@ export class ShipmentService {
     return this.http.patch<ShipmentResponse>(`${this.apiUrl}/${id}/cod`, { codAmount });
   }
 
+  repriceShipment(id: number): Observable<ShipmentResponse> {
+    return this.http.post<ShipmentResponse>(`${this.apiUrl}/${id}/reprice`, {});
+  }
+
   updateStatus(id: number, status: ExtendedShipmentStatus): Observable<ShipmentResponse> {
     return this.http.patch<ShipmentResponse>(`${this.apiUrl}/${id}/status`, { status });
   }

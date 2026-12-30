@@ -106,6 +106,14 @@ class ParcelOperationsTest {
         unpaid.setPaymentStatus(PaymentStatus.PAID);
         operations.reserve(manifest);
         verify(service).updateStatus(50L, ASSIGNED);
+
+        var exemptParcel = Parcel.builder().id(6L).weightKg(1d).volumeM3(0.2d).build();
+        var exempt = Shipment.builder().id(51L).status(CREATED).paymentMode(PaymentMode.PREPAID)
+                .paymentStatus(PaymentStatus.UNPAID).shippingFeeStatus(PaymentStatus.UNPAID)
+                .feeExempt(true).parcels(List.of(exemptParcel)).build();
+        when(em.find(Shipment.class, 51L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(exempt);
+        operations.reserve(new ParcelOperations.Manifest(2L, 4L, List.of(51L), "CASA-01", null));
+        verify(service).updateStatus(51L, ASSIGNED);
     }
 
     private ParcelOperations.Scan load(long parcel, long route) {
