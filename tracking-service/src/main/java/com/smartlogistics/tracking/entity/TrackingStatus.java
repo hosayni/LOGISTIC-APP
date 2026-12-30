@@ -12,5 +12,6 @@ public enum TrackingStatus {
     FAILED,
     RETURN_IN_PROGRESS,
     RETURNED,
-    CANCELLED
+    CANCELLED,
+    LOST
 }

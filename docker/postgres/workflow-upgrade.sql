@@ -1,7 +1,7 @@
 -- Run with psql on existing default Smart Logistics databases before rolling out the services.
 -- Each database has its own transaction. Existing deliveries and returns are not reclassified.
 \set ON_ERROR_STOP on
-\set statuses '''CREATED'',''ASSIGNED'',''PICKED_UP'',''IN_TRANSIT'',''AT_HUB'',''OUT_FOR_DELIVERY'',''DELIVERED'',''DELAYED'',''FAILED'',''RETURN_IN_PROGRESS'',''RETURNED'',''CANCELLED'''
+\set statuses '''CREATED'',''ASSIGNED'',''PICKED_UP'',''IN_TRANSIT'',''AT_HUB'',''OUT_FOR_DELIVERY'',''DELIVERED'',''DELAYED'',''FAILED'',''RETURN_IN_PROGRESS'',''RETURNED'',''CANCELLED'',''LOST'''
 
 \connect shipment_db
 BEGIN;
@@ -10,7 +10,11 @@ ALTER TABLE shipments ADD COLUMN IF NOT EXISTS recipient_email varchar(255),
     ADD COLUMN IF NOT EXISTS payment_status varchar(20) NOT NULL DEFAULT 'UNPAID',
     ADD COLUMN IF NOT EXISTS shipping_fee_status varchar(20) NOT NULL DEFAULT 'UNPAID',
     ADD COLUMN IF NOT EXISTS cod_status varchar(20) NOT NULL DEFAULT 'NOT_APPLICABLE',
-    ADD COLUMN IF NOT EXISTS fee_exempt boolean NOT NULL DEFAULT false;
+    ADD COLUMN IF NOT EXISTS fee_exempt boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS delayed boolean NOT NULL DEFAULT false;
+ALTER TABLE IF EXISTS outbox_events
+    ADD COLUMN IF NOT EXISTS next_attempt_at timestamp,
+    ADD COLUMN IF NOT EXISTS last_error varchar(500);
 UPDATE shipments
 SET shipping_fee_status = COALESCE(NULLIF(payment_status, ''), 'UNPAID'),
     cod_status = 'NOT_APPLICABLE'

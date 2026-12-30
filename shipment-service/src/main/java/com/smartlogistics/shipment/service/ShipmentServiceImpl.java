@@ -294,6 +294,9 @@ public class ShipmentServiceImpl implements ShipmentService {
             shipment.setReviewReason("INVALID_ADDRESS".equals(reason) || "DAMAGED".equals(reason) ? reason : null);
             shipment.setRetryOn(request.retryOn());
         }
+        if (newStatus == ShipmentStatus.DELAYED) {
+            shipment.setDelayed(true);
+        }
         shipment.setStatus(newStatus);
         if (currentStatus == ShipmentStatus.ASSIGNED
                 && (newStatus == ShipmentStatus.CREATED || newStatus == ShipmentStatus.AT_HUB)) {
@@ -902,11 +905,37 @@ public class ShipmentServiceImpl implements ShipmentService {
                 ShipmentStatus.IN_TRANSIT, ShipmentStatus.AT_HUB, ShipmentStatus.OUT_FOR_DELIVERY,
                 ShipmentStatus.DELIVERED, ShipmentStatus.FAILED, ShipmentStatus.RETURN_IN_PROGRESS));
         map.put(ShipmentStatus.FAILED, EnumSet.of(
-                ShipmentStatus.ASSIGNED, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.RETURN_IN_PROGRESS, ShipmentStatus.CANCELLED));
+                ShipmentStatus.ASSIGNED, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.RETURN_IN_PROGRESS));
         map.put(ShipmentStatus.RETURN_IN_PROGRESS, EnumSet.of(ShipmentStatus.RETURNED));
         map.put(ShipmentStatus.RETURNED, EnumSet.noneOf(ShipmentStatus.class));
         map.put(ShipmentStatus.DELIVERED, EnumSet.noneOf(ShipmentStatus.class));
         map.put(ShipmentStatus.CANCELLED, EnumSet.noneOf(ShipmentStatus.class));
+        map.put(ShipmentStatus.LOST, EnumSet.noneOf(ShipmentStatus.class));
         return Collections.unmodifiableMap(map);
+    }
+
+    @Override
+    @Transactional
+    public ShipmentResponse markLost(Long id) {
+        Shipment shipment = findShipmentOrThrow(id);
+        if (shipment.getStatus() == ShipmentStatus.DELIVERED
+                || shipment.getStatus() == ShipmentStatus.RETURNED
+                || shipment.getStatus() == ShipmentStatus.CANCELLED
+                || shipment.getStatus() == ShipmentStatus.LOST) {
+            throw new BusinessRuleException("Impossible de déclarer perdue une expédition au statut " + shipment.getStatus());
+        }
+        boolean hasLostAnomaly = shipment.getParcels() != null
+                && shipment.getParcels().stream().anyMatch(p -> "LOST".equals(p.getAnomaly()));
+        if (!hasLostAnomaly) {
+            throw new BusinessRuleException("Un colis doit d'abord être scanné avec l'anomalie LOST.");
+        }
+        ShipmentStatus previous = shipment.getStatus();
+        shipment.setStatus(ShipmentStatus.LOST);
+        Shipment saved = shipmentRepository.save(shipment);
+        recordStatusHistory(saved.getId(), previous, ShipmentStatus.LOST, "PARCEL_LOST", null, LocalDateTime.now());
+        enqueueOutboxEvent(saved, previous, ShipmentStatus.LOST,
+                RabbitMQConfig.ROUTING_KEY_LOST,
+                "Expédition " + saved.getTrackingCode() + " déclarée perdue.");
+        return shipmentMapper.toResponse(saved);
     }
 }

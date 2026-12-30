@@ -32,6 +32,8 @@ public class ShipmentController {
 
     private final ShipmentService shipmentService;
     private final LabelGenerationService labelGenerationService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smartlogistics.shipment.messaging.OutboxRelayScheduler outboxRelayScheduler;
 
     @ModelAttribute
     public void guardClientResource(@RequestHeader(value = "X-User-Role", required = false) String role,
@@ -293,5 +295,29 @@ public class ShipmentController {
         }
         if (accountClientId != null) clientId = accountClientId;
         return ResponseEntity.ok(shipmentService.getNotifications(clientId));
+    }
+
+    @PostMapping("/{id}/mark-lost")
+    @Operation(summary = "Déclarer une expédition perdue (ADMIN, anomalie LOST préalable requise)")
+    public ResponseEntity<ShipmentResponse> markLost(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole
+    ) {
+        if (userRole != null && !"ADMIN".equals(userRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action réservée à l'administrateur");
+        }
+        return ResponseEntity.ok(shipmentService.markLost(id));
+    }
+
+    @PostMapping("/admin/outbox/replay")
+    @Operation(summary = "Rejouer les événements outbox en échec (ADMIN)")
+    public ResponseEntity<java.util.Map<String, Integer>> replayOutbox(
+            @RequestHeader(value = "X-User-Role", required = false) String userRole
+    ) {
+        if (userRole != null && !"ADMIN".equals(userRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action réservée à l'administrateur");
+        }
+        int replayed = outboxRelayScheduler != null ? outboxRelayScheduler.replayFailedEvents() : 0;
+        return ResponseEntity.ok(java.util.Map.of("replayed", replayed));
     }
 }

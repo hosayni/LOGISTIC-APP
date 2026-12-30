@@ -129,21 +129,30 @@ public class ParcelOperations {
         String previous = parcel.getLastOperation();
         if (op.equals(previous)) throw new BusinessRuleException("Colis deja scanne");
         boolean receive = op.equals("RECEIVE");
-        if (!receive && (sh.getRoutePlanId() == null || !sh.getRoutePlanId().equals(input.routePlanId())))
+        boolean adminDirectReturn = "ADMIN".equals(role)
+                && sh.getStatus() == RETURN_IN_PROGRESS
+                && sh.getRoutePlanId() == null
+                && ("RETURN_RECEIVE".equals(op) || "RETURN_HANDOVER".equals(op));
+        boolean createdIncident = sh.getStatus() == CREATED
+                && sh.getRoutePlanId() == null
+                && ("DAMAGED".equals(op) || "MISSING".equals(op));
+        if (!receive && !adminDirectReturn && !createdIncident && (sh.getRoutePlanId() == null || !sh.getRoutePlanId().equals(input.routePlanId())))
             throw new BusinessRuleException("Mauvaise tournee");
         boolean incident = Set.of("MISSING", "DAMAGED", "LOST", "RESOLVED").contains(op);
-        String expected = op.equals("HUB_RECEIVE") || (incident && sh.getDestinationHub() != null && sh.getStatus() == IN_TRANSIT)
+        String expected = op.equals("HUB_RECEIVE") || (incident && sh.getDestinationHub() != null && (sh.getStatus() == IN_TRANSIT || sh.getStatus() == DELAYED))
                 ? sh.getDestinationHub() : sh.getOriginHub();
         if (expected != null && !expected.equals(input.hub())) throw new BusinessRuleException("Mauvais centre");
         if (incident) {
-            if (!Set.of(ASSIGNED, IN_TRANSIT, OUT_FOR_DELIVERY, AT_HUB, RETURN_IN_PROGRESS).contains(sh.getStatus()))
+            boolean allowedIncidentState = Set.of(ASSIGNED, IN_TRANSIT, DELAYED, OUT_FOR_DELIVERY, AT_HUB, RETURN_IN_PROGRESS).contains(sh.getStatus())
+                    || (sh.getStatus() == CREATED && ("DAMAGED".equals(op) || "MISSING".equals(op)));
+            if (!allowedIncidentState)
                 throw new BusinessRuleException("Écart impossible à cette étape");
             if ("RESOLVED".equals(op) && parcel.getAnomaly() == null)
                 throw new BusinessRuleException("Aucun écart en cours");
             parcel.setAnomaly("RESOLVED".equals(op) ? null : op);
             parcel.setRescueScanDriver(null);
         } else if ("RESCUE".equals(op)) {
-            if (sh.getDriverUserId() == null || !Set.of(ASSIGNED, IN_TRANSIT, OUT_FOR_DELIVERY).contains(sh.getStatus())
+            if (sh.getDriverUserId() == null || !Set.of(ASSIGNED, IN_TRANSIT, DELAYED, OUT_FOR_DELIVERY).contains(sh.getStatus())
                     || parcel.getAnomaly() != null)
                 throw new BusinessRuleException("Transfert de garde impossible");
             parcel.setRescueScanDriver(sh.getDriverUserId());
@@ -151,14 +160,15 @@ public class ParcelOperations {
             if (sh.getParcels().stream().anyMatch(p -> p.getAnomaly() != null))
                 throw new BusinessRuleException("Résolvez les écarts avant de poursuivre");
             parcel.setRescueScanDriver(null);
+            boolean inTransitLike = sh.getStatus() == IN_TRANSIT || sh.getStatus() == DELAYED;
             boolean allowed = switch (op) {
                 case "RECEIVE" -> (previous == null && (sh.getStatus() == CREATED || sh.getStatus() == ASSIGNED))
                         || (sh.getStatus() == FAILED && "DELIVERY_SCAN".equals(previous));
                 case "RETURN_RECEIVE" -> sh.getStatus() == RETURN_IN_PROGRESS;
                 case "RETURN_HANDOVER" -> sh.getStatus() == RETURN_IN_PROGRESS && "RETURN_RECEIVE".equals(previous);
                 case "LOAD" -> sh.getStatus() == ASSIGNED && ("RECEIVE".equals(previous) || "HUB_RECEIVE".equals(previous));
-                case "HUB_RECEIVE" -> sh.getDestinationHub() != null && sh.getStatus() == IN_TRANSIT && "LOAD".equals(previous);
-                case "DELIVERY_SCAN" -> sh.getDestinationHub() == null && sh.getStatus() == IN_TRANSIT && "LOAD".equals(previous);
+                case "HUB_RECEIVE" -> sh.getDestinationHub() != null && inTransitLike && "LOAD".equals(previous);
+                case "DELIVERY_SCAN" -> sh.getDestinationHub() == null && inTransitLike && "LOAD".equals(previous);
                 default -> false;
             };
             if (!allowed) throw new BusinessRuleException("Operation incompatible avec l'etape du colis");

@@ -87,6 +87,10 @@ public class Shipment {
     @Column(name = "fee_exempt", nullable = false)
     private boolean feeExempt = false;
 
+    @Builder.Default
+    @Column(name = "delayed", nullable = false)
+    private boolean delayed = false;
+
     @Column(precision = 12, scale = 2)
     private BigDecimal codAmount;
 

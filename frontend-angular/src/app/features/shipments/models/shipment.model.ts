@@ -11,7 +11,8 @@ export type ShipmentStatus =
   | 'OUT_FOR_DELIVERY'
   | 'DELIVERED'
   | 'DELAYED'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'LOST';
 
 export type ExtendedShipmentStatus = ShipmentStatus | 'FAILED' | 'RETURN_IN_PROGRESS' | 'RETURNED';
 
@@ -68,6 +69,7 @@ export interface ShipmentResponse {
   shippingFeeStatus?: PaymentStatus;
   codStatus?: PaymentStatus;
   feeExempt?: boolean;
+  delayed?: boolean;
   shippingPrice?: number | null;
   codAmount?: number | null;
   codFeeAmount?: number | null;

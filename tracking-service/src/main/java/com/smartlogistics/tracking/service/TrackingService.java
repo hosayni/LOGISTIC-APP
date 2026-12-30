@@ -75,7 +75,8 @@ public class TrackingService {
 
             if (event.getStatus() == TrackingStatus.DELIVERED
                     || event.getStatus() == TrackingStatus.RETURNED
-                    || event.getStatus() == TrackingStatus.CANCELLED) {
+                    || event.getStatus() == TrackingStatus.CANCELLED
+                    || event.getStatus() == TrackingStatus.LOST) {
 
                 summary.setDelayed(false);
 

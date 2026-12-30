@@ -42,7 +42,8 @@ public class ShipmentMapper {
                         : shipment.effectiveShippingFeeStatus(),
                 shipment.effectiveShippingFeeStatus(),
                 shipment.effectiveCodStatus(),
-                shipment.isFeeExempt()
+                shipment.isFeeExempt(),
+                shipment.isDelayed()
         );
     }
 

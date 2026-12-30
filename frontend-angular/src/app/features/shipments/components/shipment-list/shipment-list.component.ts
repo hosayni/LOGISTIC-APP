@@ -25,11 +25,12 @@ const NEXT_STATUSES: Record<ExtendedShipmentStatus, ExtendedShipmentStatus[]> = 
   AT_HUB: ['ASSIGNED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELAYED', 'FAILED', 'RETURN_IN_PROGRESS'],
   OUT_FOR_DELIVERY: ['DELAYED', 'FAILED', 'RETURN_IN_PROGRESS'],
   DELAYED: ['IN_TRANSIT', 'AT_HUB', 'OUT_FOR_DELIVERY', 'FAILED', 'RETURN_IN_PROGRESS'],
-  FAILED: ['ASSIGNED', 'OUT_FOR_DELIVERY', 'RETURN_IN_PROGRESS', 'CANCELLED'],
+  FAILED: ['ASSIGNED', 'OUT_FOR_DELIVERY', 'RETURN_IN_PROGRESS'],
   RETURN_IN_PROGRESS: [],
   RETURNED: [],
   DELIVERED: [],
-  CANCELLED: []
+  CANCELLED: [],
+  LOST: []
 };
 
 @Component({
@@ -664,7 +665,7 @@ export class ShipmentListComponent implements OnInit {
       CREATED: 'Créée', ASSIGNED: 'Affectée', PICKED_UP: 'Collectée', IN_TRANSIT: 'En transit',
       AT_HUB: 'Au hub', OUT_FOR_DELIVERY: 'En livraison', DELIVERED: 'Livrée',
       DELAYED: 'En retard', FAILED: 'Échec de livraison', RETURN_IN_PROGRESS: 'Retour en cours',
-      RETURNED: 'Retournée', CANCELLED: 'Annulée'
+      RETURNED: 'Retournée', CANCELLED: 'Annulée', LOST: 'Perdue'
     } as const)[status] ?? status;
   }
 
@@ -690,6 +691,8 @@ export class ShipmentListComponent implements OnInit {
         return 'bg-amber-100 text-amber-900';
       case 'CANCELLED':
         return 'bg-rose-100 text-rose-700';
+      case 'LOST':
+        return 'bg-slate-900 text-white';
     }
   }
 }

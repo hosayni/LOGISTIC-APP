@@ -168,7 +168,7 @@ export class DashboardComponent implements OnInit {
       { label: 'Créées / Assignées', statuses: ['CREATED', 'ASSIGNED'], color: 'var(--chart-created)' },
       { label: 'En retard (statut)', statuses: ['DELAYED'], color: 'var(--chart-delay)' },
       { label: 'Annulées', statuses: ['CANCELLED'], color: 'var(--chart-cancelled)' },
-      { label: 'Échecs / Retours', statuses: ['FAILED', 'RETURN_IN_PROGRESS', 'RETURNED'], color: 'var(--chart-return)' }
+      { label: 'Échecs / Retours', statuses: ['FAILED', 'RETURN_IN_PROGRESS', 'RETURNED', 'LOST'], color: 'var(--chart-return)' }
     ];
     const buckets = groups.map(group => ({ ...group,
       count: shipments.filter(shipment => group.statuses.includes(shipment.status)).length

@@ -10,7 +10,8 @@ export type TrackingStatus =
   | 'FAILED'
   | 'RETURN_IN_PROGRESS'
   | 'RETURNED'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'LOST';
 
 export interface TrackingEvent {
   id: number;
@@ -73,7 +74,8 @@ export const TRACKING_STATUS_LABELS: Record<TrackingStatus, string> = {
   FAILED: 'Échec de livraison',
   RETURN_IN_PROGRESS: 'Retour en cours',
   RETURNED: 'Retourné',
-  CANCELLED: 'Annulé'
+  CANCELLED: 'Annulé',
+  LOST: 'Perdu'
 };
 
 export interface TelemetryRequest {

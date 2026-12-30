@@ -590,4 +590,24 @@ class ShipmentServiceImplTest {
                 .hasMessageContaining("500");
         verify(shipmentRepository, never()).save(any());
     }
+
+    @Test
+    void markLostAndRejectFailedToCancelled() {
+        Parcel lostParcel = Parcel.builder().id(1L).anomaly("LOST").build();
+        Shipment inTransit = Shipment.builder()
+                .id(90L).trackingCode("SL-LOST-90").clientId(1L).status(ShipmentStatus.IN_TRANSIT)
+                .parcels(List.of(lostParcel)).estimatedDelivery(LocalDate.now()).createdAt(LocalDateTime.now()).build();
+        when(shipmentRepository.findById(90L)).thenReturn(Optional.of(inTransit));
+        when(shipmentRepository.save(any(Shipment.class))).thenAnswer(inv -> inv.getArgument(0));
+        ShipmentResponse lost = shipmentService.markLost(90L);
+        assertThat(lost.status()).isEqualTo(ShipmentStatus.LOST);
+
+        Shipment failed = Shipment.builder()
+                .id(91L).trackingCode("SL-FAIL-91").clientId(1L).status(ShipmentStatus.FAILED)
+                .estimatedDelivery(LocalDate.now()).createdAt(LocalDateTime.now()).build();
+        when(shipmentRepository.findById(91L)).thenReturn(Optional.of(failed));
+        when(statusHistoryRepository.findTopByShipmentIdOrderByOccurredAtDesc(91L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> shipmentService.updateStatus(91L, ShipmentStatus.CANCELLED))
+                .isInstanceOf(InvalidStatusTransitionException.class);
+    }
 }

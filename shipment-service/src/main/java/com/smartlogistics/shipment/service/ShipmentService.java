@@ -37,6 +37,10 @@ public interface ShipmentService {
         throw new UnsupportedOperationException("Recalcul tarifaire non implémenté");
     }
 
+    default ShipmentResponse markLost(Long id) {
+        throw new UnsupportedOperationException("Déclaration de perte non implémentée");
+    }
+
     ShipmentResponse cancelShipment(Long id);
 
     default ShipmentResponse cancelShipment(Long id, boolean clientRequested) {

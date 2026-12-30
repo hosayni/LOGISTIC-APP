@@ -128,4 +128,32 @@ class ParcelOperationsTest {
     private ParcelOperations.Scan load(long parcel, long route) {
         return new ParcelOperations.Scan(UUID.randomUUID(), "SLP:1:PCL-"+parcel, "LOAD", "CASA", route);
     }
+
+    @Test void allowsDamagedOnCreatedAndAdminDirectReturnWithoutRoute() {
+        var em = mock(EntityManager.class);
+        var service = mock(ShipmentService.class);
+        var ops = new ParcelOperations(em, service);
+
+        var parcel = Parcel.builder().id(80L).weightKg(1d).volumeM3(0.1d).build();
+        var created = Shipment.builder().id(80L).status(CREATED).parcels(List.of(parcel)).build();
+        var query = mock(jakarta.persistence.TypedQuery.class);
+        when(em.createQuery("select p.shipment.id from Parcel p where p.id=:id", Long.class)).thenReturn(query);
+        when(query.setParameter("id", 80L)).thenReturn(query);
+        when(query.getResultStream()).thenAnswer(inv -> java.util.stream.Stream.of(80L));
+        when(em.find(Shipment.class, 80L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(created);
+        when(em.find(Parcel.class, 80L)).thenReturn(parcel);
+
+        ops.scan(new ParcelOperations.Scan(UUID.randomUUID(), "PCL-80", "DAMAGED", "CASA-01", null), 1L, "ADMIN");
+        assertEquals("DAMAGED", parcel.getAnomaly());
+
+        var retParcel = Parcel.builder().id(81L).weightKg(1d).volumeM3(0.1d).build();
+        var retShipment = Shipment.builder().id(81L).status(RETURN_IN_PROGRESS).routePlanId(null).parcels(List.of(retParcel)).build();
+        when(query.setParameter("id", 81L)).thenReturn(query);
+        when(query.getResultStream()).thenAnswer(inv -> java.util.stream.Stream.of(81L));
+        when(em.find(Shipment.class, 81L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(retShipment);
+        when(em.find(Parcel.class, 81L)).thenReturn(retParcel);
+
+        ops.scan(new ParcelOperations.Scan(UUID.randomUUID(), "PCL-81", "RETURN_RECEIVE", "CASA-01", null), 1L, "ADMIN");
+        assertEquals("RETURN_RECEIVE", retParcel.getLastOperation());
+    }
 }
