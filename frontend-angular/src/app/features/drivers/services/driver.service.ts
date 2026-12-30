@@ -165,6 +165,10 @@ export class DriverService {
       : `${environment.apiUrl.replace(/\/api$/, '')}${downloadUrl}`;
   }
 
+  getProofFileBlob(downloadUrl: string): Observable<Blob> {
+    return this.http.get(this.getProofFileUrl(downloadUrl), { responseType: 'blob' });
+  }
+
   failAssignment(id: number, payload: FailDeliveryRequest): Observable<DeliveryAttempt> {
     return this.http.post<DeliveryAttempt>(`${this.assignmentsUrl}/${id}/fail`, payload);
   }

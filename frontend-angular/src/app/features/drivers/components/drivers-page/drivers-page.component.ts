@@ -95,6 +95,9 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   readonly loadingInspection = signal(false);
   readonly podAssignment = signal<Assignment | null>(null);
   readonly podProofs = signal<DeliveryProof[]>([]);
+  readonly proofBlobUrls = signal<Record<number, string>>({});
+  private readonly loadingProofIds = new Set<number>();
+  private destroyed = false;
   readonly selectedPodFile = signal<File | null>(null);
   readonly podPreviewUrl = signal<string | null>(null);
   readonly podRecipientName = signal('');
@@ -396,7 +399,10 @@ export class DriversPageComponent implements OnInit, OnDestroy {
       proofs: this.driverService.getDeliveryProofs(id).pipe(catchError(() => of(null))),
       attempts: this.driverService.getDeliveryAttempts(id).pipe(catchError(() => of(null)))
     }).subscribe(result => {
-      if (this.historyDetail() === request) this.historyDetail.set({ id, ...result });
+      if (this.historyDetail() === request) {
+        this.historyDetail.set({ id, ...result });
+        this.preloadProofImages(result.proofs);
+      }
     });
   }
 
@@ -424,10 +430,14 @@ export class DriversPageComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.stopCamera();
     const preview = this.podPreviewUrl();
     if (preview) {
       URL.revokeObjectURL(preview);
+    }
+    for (const url of Object.values(this.proofBlobUrls())) {
+      URL.revokeObjectURL(url);
     }
   }
 
@@ -916,6 +926,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
       next: (proofs) => {
         if (this.podAssignment() !== assignment) return;
         this.podProofs.set(proofs);
+        this.preloadProofImages(proofs);
         this.loadingProofs.set(false);
       },
       error: () => {
@@ -1156,6 +1167,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
         next: (proof) => {
           this.submitting.set(false);
           this.podProofs.update((list) => [proof, ...list]);
+          this.preloadProofImages([proof]);
           this.successMessage.set('Signature enregistrée comme preuve ePOD.');
           this.clearSignature();
         },
@@ -1201,6 +1213,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     this.driverService.uploadDeliveryProof(target.id, file, this.podRecipientName()).subscribe({
       next: (proof) => {
         this.podProofs.update((list) => [proof, ...list]);
+        this.preloadProofImages([proof]);
         this.selectedPodFile.set(null);
         const prev = this.podPreviewUrl();
         if (prev) {
@@ -1263,6 +1276,58 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     return this.driverService.getProofFileUrl(proof.downloadUrl);
   }
 
+  private preloadProofImages(proofs: DeliveryProof[] | null | undefined): void {
+    if (!proofs?.length || typeof this.driverService.getProofFileBlob !== 'function') {
+      return;
+    }
+    const existing = this.proofBlobUrls();
+    for (const proof of proofs) {
+      if (!proof.contentType?.startsWith('image/') || !proof.downloadUrl) continue;
+      if (existing[proof.id] || this.loadingProofIds.has(proof.id)) continue;
+      this.loadingProofIds.add(proof.id);
+      this.driverService.getProofFileBlob(proof.downloadUrl).subscribe({
+        next: (blob) => {
+          this.loadingProofIds.delete(proof.id);
+          const objectUrl = URL.createObjectURL(blob);
+          if (this.destroyed) {
+            URL.revokeObjectURL(objectUrl);
+            return;
+          }
+          this.proofBlobUrls.update((map) => ({ ...map, [proof.id]: objectUrl }));
+        },
+        error: () => {
+          this.loadingProofIds.delete(proof.id);
+        }
+      });
+    }
+  }
+
+  openProofFile(proof: DeliveryProof, event?: Event): void {
+    event?.preventDefault();
+    const existing = this.proofBlobUrls()[proof.id];
+    if (existing) {
+      window.open(existing, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (typeof this.driverService.getProofFileBlob !== 'function') {
+      return;
+    }
+    this.driverService.getProofFileBlob(proof.downloadUrl).subscribe({
+      next: (blob) => {
+        const objectUrl = URL.createObjectURL(blob);
+        if (this.destroyed) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        this.proofBlobUrls.update((map) => ({ ...map, [proof.id]: objectUrl }));
+        window.open(objectUrl, '_blank', 'noopener,noreferrer');
+      },
+      error: () => {
+        this.errorMessage.set("Impossible d'ouvrir la preuve de livraison.");
+      }
+    });
+  }
+
   openProofsModal(assignment: Assignment): void {
     this.clearMessages();
     this.failingAssignment.set(null);
@@ -1278,6 +1343,7 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     }).subscribe(({ proofs, attempts }) => {
       if (this.inspectingAssignment()?.id !== assignment.id) return;
       this.inspectedProofs.set(proofs);
+      this.preloadProofImages(proofs);
       this.inspectedAttempts.set(attempts);
       this.loadingInspection.set(false);
     });

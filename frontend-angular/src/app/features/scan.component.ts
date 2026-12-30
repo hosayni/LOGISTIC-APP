@@ -3,7 +3,7 @@ import { preferredDepot } from './drivers/models/depot-preference';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
-import { catchError, of } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 import { AuthService } from '../core/services/auth.service';
 import { DriverService } from './drivers/services/driver.service';
 import { environment } from '../../environments/environment';
@@ -75,14 +75,24 @@ export class ScanComponent implements OnInit, OnDestroy {
     }
   }
 
+  private currentCode(): string {
+    const domValue = this.field?.nativeElement?.value ?? '';
+    const raw = (this.code || domValue).trim();
+    if (raw && this.code !== raw) {
+      this.code = raw;
+    }
+    return raw;
+  }
+
   submit() {
     const needsRoute = this.operation !== 'RECEIVE';
-    if (this.busy || !this.code.trim() || !this.hub.trim() || (needsRoute && !this.route)) {
+    const normalizedCode = this.currentCode().toUpperCase();
+    if (this.busy || !normalizedCode || !this.hub.trim() || (needsRoute && !this.route)) {
       this.error.set(true);
       this.message.set('Completez les champs avant le scan.');
       return;
     }
-    const key = JSON.stringify([this.code.trim(), this.operation, this.hub.trim(), this.route]);
+    const key = JSON.stringify([normalizedCode, this.operation, this.hub.trim(), this.route]);
     if (this.pending?.key !== key) {
       const bytes = crypto.getRandomValues(new Uint8Array(16));
       bytes[6] = (bytes[6] & 15) | 64;
@@ -92,7 +102,7 @@ export class ScanComponent implements OnInit, OnDestroy {
     }
     const eventId = this.pending.id;
     this.busy = true;
-    this.http.post<ParcelEvent>(this.url, {eventId, parcelCode: this.code.trim(),
+    this.http.post<ParcelEvent>(this.url, {eventId, parcelCode: normalizedCode,
       operation: this.operation, hub: this.hub.trim(), routePlanId: needsRoute ? this.route : null})
       .subscribe({
         next: row => {
@@ -117,20 +127,59 @@ export class ScanComponent implements OnInit, OnDestroy {
   }
 
   history() {
-    const id = this.code.trim().replace(/^(SLP:1:)?PCL-/, '');
-    if (!/^[0-9]+$/.test(id)) {
+    const raw = this.currentCode();
+    if (!raw) {
       this.error.set(true);
-      this.message.set('Saisissez le code du colis.');
+      this.message.set('Saisissez le code du colis (ex. PCL-123 ou SL-XXXXXXXX).');
       return;
     }
-    this.http.get<ParcelEvent[]>(this.url + '/' + id).subscribe({
-      next: rows => {
-        this.events.set(rows);
-        this.error.set(false);
-        this.message.set(rows.length + ' scan(s)');
-      },
-      error: () => { this.error.set(true); this.message.set('Historique indisponible'); }
-    });
+    const parcelMatch = /^(?:SLP:1:)?(?:PCL-)?([1-9][0-9]*)$/i.exec(raw);
+    if (parcelMatch) {
+      const id = parcelMatch[1];
+      this.http.get<ParcelEvent[]>(this.url + '/' + id).subscribe({
+        next: rows => {
+          this.events.set(rows);
+          this.error.set(false);
+          this.message.set(rows.length + ' scan(s)');
+        },
+        error: () => { this.error.set(true); this.message.set('Historique indisponible'); }
+      });
+      return;
+    }
+    const trackingMatch = /^SL-[A-Z0-9-]+$/i.exec(raw);
+    if (trackingMatch) {
+      const trackingCode = raw.toUpperCase();
+      this.http.get<{ parcels?: { id: number }[] }>(
+        environment.apiUrl + '/shipments/tracking/' + encodeURIComponent(trackingCode)
+      ).subscribe({
+        next: shipment => {
+          const parcelIds = (shipment.parcels ?? []).map(p => p.id).filter(Boolean);
+          if (parcelIds.length === 0) {
+            this.events.set([]);
+            this.error.set(false);
+            this.message.set('0 scan(s) pour ' + trackingCode);
+            return;
+          }
+          forkJoin(
+            parcelIds.map(id =>
+              this.http.get<ParcelEvent[]>(this.url + '/' + id).pipe(catchError(() => of([])))
+            )
+          ).subscribe(lists => {
+            const merged = lists.flat().sort((a, b) => b.scannedAt.localeCompare(a.scannedAt));
+            this.events.set(merged);
+            this.error.set(false);
+            this.message.set(merged.length + ' scan(s) pour ' + trackingCode);
+          });
+        },
+        error: e => {
+          this.error.set(true);
+          this.message.set(e?.status === 404 ? 'Expédition introuvable : ' + trackingCode : 'Historique indisponible');
+        }
+      });
+      return;
+    }
+    this.error.set(true);
+    this.message.set('Format invalide : utilisez PCL-123, un ID numérique ou un code SL-...');
   }
 
   async toggleCamera() {

@@ -893,10 +893,10 @@
                         @if (detail.proofs === null) { <p>Preuves indisponibles.</p> }
                         @for (proof of detail.proofs; track proof.id) {
                           @if (proof.contentType.startsWith('image/')) {
-                            <a [href]="proofFileUrl(proof)" target="_blank" rel="noopener"
-                               class="block py-2 font-semibold text-emsi underline">
+                            <button type="button" (click)="openProofFile(proof)"
+                                    class="block py-2 font-semibold text-emsi underline text-left">
                               Voir la preuve ({{ proof.proofType }}) du {{ proof.capturedAt | date:'dd/MM/yyyy HH:mm' }}
-                            </a>
+                            </button>
                           } @else {
                             <p class="py-1 text-xs font-semibold text-emerald-700">
                               Preuve {{ proof.proofType }} vérifiée le {{ proof.capturedAt | date:'dd/MM/yyyy HH:mm' }}
@@ -1301,8 +1301,12 @@
             <div class="grid grid-cols-3 gap-2">
               @for (proof of podProofs(); track proof.id) {
                 @if (proof.contentType.startsWith('image/')) {
-                  <a [href]="proofFileUrl(proof)" target="_blank" rel="noopener" class="block rounded-lg overflow-hidden border border-slate-200">
-                    <img [src]="proofFileUrl(proof)" [alt]="proof.originalFilename" class="h-16 w-full object-cover" />
+                  <a [href]="proofBlobUrls()[proof.id] || '#'" (click)="openProofFile(proof, $event)" class="block rounded-lg overflow-hidden border border-slate-200">
+                    @if (proofBlobUrls()[proof.id]; as blobUrl) {
+                      <img [src]="blobUrl" [alt]="proof.originalFilename" class="h-16 w-full object-cover" />
+                    } @else {
+                      <div class="h-16 w-full flex items-center justify-center bg-slate-100 text-[10px] text-slate-500">Chargement…</div>
+                    }
                   </a>
                 } @else {
                   <div class="h-16 flex flex-col items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-center">
@@ -1498,9 +1502,13 @@
               <div class="grid grid-cols-2 gap-3">
                 @for (proof of inspectedProofs(); track proof.id) {
                   @if (proof.contentType.startsWith('image/')) {
-                    <a [href]="proofFileUrl(proof)" target="_blank" rel="noopener"
+                    <a [href]="proofBlobUrls()[proof.id] || '#'" (click)="openProofFile(proof, $event)"
                        class="block rounded-xl overflow-hidden border border-slate-200 hover:border-emsi transition">
-                      <img [src]="proofFileUrl(proof)" [alt]="proof.originalFilename" class="h-32 w-full object-cover bg-slate-50" />
+                      @if (proofBlobUrls()[proof.id]; as blobUrl) {
+                        <img [src]="blobUrl" [alt]="proof.originalFilename" class="h-32 w-full object-cover bg-slate-50" />
+                      } @else {
+                        <div class="h-32 w-full flex items-center justify-center bg-slate-50 text-xs text-slate-500">Chargement de l'image…</div>
+                      }
                       <div class="p-2 bg-white text-[11px] text-slate-600">
                         <p class="font-semibold text-slate-800">{{ proof.proofType }}</p>
                         @if (proof.recipientName) { <p>{{ proof.recipientName }}</p> }
