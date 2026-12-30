@@ -2,102 +2,109 @@
 
 [![SmartLogistics CI](https://github.com/hosayni/LOGISTIC-APP/actions/workflows/ci.yml/badge.svg)](https://github.com/hosayni/LOGISTIC-APP/actions/workflows/ci.yml)
 
-Monorepo officiel du projet **SmartLogistics** (Java 17 / Spring Boot 3.4 / Spring Cloud 2024.0 + Angular standalone / Tailwind CSS).
-
-Ce socle a été préparé par le **Membre 1** afin que les 5 autres développeurs puissent cloner le dépôt, créer leur branche `feature/<service>` et intégrer leurs microservices et modules Angular sans conflit de ports, de routage ou de sécurité.
+Monorepo officiel du projet **SmartLogistics** — une plateforme complète de gestion logistique basée sur une architecture **microservices** (**Java 17**, **Spring Boot 3.4.12**, **Spring Cloud 2024.0.3**) et un frontend moderne (**Angular standalone**, **Tailwind CSS**), orchestrée via **Docker Compose** avec **PostgreSQL**, **RabbitMQ**, **Kafka**, **Redis** et **MinIO / Silo (S3)**.
 
 ---
 
-## 1. Architecture du Monorepo
+## 1. Équipe du Projet
+
+| Membre | Nom complet | Services & Modules pris en charge |
+| :--- | :--- | :--- |
+| **Membre 1** | **Mohamed Hosayni** | Infrastructure (`discovery-server`, `config-server`, `api-gateway` JWT / Refresh / Redis Rate Limit), `client-service` (Clients, Adresses E.164, comptes B2B `CompanyAccount`, Utilisateurs, Flyway, Envers), DevOps (Docker Compose, CI/CD GitHub Actions) & socle Angular (`auth`, `dashboard`, `clients`, `users`). |
+| **Membre 2** | **Saad Tmimi** | `shipment-service` (Expéditions, Colis, Tarification, Étiquettes PDF/ZPL, Scans idempotents, Retours RMA, Import CSV, Outbox RabbitMQ) & modules Angular `shipments` / `scan`. |
+| **Membre 3** | **Meryem Ait Timchirine** | `vehicle-service` (Flotte véhicules, Capacités, Maintenance préventive, Ordres de travail) & module Angular `vehicles`. |
+| **Membre 4** | **Hala El Hmaidi** | `driver-service` (Chauffeurs, Shifts HOS, Dispatch assisté & Saga, Tournées, Affectations, Preuves ePOD MinIO, Incidents) & modules Angular `drivers` / `dispatch`. |
+| **Membre 5** | **Douae Zouizine** | `tracking-service` (Suivi temps réel, Kafka Streams, Alertes retard, Télémétrie GPS, Géofencing, Démo Maroc, Suivi public par jeton) & module Angular `tracking`. |
+| **Membre 6** | **Ranya Daoudi** | `billing-service` (Tarifs, Paiements simulés + Outbox, Caisse COD & Reversements marchands, Factures automatiques & PDF légal, Relances, Rapports Spring Batch) & module Angular `billing`. |
+
+---
+
+## 2. Architecture du Monorepo
 
 ```text
-smartlogistics/
+LOGISTIC-APP/
+├── .github/workflows/           # Pipelines CI (ci.yml) et déploiement VM (deploy.yml)
 ├── config-repo/                 # Configuration centralisée (.yml) chargée par Config Server
 ├── discovery-server/            # Eureka Discovery Server (port 8761)
-├── config-server/               # Spring Cloud Config Server - profil native (port 8888)
-├── api-gateway/                 # Spring Cloud Gateway + Auth JWT + RBAC (port 8080)
-├── client-service/              # Microservice métier Clients + Adresses (port 8081)
-├── frontend-angular/            # SPA Angular standalone + Tailwind CSS (port 4200)
-├── docker-compose.dev.yml       # PostgreSQL client_db (5432) + réseau smartlogistics-net
+├── config-server/               # Spring Cloud Config Server — profil native (port 8888)
+├── api-gateway/                 # Spring Cloud Gateway + JWT + Refresh Redis + RBAC (port 8080)
+├── client-service/              # Clients, Adresses E.164, B2B CompanyAccount, Utilisateurs (port 8081)
+├── shipment-service/            # Expéditions, Colis, Scans, RMA, Étiquettes PDF/ZPL, Outbox (port 8082)
+├── vehicle-service/             # Véhicules, Maintenance préventive, Ordres de travail (port 8083)
+├── driver-service/              # Chauffeurs, Shifts HOS, Dispatch/Saga, Tournées, ePOD (port 8084)
+├── tracking-service/            # Suivi temps réel, Kafka Streams, GPS, Alertes, Tracking public (port 8085)
+├── billing-service/             # Tarifs, Paiements simulés + Outbox, COD, Factures, Batch (port 8086)
+├── frontend-angular/            # SPA Angular standalone + Tailwind CSS (port 4200 / Nginx 80 en prod)
+├── docker/                      # Scripts d'initialisation & migrations SQL PostgreSQL
+├── docs/                        # Guides déploiement, QA, Swagger, tracking & workflows
+├── docker-compose.yml           # Stack complète locale
+├── docker-compose.dev.yml       # Infrastructure légère de développement
+├── docker-compose.prod.yml      # Déploiement production
 └── README.md
 ```
 
 ---
 
-## 2. Cartographie des Services, Ports et Routes Gateway
+## 3. Cartographie des Services, Ports et Routes Gateway
 
-| Service | Membre | Port | Nom Eureka | Routes exposées via Gateway (`:8080`) | Base PostgreSQL |
-| :--- | :--- | :---: | :--- | :--- | :--- |
-| `discovery-server` | Membre 1 | `8761` | — | Tableau de bord Eureka (`http://localhost:8761`) | — |
-| `config-server` | Membre 1 | `8888` | `config-server` | — | — |
-| `api-gateway` | Membre 1 | `8080` | `api-gateway` | `/api/auth/register`, `/api/auth/login`, `/api/auth/me` | — |
-| `client-service` | Membre 1 | `8081` | `client-service` | `/api/clients/**` | `client_db` (`5432`) |
-| `shipment-service` | Membre 2 | `8082` | `shipment-service` | `/api/shipments/**` | `shipment_db` (`5433`) |
-| `vehicle-service` | Membre 3 | `8083` | `vehicle-service` | `/api/vehicles/**` | `vehicle_db` (`5434`) |
-| `driver-service` | Membre 4 | `8084` | `driver-service` | `/api/drivers/**`, `/api/assignments/**` | `driver_db` (`5435`) |
-| `tracking-service` | Membre 5 | `8085` | `tracking-service` | `/api/tracking/**` | `tracking_db` (`5436`) |
-| `billing-service` | Membre 6 | `8086` | `billing-service` | `/api/billing/**`, `/api/invoices/**`, `/api/reports/**` | `billing_db` (`5437`) |
-| `frontend-angular` | Tous | `4200` | — | Appelle uniquement `http://localhost:8080/api` | — |
+| Service | Port | Nom Eureka | Routes exposées via Gateway (`:8080`) | Base de données |
+| :--- | :---: | :--- | :--- | :--- |
+| `discovery-server` | `8761` | — | Tableau de bord Eureka (`http://localhost:8761`) | — |
+| `config-server` | `8888` | `config-server` | — | — |
+| `api-gateway` | `8080` | `api-gateway` | `/api/auth/**` (login, register, refresh, logout, me) | Redis (`6379`) |
+| `client-service` | `8081` | `client-service` | `/api/users/**`, `/api/clients/**`, `/api/companies/**` | `client_db` |
+| `shipment-service` | `8082` | `shipment-service` | `/api/shipments/**` | `shipment_db` |
+| `vehicle-service` | `8083` | `vehicle-service` | `/api/vehicles/**`, `/api/maintenance-schedules/**`, `/api/work-orders/**` | `vehicle_db` |
+| `driver-service` | `8084` | `driver-service` | `/api/drivers/**`, `/api/assignments/**`, `/api/route-plans/**` | `driver_db` |
+| `tracking-service` | `8085` | `tracking-service` | `/api/tracking/**` (dont liens publics `/api/tracking/public/**`) | `tracking_db` |
+| `billing-service` | `8086` | `billing-service` | `/api/billing/**`, `/api/invoices/**`, `/api/reports/**` | `billing_db` |
+| `frontend-angular` | `4200` / `80` | — | Reverse-proxy Nginx `/api/` → `api-gateway:8080` en prod | — |
 
----
-
-## 3. Ordre de Lancement en Local
-
-### Prérequis
-- Java 17+, Maven 3.9+
-- Node.js 20+ & npm
-- Docker & Docker Compose
-
-### Étape 1 — Base de données PostgreSQL
-```bash
-docker compose -f docker-compose.dev.yml up -d
-```
-
-### Étape 2 — Services Backend (dans l'ordre exact)
-Ouvrez un terminal par service à la racine du monorepo :
-
-1. **Discovery Server (port 8761)** :
-   ```bash
-   cd discovery-server && mvn spring-boot:run
-   ```
-   Vérifier : `http://localhost:8761` et `http://localhost:8761/actuator/health`
-
-2. **Config Server (port 8888)** :
-   ```bash
-   cd config-server && mvn spring-boot:run
-   ```
-   Vérifier : `http://localhost:8888/actuator/health` et `http://localhost:8888/client-service/default`
-
-3. **API Gateway (port 8080)** :
-   ```bash
-   cd api-gateway && mvn spring-boot:run
-   ```
-   Vérifier : `http://localhost:8080/actuator/health`
-
-4. **Client Service (port 8081)** :
-   ```bash
-   cd client-service && mvn spring-boot:run
-   ```
-   - Santé : `http://localhost:8081/actuator/health`
-   - Swagger UI : `http://localhost:8081/swagger-ui.html`
-
-### Étape 3 — Frontend Angular (port 4200)
-```bash
-cd frontend-angular
-npm install
-npm start
-```
-Ouvrir `http://localhost:4200`.
+### Infrastructure associée
+- **PostgreSQL 16** : une base isolée par microservice (`client_db`, `shipment_db`, `vehicle_db`, `driver_db`, `tracking_db`, `billing_db`).
+- **RabbitMQ** : messagerie asynchrone & DLQ (`notification.shipment.*`, `payment.confirmed`, facturation auto, remboursement auto sur annulation).
+- **Apache Kafka** : flux télémétrie GPS & Kafka Streams pour la détection de retards (`tracking-service`).
+- **Redis** : rotation des Refresh Tokens, blacklist `jti` et rate limiting sur `api-gateway`.
+- **MinIO / Silo (S3)** : stockage des étiquettes PDF/ZPL et preuves de livraison ePOD.
+- **Mailpit** : capture des e-mails en développement et démonstration.
 
 ---
 
-## 4. Sécurité JWT & Contrôle d'Accès (RBAC)
+## 4. Flux métier bout-en-bout
 
-La Gateway (`api-gateway`) gère l'authentification JWT (HMAC-SHA256 via JJWT) et propage vers les microservices les en-têtes HTTP validés :
-- `X-User-Email`
-- `X-User-Role` (`ADMIN`, `CLIENT`, `DRIVER`)
+```mermaid
+flowchart TD
+    A["CLIENT : Connexion"] --> B["api-gateway + client-service (JWT, RBAC, clientId)"]
+    B --> C["CLIENT : Création expédition PREPAID / COD"]
+    C --> D["shipment-service -> billing-service (/internal/price)"]
+    D --> E["CLIENT : Paiement frais (mode simulation)"]
+    E --> F["billing-service (Payment + Outbox payment.confirmed)"]
+    F --> G["RabbitMQ -> shipment-service (shippingFeeStatus=PAID, idempotent)"]
+    G --> H["ADMIN : Planification & Dispatch"]
+    H --> I["driver-service -> vehicle-service + shipment-service (/internal/manifest)"]
+    I --> J["ADMIN : Scan RECEIVE puis LOAD (PCL-...)"]
+    J --> K["shipment-service (ASSIGNED -> PICKED_UP -> IN_TRANSIT)"]
+    K --> L["RabbitMQ -> tracking-service (timeline & alertes)"]
+    K --> M["DRIVER : Scan DELIVERY_SCAN (?shipment= prefill)"]
+    M --> N["shipment-service (OUT_FOR_DELIVERY)"]
+    N --> O["DRIVER : Upload ePOD (MinIO) + Confirmation livraison"]
+    O --> P["driver-service -> shipment-service (DELIVERED) + libération ressources"]
+    P --> Q["RabbitMQ -> billing-service (Facture AUTO-SL-...)"]
+    P --> R["PUBLIC / CLIENT / ADMIN : Suivi /track/{token} (6 événements)"]
+```
 
-### Comptes de démonstration pré-chargés dans `api-gateway`
+---
+
+## 5. Sécurité JWT, Redis & Contrôle d'Accès (RBAC)
+
+- **Access Token JWT** (`HMAC-SHA256`, TTL **15 min**) avec identifiant unique **`jti`**.
+- **Refresh Token** (TTL **7 jours**) stocké dans Redis avec **rotation à chaque usage** et détection de réutilisation.
+- **Révocation** via blacklist Redis (`jwt:blacklist:{jti}`) lors de `/api/auth/logout`.
+- **Rate Limiting** Redis : limité par IP (`X-Forwarded-For`) sur `/api/auth/**`, et par `sub` JWT sur les routes protégées.
+- **Headers propagés** vers les microservices : `X-User-Id`, `X-User-Email`, `X-User-Role`, `X-Client-Id`.
+- **Isolation interne** : tous les endpoints `/**/internal/**` sont bloqués à l'entrée externe par `api-gateway`.
+
+### Comptes de démonstration (profil non-prod)
 
 | Rôle | Email | Mot de passe |
 | :--- | :--- | :--- |
@@ -105,71 +112,73 @@ La Gateway (`api-gateway`) gère l'authentification JWT (HMAC-SHA256 via JJWT) e
 | `CLIENT` | `client@smartlogistics.com` | `client123` |
 | `DRIVER` | `driver@smartlogistics.com` | `driver123` |
 
-### Matrice RBAC pré-configurée sur la Gateway
-- `ADMIN` : accès complet à toutes les routes `/api/**` (y compris `DELETE /api/clients/**`).
-- `CLIENT` : `/api/clients/**` (sauf `DELETE`), `/api/shipments/**`, `/api/tracking/**`, `/api/billing/**`, `/api/invoices/**`, `/api/reports/**`.
-- `DRIVER` : `/api/shipments/**`, `/api/vehicles/**`, `/api/drivers/**`, `/api/assignments/**`, `/api/tracking/**`.
+### Matrice RBAC principale
+- **`ADMIN`** : accès complet (dashboard, clients, entreprises B2B, utilisateurs, véhicules, chauffeurs, dispatch, scans, incidents, RMA, `reprice`, `mark-lost`, remboursements, facturation et rapports).
+- **`CLIENT`** : ses profils/adresses, ses expéditions (`PREPAID`/`COD`), paiement simulé de ses frais, reçus, factures, suivi et demandes de retour RMA.
+- **`DRIVER`** : ses missions assignées, scans `DELIVERY_SCAN`, preuves ePOD, encaissement COD (hors paiements déjà réglés en ligne) et suivi de tournée.
+- **`PUBLIC`** : consultation du suivi via `/track/{token}` et paiement COD destinataire via lien à jeton expirant.
 
 ---
 
-## 5. Guide pour les Membres 2 à 6
+## 6. Démarrage Rapide
 
-### A. Convention Git
-Créez toujours une branche dédiée depuis `main` à jour :
+### Option A — Stack complète via Docker Compose
 ```bash
-git checkout main
-git pull origin main
-git checkout -b feature/<nom-du-service>
-# Exemples : feature/shipment-service, feature/vehicle-service, feature/driver-service
+docker compose up -d --build
+docker compose ps
 ```
+Accès :
+- Frontend : `http://localhost:4200`
+- API Gateway : `http://localhost:8080/actuator/health`
+- Eureka : `http://localhost:8761`
 
-### B. Ajouter votre microservice Spring Boot
-1. Créez le dossier `<nom-du-service>/` à la racine du monorepo (en suivant le modèle de `client-service/`).
-2. Ajoutez les dépendances essentielles dans votre `pom.xml` :
-   - `spring-boot-starter-web`, `spring-boot-starter-data-jpa`, `spring-boot-starter-validation`, `spring-boot-starter-actuator`
-   - `spring-cloud-starter-netflix-eureka-client`
-   - `spring-cloud-starter-config`
-   - `org.postgresql:postgresql`
-   - `org.springdoc:springdoc-openapi-starter-webmvc-ui`
-3. Dans `<nom-du-service>/src/main/resources/application.yml` :
-   ```yaml
-   spring:
-     application:
-       name: shipment-service # Remplacer par le nom Eureka du tableau section 2
-     config:
-       import: optional:configserver:${CONFIG_SERVER_URI:http://localhost:8888}
+### Option B — Développement local (Maven + Angular)
+**Prérequis** : Java 17+, Maven 3.9+, Node.js 20+, Docker & Docker Compose.
+
+1. Lancer l'infrastructure de base :
+   ```bash
+   docker compose -f docker-compose.dev.yml up -d
    ```
-4. Complétez votre fichier YAML centralisé déjà prêt dans `config-repo/<nom-du-service>.yml` (le port est déjà réservé !).
-5. **Ne recréez pas** la validation JWT dans votre microservice : lisez directement les headers propagés par la Gateway :
-   ```java
-   @RequestHeader(value = "X-User-Email", required = false) String userEmail,
-   @RequestHeader(value = "X-User-Role", required = false) String userRole
+2. Démarrer les services backend dans l'ordre :
+   `discovery-server` (`8761`) → `config-server` (`8888`) → `api-gateway` (`8080`) → microservices métiers (`8081` à `8086`).
+   ```bash
+   cd discovery-server && mvn spring-boot:run
    ```
-6. La route dans `api-gateway` (`config-repo/api-gateway.yml`) est **déjà configurée** vers `lb://<nom-du-service>`.
+3. Démarrer le frontend Angular :
+   ```bash
+   cd frontend-angular
+   npm install
+   npm start
+   ```
+   Ouvrir `http://localhost:4200` (en production, `environment.ts` utilise `/api` via le reverse-proxy Nginx).
 
-### C. Ajouter votre base PostgreSQL dans `docker-compose.dev.yml`
-Décommentez ou ajoutez votre bloc `postgres-<domaine>` en utilisant le port hôte réservé (`5433` à `5437`) sur le réseau `smartlogistics-net`.
-
-### D. Ajouter vos écrans Angular
-1. Codez uniquement dans votre dossier déjà câblé et lazy-loaded :
-   `frontend-angular/src/app/features/<domaine>/` (`shipments`, `vehicles`, `drivers`, `tracking` ou `billing`).
-2. Remplacez le composant placeholder par vos composants standalone et routes enfants dans `<domaine>.routes.ts`.
-3. Appelez toujours `${environment.apiUrl}/<votre-prefixe>` (ex. `http://localhost:8080/api/shipments`) : le `jwtInterceptor` ajoute automatiquement le token `Bearer`.
+### Déploiement Production
+Le fichier `docker-compose.prod.yml` est déployé automatiquement par `.github/workflows/deploy.yml` sur la VM Azure. Consultez la documentation dédiée :
+- [Guide de déploiement](docs/DEPLOYMENT_GUIDE.md)
+- [Agrégation Swagger](docs/SWAGGER_AGGREGATION.md)
+- [Parcours QA acteurs](docs/QA_PARCOURS_ACTEURS.md)
+- [Planification assistée](docs/PLANIFICATION_ASSISTEE.md)
+- [Tournées & Scan](docs/TOURNEES_SCAN.md)
 
 ---
 
-## 6. Vérification et Tests
+## 7. Tests & Vérification
 
 ```bash
-# Infrastructure & Client Service
-mvn -f discovery-server/pom.xml clean test-compile
-mvn -f config-server/pom.xml clean test-compile
-mvn -f api-gateway/pom.xml clean test
-mvn -f client-service/pom.xml clean test
+# Microservices Backend
+mvn -f api-gateway/pom.xml -B test
+mvn -f client-service/pom.xml -B test
+mvn -f shipment-service/pom.xml -B test
+mvn -f vehicle-service/pom.xml -B test
+mvn -f driver-service/pom.xml -B test
+mvn -f tracking-service/pom.xml -B test
+mvn -f billing-service/pom.xml -B test
 
 # Frontend Angular
-cd frontend-angular && npm run build
+npm --prefix frontend-angular test -- --watch=false
+npm --prefix frontend-angular run build -- --configuration=production
 
 # Validation Docker Compose
-docker compose -f docker-compose.dev.yml config --quiet
+docker compose config --quiet
+docker compose -f docker-compose.prod.yml --env-file .env.prod.example config --quiet
 ```
