@@ -804,6 +804,40 @@ export class DriversPageComponent implements OnInit, OnDestroy {
     });
   }
 
+  async deleteDriver(driver: Driver): Promise<void> {
+    const confirmed = await this.confirmDialog.confirm({
+      title: `Supprimer ${driver.fullName}`,
+      message: `Voulez-vous supprimer définitivement le chauffeur ${driver.fullName} (${driver.licenseNumber}) ?`,
+      confirmLabel: 'Supprimer',
+      cancelLabel: 'Annuler',
+      variant: 'danger'
+    });
+    if (!confirmed) {
+      return;
+    }
+    this.clearMessages();
+    this.submitting.set(true);
+    this.driverService.deleteDriver(driver.id).subscribe({
+      next: () => {
+        this.submitting.set(false);
+        this.drivers.update((list) => list.filter((d) => d.id !== driver.id));
+        if (this.editingDriverId() === driver.id) {
+          this.closeDriverForm();
+        }
+        if (this.assignmentForm.controls.driverId.value === String(driver.id)) {
+          this.assignmentForm.controls.driverId.setValue('');
+        }
+        this.successMessage.set(`Chauffeur ${driver.fullName} supprimé avec succès.`);
+      },
+      error: (err) => {
+        this.submitting.set(false);
+        this.errorMessage.set(
+          this.extractErrorMessage(err, 'Impossible de supprimer ce chauffeur.')
+        );
+      }
+    });
+  }
+
   get loadSummary() {
     const raw = this.assignmentForm.getRawValue();
     const selected = this.selectedRows();

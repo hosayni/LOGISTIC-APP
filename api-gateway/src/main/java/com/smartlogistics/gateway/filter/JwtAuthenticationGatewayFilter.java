@@ -239,6 +239,9 @@ public class JwtAuthenticationGatewayFilter implements GlobalFilter, Ordered {
         if (path.startsWith("/api/maintenance-schedules") || path.startsWith("/api/work-orders")) {
             return false;
         }
+        if (path.startsWith("/api/drivers") && method == HttpMethod.DELETE) {
+            return false;
+        }
         if (path.startsWith("/api/drivers")
                 || path.startsWith("/api/assignments")
                 || path.startsWith("/api/route-plans")) {

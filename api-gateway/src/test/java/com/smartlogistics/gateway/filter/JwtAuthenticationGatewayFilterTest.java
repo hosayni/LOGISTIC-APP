@@ -401,4 +401,26 @@ class JwtAuthenticationGatewayFilterTest {
         StepVerifier.create(filter.filter(drvPost, e -> Mono.empty())).verifyComplete();
         assertThat(drvPost.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
+
+    @Test
+    void deleteDriverShouldBeAdminOnly() {
+        String driverToken = jwtService.generateToken(new UserAccount(3L, "Driver", "driver@test.ma", Role.DRIVER));
+        String adminToken = jwtService.generateToken(admin);
+
+        MockServerWebExchange driverReq = MockServerWebExchange.from(
+                MockServerHttpRequest.delete("/api/drivers/1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + driverToken).build());
+        StepVerifier.create(filter.filter(driverReq, e -> Mono.empty())).verifyComplete();
+        assertThat(driverReq.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        MockServerWebExchange adminReq = MockServerWebExchange.from(
+                MockServerHttpRequest.delete("/api/drivers/1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken).build());
+        AtomicBoolean adminAllowed = new AtomicBoolean(false);
+        StepVerifier.create(filter.filter(adminReq, e -> {
+            adminAllowed.set(true);
+            return Mono.empty();
+        })).verifyComplete();
+        assertThat(adminAllowed.get()).isTrue();
+    }
 }

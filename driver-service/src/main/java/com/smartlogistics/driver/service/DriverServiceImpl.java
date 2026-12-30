@@ -3,11 +3,14 @@ package com.smartlogistics.driver.service;
 import com.smartlogistics.driver.dto.DriverRequest;
 import com.smartlogistics.driver.dto.DriverResponse;
 import com.smartlogistics.driver.dto.HosRemainingResponse;
+import com.smartlogistics.driver.entity.AssignmentStatus;
 import com.smartlogistics.driver.entity.Driver;
 import com.smartlogistics.driver.entity.DriverStatus;
+import com.smartlogistics.driver.exception.BusinessRuleException;
 import com.smartlogistics.driver.exception.DuplicateResourceException;
 import com.smartlogistics.driver.exception.ResourceNotFoundException;
 import com.smartlogistics.driver.mapper.DriverMapper;
+import com.smartlogistics.driver.repository.AssignmentRepository;
 import com.smartlogistics.driver.repository.DriverRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -22,20 +25,23 @@ public class DriverServiceImpl implements DriverService {
     private final DriverRepository driverRepository;
     private final DriverMapper driverMapper;
     private final DriverShiftService driverShiftService;
+    private final AssignmentRepository assignmentRepository;
 
     public DriverServiceImpl(DriverRepository driverRepository, DriverMapper driverMapper) {
-        this(driverRepository, driverMapper, null);
+        this(driverRepository, driverMapper, null, null);
     }
 
     @Autowired
     public DriverServiceImpl(
             DriverRepository driverRepository,
             DriverMapper driverMapper,
-            @Autowired(required = false) DriverShiftService driverShiftService
+            @Autowired(required = false) DriverShiftService driverShiftService,
+            @Autowired(required = false) AssignmentRepository assignmentRepository
     ) {
         this.driverRepository = driverRepository;
         this.driverMapper = driverMapper;
         this.driverShiftService = driverShiftService;
+        this.assignmentRepository = assignmentRepository;
     }
 
     @Override
@@ -118,6 +124,20 @@ public class DriverServiceImpl implements DriverService {
         Driver driver = findDriverOrThrow(id);
         driver.setStatus(status);
         return driverMapper.toResponse(driverRepository.save(driver));
+    }
+
+    @Override
+    @Transactional
+    public void deleteDriver(Long id) {
+        Driver driver = findDriverOrThrow(id);
+        if (driver.getStatus() == DriverStatus.ON_DELIVERY
+                || (assignmentRepository != null && assignmentRepository.existsByDriverIdAndStatus(id, AssignmentStatus.ACTIVE))) {
+            throw new BusinessRuleException(
+                    "Impossible de supprimer le chauffeur '" + driver.getFullName()
+                            + "' car il a une mission active en cours."
+            );
+        }
+        driverRepository.delete(driver);
     }
 
     @Override

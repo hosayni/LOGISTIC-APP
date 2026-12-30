@@ -2,11 +2,14 @@ package com.smartlogistics.driver.service;
 
 import com.smartlogistics.driver.dto.DriverRequest;
 import com.smartlogistics.driver.dto.DriverResponse;
+import com.smartlogistics.driver.entity.AssignmentStatus;
 import com.smartlogistics.driver.entity.Driver;
 import com.smartlogistics.driver.entity.DriverStatus;
+import com.smartlogistics.driver.exception.BusinessRuleException;
 import com.smartlogistics.driver.exception.DuplicateResourceException;
 import com.smartlogistics.driver.exception.ResourceNotFoundException;
 import com.smartlogistics.driver.mapper.DriverMapper;
+import com.smartlogistics.driver.repository.AssignmentRepository;
 import com.smartlogistics.driver.repository.DriverRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,11 +31,14 @@ class DriverServiceImplTest {
     @Mock
     private DriverRepository driverRepository;
 
+    @Mock
+    private AssignmentRepository assignmentRepository;
+
     private DriverServiceImpl driverService;
 
     @BeforeEach
     void setUp() {
-        driverService = new DriverServiceImpl(driverRepository, new DriverMapper());
+        driverService = new DriverServiceImpl(driverRepository, new DriverMapper(), null, assignmentRepository);
     }
 
     @Test
@@ -130,5 +136,42 @@ class DriverServiceImplTest {
 
         assertThatThrownBy(() -> driverService.getDriverById(99L))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void deleteDriver_shouldDeleteWhenAvailableAndNoActiveAssignments() {
+        Driver driver = Driver.builder().id(5L).fullName("Youssef Amrani").email("y@test.com")
+                .phone("0605").licenseNumber("L5").licenseCategory("B").status(DriverStatus.AVAILABLE).build();
+        when(driverRepository.findById(5L)).thenReturn(Optional.of(driver));
+        when(assignmentRepository.existsByDriverIdAndStatus(5L, AssignmentStatus.ACTIVE)).thenReturn(false);
+
+        driverService.deleteDriver(5L);
+
+        verify(driverRepository).delete(driver);
+    }
+
+    @Test
+    void deleteDriver_shouldRejectWhenDriverIsOnDelivery() {
+        Driver driver = Driver.builder().id(6L).fullName("Karim Bennani").email("k@test.com")
+                .phone("0606").licenseNumber("L6").licenseCategory("C").status(DriverStatus.ON_DELIVERY).build();
+        when(driverRepository.findById(6L)).thenReturn(Optional.of(driver));
+
+        assertThatThrownBy(() -> driverService.deleteDriver(6L))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("mission active");
+        verify(driverRepository, never()).delete(any());
+    }
+
+    @Test
+    void deleteDriver_shouldRejectWhenDriverHasActiveAssignment() {
+        Driver driver = Driver.builder().id(7L).fullName("Amine Tazi").email("a@test.com")
+                .phone("0607").licenseNumber("L7").licenseCategory("B").status(DriverStatus.AVAILABLE).build();
+        when(driverRepository.findById(7L)).thenReturn(Optional.of(driver));
+        when(assignmentRepository.existsByDriverIdAndStatus(7L, AssignmentStatus.ACTIVE)).thenReturn(true);
+
+        assertThatThrownBy(() -> driverService.deleteDriver(7L))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("mission active");
+        verify(driverRepository, never()).delete(any());
     }
 }

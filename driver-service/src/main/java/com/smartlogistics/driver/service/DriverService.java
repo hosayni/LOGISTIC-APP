@@ -25,5 +25,7 @@ public interface DriverService {
 
     DriverResponse updateDriverStatus(Long id, DriverStatus status);
 
+    void deleteDriver(Long id);
+
     HosRemainingResponse getHosRemaining(Long id);
 }

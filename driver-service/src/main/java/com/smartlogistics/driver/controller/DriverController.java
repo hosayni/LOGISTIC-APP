@@ -163,6 +163,19 @@ public class DriverController {
         return ResponseEntity.ok(driverService.updateDriverStatus(id, request.status()));
     }
 
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Supprimer un chauffeur (refusé si en mission active)")
+    public ResponseEntity<Void> delete(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole
+    ) {
+        if (userRole != null && !"ADMIN".equals(userRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Action réservée à l'administrateur");
+        }
+        driverService.deleteDriver(id);
+        return ResponseEntity.noContent().build();
+    }
+
     private void assertDriverAccess(DriverResponse driver, String userRole, Long userId, String userEmail) {
         if ("DRIVER".equals(userRole) && !isSelf(driver, userId, userEmail)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès interdit aux données d'un autre chauffeur");

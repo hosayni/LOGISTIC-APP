@@ -84,6 +84,10 @@ export class DriverService {
     return this.http.patch<Driver>(`${this.driversUrl}/${id}/status`, { status });
   }
 
+  deleteDriver(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.driversUrl}/${id}`);
+  }
+
   reportIncident(id: number, type: string) {
     return this.http.post<DriverIncident>(this.assignmentsUrl + '/' + id + '/incidents', { type });
   }

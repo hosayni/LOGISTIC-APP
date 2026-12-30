@@ -259,7 +259,7 @@
                 <th class="px-5 py-3.5 text-left font-semibold">Permis</th>
                 <th class="px-5 py-3.5 text-left font-semibold">Temps restant</th>
                 <th class="px-5 py-3.5 text-left font-semibold">Statut</th>
-                <th class="px-5 py-3.5 text-right font-semibold">Action</th>
+                <th class="px-5 py-3.5 text-right font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -305,11 +305,17 @@
                       }
                     </select>
                   </td>
-                  <td class="px-5 py-4 text-right">
-                    <button type="button" (click)="openEditDriver(driver)"
-                            class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
-                      Modifier
-                    </button>
+                  <td class="px-5 py-4 text-right whitespace-nowrap">
+                    <div class="inline-flex items-center justify-end gap-2">
+                      <button type="button" (click)="openEditDriver(driver)"
+                              class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">
+                        Modifier
+                      </button>
+                      <button type="button" (click)="deleteDriver(driver)" [disabled]="submitting()"
+                              class="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer disabled:opacity-50">
+                        Supprimer
+                      </button>
+                    </div>
                   </td>
                 </tr>
               }
