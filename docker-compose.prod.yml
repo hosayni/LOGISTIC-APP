@@ -469,7 +469,7 @@ services:
       TRACKING_SHIPMENT_URL: http://shipment-service:8082
       TRACKING_DRIVER_ASSIGNMENT_CHECK: "true"
       TRACKING_DRIVER_URL: http://driver-service:8084
-      TRACKING_DEMO_ENABLED: "false"
+      TRACKING_DEMO_ENABLED: "${TRACKING_DEMO_ENABLED:-true}"
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-smartlogistics}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD est requis dans .env.prod}

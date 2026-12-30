@@ -59,6 +59,11 @@ public interface AssignmentService {
 
     ProofFilePayload loadProofFile(Long assignmentId, Long proofId);
 
+    ReconcileResult reconcileStaleAssignments();
+
     record ProofFilePayload(Resource resource, String contentType, String filename) {
+    }
+
+    record ReconcileResult(int completedAssignments, int cancelledAssignments, int releasedDrivers) {
     }
 }

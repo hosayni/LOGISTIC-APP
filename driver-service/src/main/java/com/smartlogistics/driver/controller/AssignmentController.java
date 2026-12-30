@@ -97,6 +97,12 @@ public class AssignmentController {
         return ResponseEntity.ok(assignmentService.completeAssignment(id, true, received));
     }
 
+    @PostMapping("/reconcile")
+    @Operation(summary = "Synchroniser les missions actives avec les statuts finaux des expéditions (ADMIN)")
+    public ResponseEntity<AssignmentService.ReconcileResult> reconcile() {
+        return ResponseEntity.ok(assignmentService.reconcileStaleAssignments());
+    }
+
     @PostMapping(value = "/{id}/pod/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Uploader la photo/signature du colis (ePOD MinIO/local, JPG/PNG/WEBP, max 5 Mo)")
     public ResponseEntity<DeliveryProofResponse> uploadPod(

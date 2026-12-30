@@ -23,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -573,5 +574,68 @@ class AssignmentServiceImplTest {
         AssignmentResponse res = assignmentService.completeAssignment(60L, true, null);
         assertThat(res.status()).isEqualTo(AssignmentStatus.COMPLETED);
         verifyNoInteractions(billingClient);
+    }
+
+    @Test
+    void completeAssignment_shouldStillCompleteAndFreeDriverWhenVehicleReleaseFails() {
+        Assignment active = Assignment.builder()
+                .id(61L).driverId(1L).vehicleId(10L).shipmentId(201L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        Driver driver = Driver.builder().id(1L).fullName("Driver 1").status(DriverStatus.ON_DELIVERY).build();
+        ShipmentDto delivered = new ShipmentDto(201L, "SL-201", "DELIVERED", 1d, 1d);
+
+        when(assignmentRepository.findById(61L)).thenReturn(Optional.of(active));
+        when(shipmentIntegrationService.getShipmentById(201L)).thenReturn(delivered);
+        when(vehicleIntegrationService.updateVehicleStatus(10L, "AVAILABLE"))
+                .thenThrow(new RemoteServiceUnavailableException("vehicle-service down"));
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(driver));
+        when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AssignmentResponse res = assignmentService.completeAssignment(61L);
+
+        assertThat(res.status()).isEqualTo(AssignmentStatus.COMPLETED);
+        assertThat(driver.getStatus()).isEqualTo(DriverStatus.AVAILABLE);
+        verify(vehicleIntegrationService).updateVehicleStatus(10L, "AVAILABLE");
+    }
+
+    @Test
+    void reconcileStaleAssignments_shouldCloseDeliveredAndCancelledMissionsAndFreeOrphanDrivers() {
+        Assignment staleDelivered = Assignment.builder()
+                .id(70L).driverId(1L).vehicleId(10L).shipmentId(14L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        Assignment staleCancelled = Assignment.builder()
+                .id(71L).driverId(2L).vehicleId(11L).shipmentId(15L)
+                .status(AssignmentStatus.ACTIVE).assignedAt(Instant.now()).build();
+        Driver driver1 = Driver.builder().id(1L).fullName("Driver 1").status(DriverStatus.ON_DELIVERY).build();
+        Driver orphanDriver = Driver.builder().id(3L).fullName("Orphan Driver").status(DriverStatus.ON_DELIVERY).build();
+
+        when(assignmentRepository.findByStatus(AssignmentStatus.ACTIVE))
+                .thenReturn(List.of(staleDelivered, staleCancelled));
+        when(shipmentIntegrationService.getShipmentById(14L))
+                .thenReturn(new ShipmentDto(14L, "SL-14", "DELIVERED", 1d, 1d));
+        when(shipmentIntegrationService.getShipmentById(15L))
+                .thenReturn(new ShipmentDto(15L, "SL-15", "CANCELLED", 1d, 1d));
+        when(assignmentRepository.save(any(Assignment.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(assignmentRepository.existsByDriverIdAndStatus(1L, AssignmentStatus.ACTIVE)).thenReturn(false);
+        when(assignmentRepository.existsByDriverIdAndStatus(2L, AssignmentStatus.ACTIVE)).thenReturn(true);
+        when(assignmentRepository.existsByDriverIdAndStatus(3L, AssignmentStatus.ACTIVE)).thenReturn(false);
+        when(driverRepository.findById(1L)).thenReturn(Optional.of(driver1));
+        when(driverRepository.findByStatus(DriverStatus.ON_DELIVERY)).thenReturn(List.of(orphanDriver));
+        when(driverRepository.save(any(Driver.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AssignmentService.ReconcileResult result = assignmentService.reconcileStaleAssignments();
+
+        assertThat(result.completedAssignments()).isEqualTo(1);
+        assertThat(result.cancelledAssignments()).isEqualTo(1);
+        assertThat(result.releasedDrivers()).isEqualTo(2);
+        assertThat(staleDelivered.getStatus()).isEqualTo(AssignmentStatus.COMPLETED);
+        assertThat(staleDelivered.getNotes()).contains("DELIVERED");
+        assertThat(staleCancelled.getStatus()).isEqualTo(AssignmentStatus.CANCELLED);
+        assertThat(staleCancelled.getNotes()).contains("CANCELLED");
+        assertThat(driver1.getStatus()).isEqualTo(DriverStatus.AVAILABLE);
+        assertThat(orphanDriver.getStatus()).isEqualTo(DriverStatus.AVAILABLE);
+        verify(vehicleIntegrationService).updateVehicleStatus(10L, "AVAILABLE");
+        verify(vehicleIntegrationService).updateVehicleStatus(11L, "AVAILABLE");
     }
 }

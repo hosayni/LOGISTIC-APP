@@ -52,6 +52,7 @@ public class AssignmentServiceImpl implements AssignmentService {
     private boolean lastMission(Assignment mission) {
         if (mission.getRoutePlanId() == null) return true;
         RoutePlan plan = em.find(RoutePlan.class, mission.getRoutePlanId(), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        if (plan == null) return true;
         if (assignmentRepository.countByRoutePlanIdAndStatus(plan.getId(), AssignmentStatus.ACTIVE) > 1) return false;
         plan.setStatus(RoutePlanStatus.COMPLETED);
         return true;
@@ -261,7 +262,7 @@ public class AssignmentServiceImpl implements AssignmentService {
                 && shipmentIntegrationService.updateShipmentStatus(assignment.getShipmentId(), "DELIVERED") == null)
             throw new BusinessRuleException("Synchronisation de livraison impossible");
         if (lastMission(assignment)) {
-            vehicleIntegrationService.updateVehicleStatus(assignment.getVehicleId(), "AVAILABLE");
+            compensateVehicleRelease(assignment.getVehicleId());
 
             Driver driver = driverRepository.findById(assignment.getDriverId())
                     .orElseThrow(() -> new ResourceNotFoundException("Chauffeur introuvable avec l'id : " + assignment.getDriverId()));
@@ -780,5 +781,76 @@ public class AssignmentServiceImpl implements AssignmentService {
         } catch (IOException ex) {
             throw new ResourceNotFoundException("Fichier image introuvable pour la preuve #" + proofId);
         }
+    }
+
+    @Override
+    @Transactional
+    public ReconcileResult reconcileStaleAssignments() {
+        int completed = 0;
+        int cancelled = 0;
+        int releasedDrivers = 0;
+
+        for (Assignment assignment : assignmentRepository.findByStatus(AssignmentStatus.ACTIVE)) {
+            ShipmentDto shipment;
+            try {
+                shipment = shipmentIntegrationService.getShipmentById(assignment.getShipmentId());
+            } catch (RuntimeException ex) {
+                log.warn("Réconciliation ignorée pour mission #{} (expédition #{}) : {}",
+                        assignment.getId(), assignment.getShipmentId(), ex.getMessage());
+                continue;
+            }
+            if (shipment == null || shipment.status() == null) {
+                continue;
+            }
+            AssignmentStatus targetStatus;
+            if ("DELIVERED".equals(shipment.status())) {
+                targetStatus = AssignmentStatus.COMPLETED;
+            } else if ("CANCELLED".equals(shipment.status()) || "RETURNED".equals(shipment.status())) {
+                targetStatus = AssignmentStatus.CANCELLED;
+            } else {
+                continue;
+            }
+
+            boolean isLast = lastMission(assignment);
+            assignment.setStatus(targetStatus);
+            assignment.setCompletedAt(Instant.now());
+            String syncNote = "Synchronisation automatique : expédition " + shipment.status();
+            assignment.setNotes(assignment.getNotes() != null && !assignment.getNotes().isBlank()
+                    ? assignment.getNotes() + " | " + syncNote
+                    : syncNote);
+            assignmentRepository.save(assignment);
+
+            if (targetStatus == AssignmentStatus.COMPLETED) {
+                completed++;
+            } else {
+                cancelled++;
+            }
+
+            if (isLast) {
+                compensateVehicleRelease(assignment.getVehicleId());
+                if (!assignmentRepository.existsByDriverIdAndStatus(assignment.getDriverId(), AssignmentStatus.ACTIVE)) {
+                    Driver driver = driverRepository.findById(assignment.getDriverId()).orElse(null);
+                    if (driver != null && driver.getStatus() == DriverStatus.ON_DELIVERY) {
+                        driver.setStatus(DriverStatus.AVAILABLE);
+                        driverRepository.save(driver);
+                        releasedDrivers++;
+                    }
+                }
+            }
+        }
+
+        for (Driver driver : driverRepository.findByStatus(DriverStatus.ON_DELIVERY)) {
+            if (!assignmentRepository.existsByDriverIdAndStatus(driver.getId(), AssignmentStatus.ACTIVE)) {
+                driver.setStatus(DriverStatus.AVAILABLE);
+                driverRepository.save(driver);
+                releasedDrivers++;
+            }
+        }
+
+        if (completed + cancelled + releasedDrivers > 0) {
+            log.info("Réconciliation missions terminée : completed={}, cancelled={}, releasedDrivers={}",
+                    completed, cancelled, releasedDrivers);
+        }
+        return new ReconcileResult(completed, cancelled, releasedDrivers);
     }
 }
